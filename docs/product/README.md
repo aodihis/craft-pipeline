@@ -1,0 +1,12 @@
+# Product decisions
+
+What the plugin does and doesn't do, and why. One file per decision, named `NNNN-meaningful-name.md`. Statuses and layout are the same as in [../decision](../decision/README.md): Accepted, Rejected, Deprecated, Superseded.
+
+Each file lists **Affects**: the features, screens and docs it touches.
+
+| # | Decision | Status |
+| :--- | :--- | :--- |
+| [0001](0001-form-based-editor-in-v1.md) | Form-based step list, no canvas in v1 | Accepted |
+| [0002](0002-no-automatic-retries-in-v1.md) | No automatic retries in v1 | Accepted |
+| [0003](0003-entry-writes-save-drafts.md) | Entry writes save drafts by default | Accepted |
+| [0004](0004-no-branching-or-loops-in-v1.md) | No branching, parallel paths or general loops in v1 | Accepted |
