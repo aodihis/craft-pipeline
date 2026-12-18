@@ -11,5 +11,7 @@ use CraftCms\Cms\Plugin\Plugin as BasePlugin;
  */
 class Plugin extends BasePlugin
 {
-    public function boot(): void {}
+    public bool $hasCpSection = true;
+
+    protected array $vite = ['input' => ['resources/js/pipeline.ts']];
 }
