@@ -34,14 +34,14 @@ If a third party calls back into Craft after a request, the save arrives in a ne
 
 ## Limits
 
-| Guard | Behavior |
-| :--- | :--- |
-| Lock | One active run per pipeline and entry |
-| Debounce | Repeated saves within a short window make one run |
-| Run cap | Maximum runs per pipeline per hour |
-| Token cap | Maximum agent tokens per pipeline per day |
-| Breaker | Reaching a cap, or repeated failures, pauses the pipeline and records why |
-| Schedule overlap | A scheduled run is skipped while the previous one is active |
+| Guard            | Behavior                                                                  |
+| :--------------- | :------------------------------------------------------------------------ |
+| Lock             | One active run per pipeline and entry                                     |
+| Debounce         | Repeated saves within a short window make one run                         |
+| Run cap          | Maximum runs per pipeline per hour                                        |
+| Token cap        | Maximum agent tokens per pipeline per day                                 |
+| Breaker          | Reaching a cap, or repeated failures, pauses the pipeline and records why |
+| Schedule overlap | A scheduled run is skipped while the previous one is active               |
 
 A paused pipeline stays paused until someone turns it back on.
 

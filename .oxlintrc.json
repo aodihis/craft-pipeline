@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "vue", "unicorn", "oxc", "import"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "ignorePatterns": ["public/build", "tools", "vendor", "node_modules"],
+  "rules": {
+    "eqeqeq": "error",
+    "no-debugger": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "typescript/no-explicit-any": "warn",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-non-null-assertion": "warn",
+    "import/no-duplicates": "error",
+    "import/no-unassigned-import": "off",
+    "no-nested-ternary": "error",
+    "rules/no-inline-comments": "error",
+    "rules/max-jsdoc-words": ["error", { "max": 50, "maxType": 15 }],
+    "rules/no-variable-comments": "error",
+    "rules/no-implicit-state": "error",
+    "rules/require-readable-spacing": "error",
+    "rules/no-conditional-empty-object-spread": "error",
+    "rules/no-chained-type-assertions": "error",
+    "rules/no-array-filter-map": "error"
+  },
+  "jsPlugins": [{ "name": "rules", "specifier": "./tools/oxlint-rules/index.ts" }]
+}

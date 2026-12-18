@@ -1,4 +1,4 @@
-import { registerPage } from '@craftcms/cp';
-import Index from './pages/Index.vue';
+import { registerPage } from "@craftcms/cp";
+import Index from "./pages/Index.vue";
 
-registerPage('pipeline/Index', Index);
+registerPage("pipeline/Index", Index);

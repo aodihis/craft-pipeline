@@ -2,12 +2,12 @@
 
 ## Package
 
-| | |
-| :--- | :--- |
-| Composer name | `aodihis/craft-pipeline` |
-| Plugin handle | `pipeline` |
-| Namespace | `aodihis\craftpipeline\` |
-| Requires | PHP `^8.5`, `craftcms/cms` `^6.0.0-beta`, `laravel/ai` `^1.4` |
+|               |                                                               |
+| :------------ | :------------------------------------------------------------ |
+| Composer name | `aodihis/craft-pipeline`                                      |
+| Plugin handle | `pipeline`                                                    |
+| Namespace     | `aodihis\craftpipeline\`                                      |
+| Requires      | PHP `^8.5`, `craftcms/cms` `^6.0.0-beta`, `laravel/ai` `^1.4` |
 
 Laravel has its own `Pipeline` class and facade, so alias imports where both appear.
 
@@ -23,13 +23,13 @@ A **pipeline** has one trigger and an ordered list of steps. A **run** is one ex
 
 ## Triggers
 
-| Trigger | Source | Settings |
-| :--- | :--- | :--- |
-| Entry created | `ElementSaved`, first save only | sections, entry types, sites |
-| Entry saved | `ElementSaved` | sections, entry types, sites |
+| Trigger       | Source                                              | Settings                     |
+| :------------ | :-------------------------------------------------- | :--------------------------- |
+| Entry created | `ElementSaved`, first save only                     | sections, entry types, sites |
+| Entry saved   | `ElementSaved`                                      | sections, entry types, sites |
 | Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
-| Schedule | Laravel scheduler | cron expression |
-| Manual | "Run now" button | entry (optional) |
+| Schedule      | Laravel scheduler                                   | cron expression              |
+| Manual        | "Run now" button                                    | entry (optional)             |
 
 The schedule needs the Laravel scheduler's cron entry on the server.
 
@@ -39,16 +39,16 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 
 ## Steps
 
-| Step | Does |
-| :--- | :--- |
-| Condition | Stops the run unless a Twig expression is true |
-| Find entries | Queries by section, type and criteria, with a required limit |
-| Create entry | Writes mapped fields to a new entry |
-| Update entry | Writes mapped fields to an existing entry |
-| Agent | Sends a prompt through `laravel/ai` and returns structured output |
-| Transform | Builds a value with sandboxed Twig |
-| HTTP request | Sends a request you build, see [HTTP request](#http-request) |
-| Send email | Uses Laravel mail |
+| Step         | Does                                                              |
+| :----------- | :---------------------------------------------------------------- |
+| Condition    | Stops the run unless a Twig expression is true                    |
+| Find entries | Queries by section, type and criteria, with a required limit      |
+| Create entry | Writes mapped fields to a new entry                               |
+| Update entry | Writes mapped fields to an existing entry                         |
+| Agent        | Sends a prompt through `laravel/ai` and returns structured output |
+| Transform    | Builds a value with sandboxed Twig                                |
+| HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
+| Send email   | Uses Laravel mail                                                 |
 
 Entry writes save a **draft** by default. Publishing is a setting on the step. A queued run has no logged-in user, so a create step must set the author.
 
@@ -56,12 +56,12 @@ Find entries returns a list. To act on each result, an entry write step can take
 
 ### HTTP request
 
-| Setting | Content |
-| :--- | :--- |
-| Method | GET, POST, PUT, PATCH or DELETE |
-| URL | Twig string, for example `https://api.example.com/items/{{ entry.id }}` |
-| Headers | Name and value pairs, which can reference environment variables |
-| Body | Field and value pairs sent as JSON, or a raw Twig template |
+| Setting | Content                                                                 |
+| :------ | :---------------------------------------------------------------------- |
+| Method  | GET, POST, PUT, PATCH or DELETE                                         |
+| URL     | Twig string, for example `https://api.example.com/items/{{ entry.id }}` |
+| Headers | Name and value pairs, which can reference environment variables         |
+| Body    | Field and value pairs sent as JSON, or a raw Twig template              |
 
 In a raw template, pass values through `json_encode` so quotes in content don't break the JSON.
 
@@ -87,10 +87,10 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 ## Storage
 
-| Table | Holds |
-| :--- | :--- |
-| `pipeline_pipelines` | name, enabled, trigger, steps (JSON), limits |
-| `pipeline_runs` | pipeline, status, trigger entry, chain ID, depth, times |
+| Table                | Holds                                                       |
+| :------------------- | :---------------------------------------------------------- |
+| `pipeline_pipelines` | name, enabled, trigger, steps (JSON), limits                |
+| `pipeline_runs`      | pipeline, status, trigger entry, chain ID, depth, times     |
 | `pipeline_run_steps` | run, step handle, input, output, error, token use, duration |
 
 Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. The cost is that they aren't versioned in git or deployed between environments.

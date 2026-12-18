@@ -22,10 +22,10 @@ Auto-publish is safe only when the pipeline's input comes from trusted people.
 
 ## Permissions
 
-| Permission | Allows |
-| :--- | :--- |
+| Permission       | Allows                       |
+| :--------------- | :--------------------------- |
 | Manage pipelines | Create, edit, enable and run |
-| View runs | Read the run log |
+| View runs        | Read the run log             |
 
 Both are admin only by default. Someone who can manage pipelines can change any content the steps reach, and can send content to outside URLs or by email, so it is a highly trusted permission.
 
