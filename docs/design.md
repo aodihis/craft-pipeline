@@ -1,0 +1,116 @@
+# Design
+
+## Package
+
+| | |
+| :--- | :--- |
+| Composer name | `aodihis/craft-pipeline` |
+| Plugin handle | `pipeline` |
+| Namespace | `aodihis\craftpipeline\` |
+| Requires | PHP `^8.5`, `craftcms/cms` `^6.0.0-beta`, `laravel/ai` `^1.4` |
+
+Laravel has its own `Pipeline` class and facade, so alias imports where both appear.
+
+## Scope
+
+In v1: a form-based step list, five triggers, the steps below, a run log and loop guards.
+
+Not in v1: a drag-and-drop canvas, branching or parallel paths, PHP typed into the control panel, agent tools.
+
+## Model
+
+A **pipeline** has one trigger and an ordered list of steps. A **run** is one execution of it. A **run step** records one step of a run.
+
+## Triggers
+
+| Trigger | Source | Settings |
+| :--- | :--- | :--- |
+| Entry created | `ElementSaved`, first save only | sections, entry types, sites |
+| Entry saved | `ElementSaved` | sections, entry types, sites |
+| Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
+| Schedule | Laravel scheduler | cron expression |
+| Manual | "Run now" button | entry (optional) |
+
+The schedule needs the Laravel scheduler's cron entry on the server.
+
+"Created" should check the element's `firstSave` flag. `isNew` may be false when the control panel publishes a new entry from its draft, so cover this with a test.
+
+Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
+
+## Steps
+
+| Step | Does |
+| :--- | :--- |
+| Condition | Stops the run unless a Twig expression is true |
+| Find entries | Queries by section, type and criteria, with a required limit |
+| Create entry | Writes mapped fields to a new entry |
+| Update entry | Writes mapped fields to an existing entry |
+| Agent | Sends a prompt through `laravel/ai` and returns structured output |
+| Transform | Builds a value with sandboxed Twig |
+| HTTP request | Sends a request you build, see [HTTP request](#http-request) |
+| Send email | Uses Laravel mail |
+
+Entry writes save a **draft** by default. Publishing is a setting on the step. A queued run has no logged-in user, so a create step must set the author.
+
+Find entries returns a list. To act on each result, an entry write step can take that list as its target, capped by the query limit. There are no general loops.
+
+### HTTP request
+
+| Setting | Content |
+| :--- | :--- |
+| Method | GET, POST, PUT, PATCH or DELETE |
+| URL | Twig string, for example `https://api.example.com/items/{{ entry.id }}` |
+| Headers | Name and value pairs, which can reference environment variables |
+| Body | Field and value pairs sent as JSON, or a raw Twig template |
+
+In a raw template, pass values through `json_encode` so quotes in content don't break the JSON.
+
+The response status and body are available to later steps, for example `{{ steps.send.body.id }}`. A response of 400 or above fails the step.
+
+To sync removals, make a pipeline with the "Entry removed" trigger and send a DELETE. The job must load trashed entries. Expiry changes status without a save, so a scheduled check fires the trigger for expired entries.
+
+Ready-made connectors for specific services can come later, as custom steps.
+
+### Custom steps
+
+Developers register a PHP class for anything Twig and the built-in steps can't do. A step class declares its handle, label, settings and a `run()` method that receives the run context and returns an array.
+
+## Data between steps
+
+Every step has a handle. Settings are Twig strings rendered against:
+
+- `entry`: the triggering entry, if any
+- `trigger`: trigger type and time
+- `steps.<handle>`: output of an earlier step, for example `{{ steps.summary.text }}`
+
+Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
+
+## Storage
+
+| Table | Holds |
+| :--- | :--- |
+| `pipeline_pipelines` | name, enabled, trigger, steps (JSON), limits |
+| `pipeline_runs` | pipeline, status, trigger entry, chain ID, depth, times |
+| `pipeline_run_steps` | run, step handle, input, output, error, token use, duration |
+
+Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. The cost is that they aren't versioned in git or deployed between environments.
+
+Old runs are pruned after a configurable number of days.
+
+## Execution
+
+1. A trigger passes the filters and guards.
+2. A queued job is dispatched after the database transaction commits.
+3. The job reloads the entry, then runs the steps in order.
+4. Each step writes its run step row.
+5. The first error stops the run and marks it failed.
+
+Failed runs aren't retried automatically in v1, because a retry could repeat a write or an email.
+
+**Dry run** executes a pipeline without entry writes, email or non-GET requests, and shows what would have happened. Agent steps still call the model and cost tokens.
+
+## Control panel
+
+- Pipeline list: enabled state, last run, pause
+- Editor: trigger, then steps that can be added and reordered
+- Runs: status, and per step input, output and error

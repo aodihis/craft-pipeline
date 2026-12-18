@@ -1,0 +1,47 @@
+{
+  "name": "aodihis/craft-pipeline",
+  "description": "A lite, n8n-style automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.",
+  "type": "craft-plugin",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.5",
+    "craftcms/cms": "^6.0.0-beta.1",
+    "laravel/ai": "^1.4"
+  },
+  "autoload": {
+    "psr-4": {
+      "aodihis\\craftpipeline\\": "src/"
+    }
+  },
+  "minimum-stability": "dev",
+  "prefer-stable": true,
+  "extra": {
+    "handle": "pipeline",
+    "name": "Pipeline",
+    "developer": "aodihis",
+    "documentationUrl": "docs/README.md",
+    "class": "aodihis\\craftpipeline\\Plugin"
+  },
+  "config": {
+    "sort-packages": true,
+    "allow-plugins": {
+      "craftcms/plugin-installer": true,
+      "yiisoft/yii2-composer": true,
+      "php-http/discovery": true,
+      "carthage-software/mago": true
+    }
+  },
+  "require-dev": {
+    "carthage-software/mago": "^1.51"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Aodihis\\MagoRules\\": "tools/mago-rules/src/"
+    }
+  },
+  "scripts": {
+    "lint": "mago lint --minimum-fail-level note",
+    "fmt": "mago fmt",
+    "fmt:check": "mago fmt --check"
+  }
+}

@@ -1,0 +1,15 @@
+php-version = "8.5"
+
+[source]
+paths = ["src"]
+includes = ["vendor"]
+
+[formatter]
+empty-line-before-return = true
+empty-line-after-control-structure = true
+
+[linter.rules]
+strict-types = { enabled = true }
+
+[extension-hosts.aodihis]
+command = ["php", "tools/mago-rules/worker.php"]

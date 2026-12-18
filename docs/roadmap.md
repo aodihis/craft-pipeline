@@ -1,0 +1,24 @@
+# Roadmap
+
+## Build order
+
+1. Plugin skeleton, tables, runner and run log, with a manual trigger
+2. Entry saved, created and removed triggers, with every guard in [loop-safety.md](loop-safety.md)
+3. Condition, transform and entry write steps
+4. Agent step
+5. Control panel editor and dry run
+6. Schedule trigger, find entries, HTTP request, email
+7. Custom step registration
+
+Pipelines can be defined by a seeder or test until the editor exists.
+
+## Open questions
+
+- Which services deserve their own connector later?
+- Plugin Store release, or own sites only? This affects licensing, docs and support.
+- Is a form-based step list enough? The design assumes yes.
+- Should pipelines be exportable, to move them between environments?
+
+## Risk
+
+Craft 6 is in beta, with stable expected around March 2027. APIs named in these docs were checked against `6.0.0-beta.4` only where they refer to element events and the Twig sandbox.
