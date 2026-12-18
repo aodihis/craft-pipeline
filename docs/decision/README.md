@@ -23,3 +23,4 @@ Product decisions live in [../product](../product/README.md). Constraints for wo
 | [0006](0006-copy-house-lint-rules.md) | Copy the house lint rules into the repo | Accepted |
 | [0007](0007-commit-built-assets.md) | Commit built frontend assets | Accepted |
 | [0008](0008-pipelines-stored-in-database.md) | Store pipelines in the database | Accepted |
+| [0009](0009-follow-craft-6-domain-layout.md) | Follow the Craft 6 domain layout | Accepted |

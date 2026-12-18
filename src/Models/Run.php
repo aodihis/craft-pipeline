@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace aodihis\craftpipeline\Models;
+
+use aodihis\craftpipeline\Database\Table;
+use aodihis\craftpipeline\Enums\RunStatus;
+use CraftCms\Cms\Shared\BaseModel;
+use CraftCms\Cms\Shared\Concerns\HasUid;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Override;
+
+/**
+ * One execution of a pipeline.
+ */
+class Run extends BaseModel
+{
+    use HasUid;
+
+    #[Override]
+    protected $table = Table::RUNS;
+
+    /** @return array<string, string> */
+    #[Override]
+    protected function casts(): array
+    {
+        return [
+            'status' => RunStatus::class,
+            'startedAt' => 'datetime',
+            'finishedAt' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Pipeline, $this> */
+    public function pipeline(): BelongsTo
+    {
+        return $this->belongsTo(Pipeline::class, 'pipelineId');
+    }
+
+    /** @return HasMany<RunStep, $this> */
+    public function steps(): HasMany
+    {
+        return $this->hasMany(RunStep::class, 'runId');
+    }
+}

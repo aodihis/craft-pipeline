@@ -3,12 +3,19 @@
 - The plugin is `aodihis/craft-pipeline`: handle `pipeline`, namespace `aodihis\craftpipeline\`, class `Plugin`.
 - A **pipeline** has one trigger and an ordered list of steps. A **run** is one execution. A **run step** records one step. See [../design.md](../design.md).
 - Layout:
-  - `src/` PHP, loaded by PSR-4.
+  - `src/Models/` Eloquent models: `Pipeline`, `Run`, `RunStep`. Relations and casts only.
+  - `src/Services/` business logic: `Pipelines` (find), `Runner` (execute), `Steps` (registry).
+  - `src/Contracts/` interfaces. `Step` is the extension point.
+  - `src/Enums/`, `src/Data/`, `src/Exceptions/`, `src/Jobs/`, `src/Database/Table.php`.
+  - `src/Http/Controllers/` single-action controllers that call a service and return Inertia.
+  - `database/migrations/Install.php` creates the tables.
   - `routes/cp.php` control panel routes, loaded by Craft.
-  - `resources/js/` frontend source.
-  - `public/build/` built frontend, committed.
+  - `resources/js/` frontend source. `public/build/` is the built output, committed.
   - `tools/` copied lint rules. Don't edit.
   - `docs/` documentation.
+- Flow: controller or trigger, then a service, then models. Models never call services. Services don't know about HTTP.
+- A new step is a class implementing `Contracts\Step`, registered with `Steps::register()`. Don't edit `Runner` to add one.
+- See [decision 0009](../decision/0009-follow-craft-6-domain-layout.md).
 - PHP serves data and Inertia pages. The control panel UI lives in Vue. No Twig for the control panel. See [decision 0002](../decision/0002-vue-inertia-vite-frontend.md).
 - Triggers dispatch a queued job after the database transaction commits. The job reloads the entry, then runs the steps in order.
 - Every trigger path goes through the loop guards in [../loop-safety.md](../loop-safety.md). A new trigger or write step is not done until it does.

@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
+use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Services\Pipelines;
 use Inertia\Inertia;
 use Inertia\Response;
 
 final class IndexController
 {
-    public function __invoke(): Response
+    public function __invoke(Pipelines $pipelines): Response
     {
-        return Inertia::render('pipeline/Index', ['title' => 'Pipeline']);
+        return Inertia::render('pipeline/Index', [
+            'title' => 'Pipeline',
+            'pipelines' => $pipelines->all()->map(static fn(Pipeline $pipeline): array => [
+                'id' => $pipeline->id,
+                'name' => $pipeline->name,
+                'enabled' => $pipeline->enabled,
+                'trigger' => $pipeline->trigger->value,
+            ])->all(),
+        ]);
     }
 }

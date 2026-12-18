@@ -1,1 +1,0 @@
-import{registerPage as e}from"@craftcms/cp";import{createElementBlock as t,defineComponent as n,openBlock as r,toDisplayString as i}from"vue";e(`pipeline/Index`,n({__name:`Index`,props:{title:{}},setup(e){return(n,a)=>(r(),t(`h1`,null,i(e.title),1))}}));

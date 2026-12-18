@@ -1,7 +1,7 @@
 php-version = "8.5"
 
 [source]
-paths = ["src"]
+paths = ["src", "routes", "database"]
 includes = ["vendor"]
 
 [formatter]
