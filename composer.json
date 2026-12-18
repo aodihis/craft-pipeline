@@ -28,20 +28,29 @@
       "craftcms/plugin-installer": true,
       "yiisoft/yii2-composer": true,
       "php-http/discovery": true,
-      "carthage-software/mago": true
+      "carthage-software/mago": true,
+      "pestphp/pest-plugin": true
     }
   },
   "require-dev": {
-    "carthage-software/mago": "^1.51"
+    "carthage-software/mago": "^1.51",
+    "orchestra/testbench": "^11.4",
+    "pestphp/pest": "^5.4",
+    "pestphp/pest-plugin-laravel": "^5.0"
   },
   "autoload-dev": {
     "psr-4": {
-      "Aodihis\\MagoRules\\": "tools/mago-rules/src/"
+      "Aodihis\\MagoRules\\": "tools/mago-rules/src/",
+      "aodihis\\craftpipeline\\Tests\\": "tests/"
     }
   },
   "scripts": {
     "lint": "mago lint --minimum-fail-level note",
     "fmt": "mago fmt",
-    "fmt:check": "mago fmt --check"
+    "fmt:check": "mago fmt --check",
+    "test": "pest",
+    "test:unit": "pest --testsuite=Unit",
+    "test:integration": "pest --testsuite=Integration",
+    "test:coverage": "pest --coverage --min=90"
   }
 }

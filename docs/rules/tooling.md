@@ -1,17 +1,25 @@
 # Tooling
 
-| Task | Command |
-| :--- | :--- |
-| PHP lint | `composer lint` |
-| PHP format | `composer fmt` (check: `composer fmt:check`) |
-| Frontend lint | `npm run lint` |
-| Frontend format | `npm run fmt` (check: `npm run fmt:check`) |
-| Frontend build | `npm run build` |
-| Frontend dev server | `npm run dev` |
+| Task                | Command                                      |
+| :------------------ | :------------------------------------------- |
+| PHP lint            | `composer lint`                              |
+| PHP format          | `composer fmt` (check: `composer fmt:check`) |
+| Frontend lint       | `npm run lint`                               |
+| Frontend format     | `npm run fmt` (check: `npm run fmt:check`)   |
+| Frontend build      | `npm run build`                              |
+| Frontend dev server | `npm run dev`                                |
 
 - Lint and format must pass before a commit. New code gets no new warnings.
 - `composer install` may need `--ignore-platform-req=ext-gd` on a machine without `ext-gd`.
 - Test in the local `cms 6` project: add this folder as a path repository and require `aodihis/craft-pipeline:@dev`.
+
+## Tests
+
+- PHP: Pest on Craft's `PluginTestCase`. `tests/Unit/` needs no app. `tests/Integration/` boots Craft with the plugin installed on in-memory SQLite.
+- Frontend: Vitest and Vue Test Utils in `tests/js/unit/` and `tests/js/integration/`. `@craftcms/cp` is replaced by `tests/js/stubs/cp.ts`.
+- End-to-end: Playwright in `tests/e2e/`. It drives a small Vite harness that mounts the registered pages, not a running Craft site. See [decision 0010](../decision/0010-test-stack.md).
+- Coverage is at least 90% for PHP (`src/`) and the frontend (`resources/js/`). New code ships with tests.
+- Write tests per the `unit-testing` and `test-audit` skills.
 
 ## Commits
 

@@ -4,3 +4,7 @@ composer.lock
 .vscode/
 node_modules/
 public/hot
+/test-results/
+/playwright-report/
+/coverage/
+.phpunit.cache/
