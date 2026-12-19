@@ -7,7 +7,7 @@ const settings = reactive({ maxDepth: 3, runsPerHour: 60, tokensPerDay: 100000, 
 </script>
 
 <template>
-  <craft-pane>
+  <div class="page">
     <form class="stack">
       <craft-field label="Maximum chain depth" help-text="Stops a pipeline that triggers itself.">
         <craft-input slot="input" type="number" min="1" v-model.number="settings.maxDepth" />
@@ -23,10 +23,14 @@ const settings = reactive({ maxDepth: 3, runsPerHour: 60, tokensPerDay: 100000, 
       </craft-field>
       <craft-button type="submit" variant="primary" disabled>Save</craft-button>
     </form>
-  </craft-pane>
+  </div>
 </template>
 
 <style scoped>
+.page {
+  padding: 1.5rem;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

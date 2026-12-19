@@ -11,7 +11,7 @@ defineProps<{ title: string; newUrl: string; pipelines: PipelineRow[] }>();
 </script>
 
 <template>
-  <craft-pane>
+  <div class="page">
     <div class="toolbar">
       <craft-button :href="newUrl" variant="primary" icon="plus">New pipeline</craft-button>
     </div>
@@ -23,10 +23,14 @@ defineProps<{ title: string; newUrl: string; pipelines: PipelineRow[] }>();
         <craft-badge v-if="!pipeline.enabled">Disabled</craft-badge>
       </li>
     </ul>
-  </craft-pane>
+  </div>
 </template>
 
 <style scoped>
+.page {
+  padding: 1.5rem;
+}
+
 .toolbar {
   display: flex;
   justify-content: flex-end;
