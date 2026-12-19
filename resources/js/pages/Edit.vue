@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 interface Step {
   id: string;
@@ -121,6 +121,7 @@ const dragging = ref<number | null>(null);
 const dropSlot = ref<number | null>(null);
 const announcement = ref("");
 const page = ref<HTMLElement | null>(null);
+const canvas = ref<HTMLElement | null>(null);
 const search = ref("");
 const searchInput = ref<HTMLInputElement[]>([]);
 
@@ -154,7 +155,7 @@ const panel = computed(() => {
 
 const statuses = computed(() =>
   pipeline.steps.map((step, index) => {
-    if (brokenRefs(step, index).length > 0) {
+    if (handleError(step) || brokenRefs(step, index).length > 0) {
       return "error";
     }
 
@@ -165,6 +166,10 @@ const statuses = computed(() =>
 );
 
 const attention = computed(() => statuses.value.filter((status) => status !== "ok").length);
+
+const selectedHandleError = computed(() =>
+  selectedStep.value ? handleError(selectedStep.value) : null,
+);
 
 const selectedBroken = computed(() =>
   selectedStep.value ? brokenRefs(selectedStep.value, selectedIndex.value) : [],
@@ -254,6 +259,110 @@ function fieldsFor(step: Step): Field[] {
 }
 
 /**
+ * Returns why a step's handle cannot be used, or null when it can.
+ */
+function handleError(step: Step): string | null {
+  if (!/^[A-Za-z_]\w*$/.test(step.handle)) {
+    return "A handle needs letters, numbers and underscores, and cannot start with a number.";
+  }
+
+  return pipeline.steps.some((other) => other !== step && other.handle === step.handle)
+    ? "Another step already uses this handle."
+    : null;
+}
+
+/**
+ * Sizes the canvas to the space left below it so the page does not scroll.
+ */
+function fitCanvas(): void {
+  if (canvas.value) {
+    const space = window.innerHeight - canvas.value.getBoundingClientRect().top - 24;
+
+    canvas.value.style.height = `${Math.max(space, 320)}px`;
+
+    const overflow = document.documentElement.scrollHeight - window.innerHeight;
+
+    if (overflow > 0) {
+      canvas.value.style.height = `${Math.max(space - overflow, 320)}px`;
+    }
+  }
+}
+
+const pan = { active: false, moved: false, x: 0, y: 0, left: 0, top: 0 };
+
+/**
+ * Starts panning the canvas when a drag begins on empty space.
+ */
+function startPan(event: MouseEvent): void {
+  const target = event.target as Element;
+
+  if (event.button === 0 && canvas.value && !target.closest("button, .menu")) {
+    Object.assign(pan, {
+      active: true,
+      moved: false,
+      x: event.clientX,
+      y: event.clientY,
+      left: canvas.value.scrollLeft,
+      top: canvas.value.scrollTop,
+    });
+  }
+}
+
+/**
+ * Scrolls the canvas by how far the pointer has moved since the pan started.
+ */
+function movePan(event: MouseEvent): void {
+  if (pan.active && canvas.value) {
+    const dx = event.clientX - pan.x;
+    const dy = event.clientY - pan.y;
+
+    pan.moved = pan.moved || Math.abs(dx) + Math.abs(dy) > 3;
+    canvas.value.scrollLeft = pan.left - dx;
+    canvas.value.scrollTop = pan.top - dy;
+  }
+}
+
+/**
+ * Ends the pan.
+ */
+function endPan(): void {
+  pan.active = false;
+}
+
+/**
+ * Clears the selection when empty canvas is clicked, unless the click ended a pan.
+ */
+function onCanvasClick(event: MouseEvent): void {
+  if (event.target === event.currentTarget && !pan.moved) {
+    selected.value = null;
+  }
+
+  pan.moved = false;
+}
+
+/**
+ * Closes the step picker when a click lands outside it and its "+" buttons.
+ */
+function closeOnOutsideClick(event: MouseEvent): void {
+  if (adding.value !== null && !(event.target as Element).closest(".menu, .add")) {
+    adding.value = null;
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("click", closeOnOutsideClick);
+  document.addEventListener("mousemove", movePan);
+  document.addEventListener("mouseup", endPan);
+  fitCanvas();
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", closeOnOutsideClick);
+  document.removeEventListener("mousemove", movePan);
+  document.removeEventListener("mouseup", endPan);
+});
+
+/**
  * Returns the steps a step's settings read from that are not earlier in the pipeline.
  */
 function brokenRefs(step: Step, index: number): string[] {
@@ -297,18 +406,20 @@ function duplicateStep(index: number): void {
 }
 
 /**
- * Builds a handle from the step type that no other step uses yet.
+ * Builds a handle from the step type, numbered from 2 only when another step already uses it.
  */
 function newHandle(type: string): string {
   const base = type.toLowerCase().replaceAll(" ", "_");
   const used = new Set(pipeline.steps.map((step) => step.handle));
+  let handle = base;
   let number = 1;
 
-  while (used.has(`${base}_${number}`)) {
+  while (used.has(handle)) {
     number++;
+    handle = `${base}_${number}`;
   }
 
-  return `${base}_${number}`;
+  return handle;
 }
 
 /**
@@ -425,7 +536,7 @@ function endDrag(): void {
       <craft-button type="button" variant="primary" disabled>Save</craft-button>
     </div>
     <div class="body">
-      <div class="canvas" @click.self="selected = null">
+      <div ref="canvas" class="canvas" @mousedown="startPan" @click="onCanvasClick">
         <button
           type="button"
           class="node trigger"
@@ -589,6 +700,7 @@ function endDrag(): void {
               >
                 <craft-input slot="input" v-model="selectedStep.handle" />
               </craft-field>
+              <p v-if="selectedHandleError" class="problem">{{ selectedHandleError }}</p>
               <div class="move">
                 <craft-button
                   type="button"
@@ -649,10 +761,17 @@ function endDrag(): void {
   display: grid;
   grid-template-columns: 1fr 20rem;
   gap: 1rem;
-  min-height: 28rem;
+  align-items: start;
 }
 
 .canvas {
+  box-sizing: border-box;
+  height: 20rem;
+  min-height: 20rem;
+  overflow: auto;
+  resize: vertical;
+  cursor: grab;
+  user-select: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -986,6 +1105,16 @@ function endDrag(): void {
 }
 
 .native {
-  padding: 0.4rem 0.5rem;
+  padding: 0.4rem 2rem 0.4rem 0.5rem;
+  appearance: none;
+  background-color: var(--c-surface-raised);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.1rem) center,
+    calc(100% - 0.8rem) center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
 }
 </style>

@@ -114,7 +114,7 @@ describe("Edit page", () => {
     await addStep(wrapper, 1, "HTTP request");
 
     expect(wrapper.findAll(".node:not(.trigger) .kind").map((node) => node.text())).toEqual([
-      "http_request_1",
+      "http_request",
       "http_request_2",
     ]);
   });
@@ -130,6 +130,81 @@ describe("Edit page", () => {
     await enter(input, "summary");
 
     expect(wrapper.get(".node:not(.trigger) .kind").text()).toBe("summary");
+  });
+
+  it("rejects a handle that starts with a number or is already used", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 1, "HTTP request");
+
+    const inputs = wrapper.findAll(".inspector craft-input");
+    const input = inputs[inputs.length - 1];
+
+    await enter(input, "1st");
+    expect(wrapper.get(".problem").text()).toContain("cannot start with a number");
+    expect(wrapper.findAll(".status")[1].classes()).toContain("is-error");
+
+    await enter(input, "agent");
+    expect(wrapper.get(".problem").text()).toContain("already uses");
+
+    await enter(input, "summary");
+    expect(wrapper.find(".problem").exists()).toBe(false);
+  });
+
+  it("sizes the canvas to the viewport on mount", () => {
+    const wrapper = mount(Edit, { props });
+
+    expect(wrapper.get<HTMLElement>(".canvas").element.style.height).toBe(
+      `${Math.max(window.innerHeight - 24, 320)}px`,
+    );
+  });
+
+  it("pans the canvas by dragging empty space and keeps the selection afterwards", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await addStep(wrapper, 0, "Agent");
+
+    const canvas = wrapper.get<HTMLElement>(".canvas");
+
+    canvas.element.scrollTop = 100;
+    await canvas.trigger("mousedown", { button: 0, clientX: 50, clientY: 50 });
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 50, clientY: 20 }));
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    await canvas.trigger("click");
+
+    expect(canvas.element.scrollTop).toBe(130);
+    expect(wrapper.find(".inspector .head").exists()).toBe(true);
+
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0, clientY: 0 }));
+    expect(canvas.element.scrollTop).toBe(130);
+
+    wrapper.unmount();
+  });
+
+  it("does not pan when a drag starts on a node", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await addStep(wrapper, 0, "Agent");
+    await wrapper.get(".node:not(.trigger)").trigger("mousedown", { button: 0 });
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0, clientY: 40 }));
+
+    expect(wrapper.get<HTMLElement>(".canvas").element.scrollTop).toBe(0);
+
+    wrapper.unmount();
+  });
+
+  it("closes the picker when a click lands outside it", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await wrapper.get(".add").trigger("click");
+    await wrapper.get(".menu").trigger("click");
+    expect(wrapper.find(".menu").exists()).toBe(true);
+
+    await wrapper.get(".canvas").trigger("click");
+    expect(wrapper.find(".menu").exists()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it("removes the selected step", async () => {
@@ -267,14 +342,14 @@ describe("Edit page", () => {
 
     expect(tokens).toEqual([
       "{{ trigger.type }}",
-      "{{ steps.http_request_1.status }}",
-      "{{ steps.http_request_1.body }}",
+      "{{ steps.http_request.status }}",
+      "{{ steps.http_request.body }}",
     ]);
 
     await wrapper.findAll(".token")[2].trigger("click");
 
     expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
-      "{{ steps.http_request_1.body }}",
+      "{{ steps.http_request.body }}",
     );
     expect(wrapper.find(".tokens").exists()).toBe(false);
   });
@@ -346,7 +421,7 @@ describe("Edit page", () => {
     await wrapper.findAll(".token")[1].trigger("click");
     await wrapper.get(".move craft-button").trigger("click");
 
-    expect(wrapper.get(".problem").text()).toContain("steps.http_request_1");
+    expect(wrapper.get(".problem").text()).toContain("steps.http_request");
     expect(wrapper.get(".status").classes()).toContain("is-error");
   });
 
@@ -365,7 +440,7 @@ describe("Edit page", () => {
 
     expect(labels(wrapper)).toEqual(["Agent", "Agent"]);
     expect(wrapper.findAll(".node:not(.trigger) .kind").map((n) => n.text())).toEqual([
-      "agent_1",
+      "agent",
       "agent_2",
     ]);
     expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe("Hello");
