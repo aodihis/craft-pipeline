@@ -83,6 +83,13 @@ Every step has a handle. Settings are Twig strings rendered against:
 - `trigger`: trigger type and time
 - `steps.<handle>`: output of an earlier step, for example `{{ steps.summary.text }}`
 
+The editor's Insert data list offers only outputs defined here. A step type with no row offers none until its output is documented.
+
+| Step         | Output           |
+| :----------- | :--------------- |
+| Agent        | `text`           |
+| HTTP request | `status`, `body` |
+
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
 
 ## Storage
@@ -112,7 +119,10 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 ## Control panel
 
 - Pipeline list: enabled state, last run, pause
-- Editor: a canvas with the trigger node, then step nodes that are added with "+" and reordered by dragging. Clicking a node opens its settings.
+- Editor: a canvas with the trigger node, then step nodes. Clicking a node opens its settings in a side drawer.
+  - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
+  - Each node shows whether it is ready, needs setup, or reads a step that is no longer earlier. This check is in the editor only.
+  - Fields that take Twig offer an Insert data list of trigger and earlier step values.
 - Runs: status, and per step input, output and error
 - Settings: loop-safety limits and run retention
 - Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs`, `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.

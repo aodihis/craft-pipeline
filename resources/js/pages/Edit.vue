@@ -1,32 +1,111 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 
 interface Step {
   id: string;
   type: string;
   handle: string;
+  settings: Record<string, string>;
+}
+
+interface Field {
+  key: string;
+  label: string;
+  plain?: boolean;
+  optional?: boolean;
+}
+
+interface StepType {
+  type: string;
+  icon: string;
+  group: string;
+  about: string;
 }
 
 defineProps<{ title: string; id: number | null; indexUrl: string }>();
 
 const triggers = [
-  { value: "entryCreated", label: "Entry created" },
-  { value: "entrySaved", label: "Entry saved" },
-  { value: "entryRemoved", label: "Entry removed" },
-  { value: "schedule", label: "Schedule" },
-  { value: "manual", label: "Manual" },
+  { value: "entryCreated", label: "Entry created", icon: "bolt" },
+  { value: "entrySaved", label: "Entry saved", icon: "bolt" },
+  { value: "entryRemoved", label: "Entry removed", icon: "trash" },
+  { value: "schedule", label: "Schedule", icon: "clock" },
+  { value: "manual", label: "Manual", icon: "hand" },
 ];
 
-const stepTypes = [
-  "Condition",
-  "Find entries",
-  "Create entry",
-  "Update entry",
-  "Agent",
-  "Transform",
-  "HTTP request",
-  "Send email",
+const stepTypes: StepType[] = [
+  {
+    type: "Condition",
+    icon: "code-branch",
+    group: "Logic",
+    about: "Stop unless a check passes",
+  },
+  {
+    type: "Transform",
+    icon: "wand-magic-sparkles",
+    group: "Logic",
+    about: "Build a value with Twig",
+  },
+  {
+    type: "Find entries",
+    icon: "magnifying-glass",
+    group: "Entries",
+    about: "Look up entries to use",
+  },
+  {
+    type: "Create entry",
+    icon: "plus",
+    group: "Entries",
+    about: "Write a new draft entry",
+  },
+  {
+    type: "Update entry",
+    icon: "database",
+    group: "Entries",
+    about: "Change an existing entry",
+  },
+  { type: "Agent", icon: "robot", group: "Connect", about: "Ask an AI model" },
+  {
+    type: "HTTP request",
+    icon: "globe",
+    group: "Connect",
+    about: "Call another service",
+  },
+  { type: "Send email", icon: "envelope", group: "Connect", about: "Email someone" },
 ];
+
+const groups = ["Logic", "Entries", "Connect"];
+
+const outputsByType: Record<string, string[]> = {
+  Agent: ["text"],
+  "HTTP request": ["status", "body"],
+};
+
+const fieldsByType: Record<string, Field[]> = {
+  Condition: [{ key: "expression", label: "Continue when" }],
+  Transform: [{ key: "value", label: "Value" }],
+  "Find entries": [
+    { key: "section", label: "Section", plain: true },
+    { key: "limit", label: "Limit", plain: true },
+  ],
+  "Create entry": [
+    { key: "section", label: "Section", plain: true },
+    { key: "title", label: "Title" },
+  ],
+  "Update entry": [
+    { key: "entry", label: "Entry" },
+    { key: "title", label: "Title", optional: true },
+  ],
+  Agent: [{ key: "prompt", label: "Prompt" }],
+  "HTTP request": [
+    { key: "url", label: "URL" },
+    { key: "body", label: "Body", optional: true },
+  ],
+  "Send email": [
+    { key: "to", label: "To" },
+    { key: "subject", label: "Subject" },
+    { key: "body", label: "Body", optional: true },
+  ],
+};
 
 const pipeline = reactive({
   name: "",
@@ -36,19 +115,186 @@ const pipeline = reactive({
 });
 
 const selected = ref<string | null>(null);
+const inserting = ref<string | null>(null);
 const adding = ref<number | null>(null);
 const dragging = ref<number | null>(null);
 const dropSlot = ref<number | null>(null);
+const announcement = ref("");
+const page = ref<HTMLElement | null>(null);
+const search = ref("");
+const searchInput = ref<HTMLInputElement[]>([]);
 
-const triggerLabel = computed(
-  () => triggers.find((trigger) => trigger.value === pipeline.trigger)?.label,
+const currentTrigger = computed(
+  () => triggers.find((trigger) => trigger.value === pipeline.trigger) ?? triggers[0],
 );
+
+const panel = computed(() => {
+  if (selected.value === "trigger") {
+    return {
+      title: currentTrigger.value.label,
+      about: "Starts the pipeline",
+      icon: currentTrigger.value.icon,
+      tone: "trigger",
+    };
+  }
+
+  if (selectedStep.value) {
+    const step = describe(selectedStep.value.type);
+
+    return {
+      title: selectedStep.value.type,
+      about: step.about,
+      icon: step.icon,
+      tone: step.group.toLowerCase(),
+    };
+  }
+
+  return null;
+});
+
+const statuses = computed(() =>
+  pipeline.steps.map((step, index) => {
+    if (brokenRefs(step, index).length > 0) {
+      return "error";
+    }
+
+    return fieldsFor(step).some((field) => !field.optional && !step.settings[field.key]?.trim())
+      ? "setup"
+      : "ok";
+  }),
+);
+
+const attention = computed(() => statuses.value.filter((status) => status !== "ok").length);
+
+const selectedBroken = computed(() =>
+  selectedStep.value ? brokenRefs(selectedStep.value, selectedIndex.value) : [],
+);
+
+const tokens = computed(() => [
+  ...(pipeline.trigger.startsWith("entry") ? ["{{ entry.id }}", "{{ entry.title }}"] : []),
+  "{{ trigger.type }}",
+  ...pipeline.steps
+    .slice(0, Math.max(selectedIndex.value, 0))
+    .flatMap((step) =>
+      (outputsByType[step.type] ?? []).map((key) => `{{ steps.${step.handle}.${key} }}`),
+    ),
+]);
+
+watch(selected, () => {
+  inserting.value = null;
+});
+
+const matches = computed(() => {
+  const query = search.value.trim().toLowerCase();
+
+  return stepTypes.filter((step) => step.type.toLowerCase().includes(query));
+});
 
 const slots = computed(() =>
   Array.from({ length: pipeline.steps.length + 1 }, (_, index) => index),
 );
 
 const selectedStep = computed(() => pipeline.steps.find((step) => step.id === selected.value));
+
+const selectedIndex = computed(() =>
+  pipeline.steps.findIndex((step) => step.id === selected.value),
+);
+
+/**
+ * Returns the display details of a step type.
+ */
+function describe(type: string): StepType {
+  return stepTypes.find((step) => step.type === type) ?? stepTypes[0];
+}
+
+/**
+ * Moves focus to the element matching a selector once the page has re-rendered.
+ */
+async function focusAfterRender(selector: string): Promise<void> {
+  await nextTick();
+  page.value?.querySelector<HTMLElement>(selector)?.focus();
+}
+
+/**
+ * Closes the step picker and returns focus to the "+" that opened it.
+ */
+function closePicker(slot: number): void {
+  adding.value = null;
+  void focusAfterRender(`[data-add="${slot}"]`);
+}
+
+/**
+ * Closes the drawer and returns focus to the node that was open.
+ */
+function closeDrawer(): void {
+  const id = selected.value;
+
+  selected.value = null;
+  void focusAfterRender(`[data-step="${id}"]`);
+}
+
+/**
+ * Opens or closes the step picker at a connector slot and focuses its search.
+ */
+async function togglePicker(slot: number): Promise<void> {
+  adding.value = adding.value === slot ? null : slot;
+  search.value = "";
+
+  if (adding.value !== null) {
+    await nextTick();
+    searchInput.value[0]?.focus();
+  }
+}
+
+/**
+ * Returns the settings fields of a step.
+ */
+function fieldsFor(step: Step): Field[] {
+  return fieldsByType[step.type] ?? [];
+}
+
+/**
+ * Returns the steps a step's settings read from that are not earlier in the pipeline.
+ */
+function brokenRefs(step: Step, index: number): string[] {
+  const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
+
+  const refs = Object.values(step.settings).flatMap((value) =>
+    [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].flatMap((tag) =>
+      [...tag[0].matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
+    ),
+  );
+
+  return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
+}
+
+/**
+ * Appends a data token to a setting of the selected step and closes the list.
+ */
+function insertToken(key: string, token: string): void {
+  if (selectedStep.value) {
+    selectedStep.value.settings[key] = `${selectedStep.value.settings[key] ?? ""}${token}`;
+  }
+
+  inserting.value = null;
+}
+
+/**
+ * Copies a step to just after itself and selects the copy.
+ */
+function duplicateStep(index: number): void {
+  const original = pipeline.steps[index];
+
+  const copy = {
+    id: crypto.randomUUID(),
+    type: original.type,
+    handle: newHandle(original.type),
+    settings: { ...original.settings },
+  };
+
+  pipeline.steps.splice(index + 1, 0, copy);
+  selected.value = copy.id;
+}
 
 /**
  * Builds a handle from the step type that no other step uses yet.
@@ -69,11 +315,12 @@ function newHandle(type: string): string {
  * Inserts a new step of the given type at a position and selects it.
  */
 function addStep(type: string, position: number): void {
-  const step = { id: crypto.randomUUID(), type, handle: newHandle(type) };
+  const step = { id: crypto.randomUUID(), type, handle: newHandle(type), settings: {} };
 
   pipeline.steps.splice(position, 0, step);
   selected.value = step.id;
   adding.value = null;
+  void focusAfterRender(`[data-step="${step.id}"]`);
 }
 
 /**
@@ -85,6 +332,56 @@ function removeStep(id: string): void {
     1,
   );
   selected.value = null;
+}
+
+/**
+ * Moves a step one place up or down and announces its new position.
+ */
+function moveStep(index: number, direction: -1 | 1): void {
+  const target = index + direction;
+
+  if (target < 0 || target >= pipeline.steps.length) {
+    return;
+  }
+
+  const [step] = pipeline.steps.splice(index, 1);
+
+  pipeline.steps.splice(target, 0, step);
+  announcement.value = `${step.type} moved to position ${target + 1} of ${pipeline.steps.length}`;
+}
+
+/**
+ * Moves the focused step with Alt and an arrow key.
+ */
+async function onNodeKey(event: KeyboardEvent, index: number): Promise<void> {
+  if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+    event.preventDefault();
+
+    const id = pipeline.steps[index].id;
+
+    moveStep(index, event.key === "ArrowUp" ? -1 : 1);
+    await focusAfterRender(`[data-step="${id}"]`);
+  }
+}
+
+/**
+ * Clears the drop highlight when the drag leaves a connector, not when it enters a child.
+ */
+function leaveSlot(event: DragEvent): void {
+  const connector = event.currentTarget as Element;
+
+  if (!connector.contains(event.relatedTarget as Node | null)) {
+    dropSlot.value = null;
+  }
+}
+
+/**
+ * Highlights a connector slot as a drop target unless dropping there would not move the step.
+ */
+function overSlot(slot: number): void {
+  const from = dragging.value;
+
+  dropSlot.value = from !== null && (slot === from || slot === from + 1) ? null : slot;
 }
 
 /**
@@ -111,7 +408,7 @@ function endDrag(): void {
 </script>
 
 <template>
-  <div class="page">
+  <div ref="page" class="page">
     <div class="bar">
       <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
       <label class="enabled">
@@ -121,6 +418,9 @@ function endDrag(): void {
         />
         Enabled
       </label>
+      <span v-if="attention > 0" class="attention">
+        {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
+      </span>
       <craft-button :href="indexUrl">Cancel</craft-button>
       <craft-button type="button" variant="primary" disabled>Save</craft-button>
     </div>
@@ -129,80 +429,197 @@ function endDrag(): void {
         <button
           type="button"
           class="node trigger"
+          data-step="trigger"
           :class="{ active: selected === 'trigger' }"
           @click="selected = 'trigger'"
         >
-          <span class="kind">Trigger</span>
-          <span class="label">{{ triggerLabel }}</span>
+          <span class="tile tone-trigger"><craft-icon :name="currentTrigger.icon" /></span>
+          <span class="text">
+            <span class="kind">Trigger</span>
+            <span class="label">{{ currentTrigger.label }}</span>
+          </span>
         </button>
         <template v-for="index in slots" :key="pipeline.steps[index]?.id ?? 'end'">
           <div
             class="connector"
             :class="{ drop: dropSlot === index }"
-            @dragover.prevent="dropSlot = index"
-            @dragleave="dropSlot = null"
+            @dragover.prevent="overSlot(index)"
+            @dragleave="leaveSlot"
             @drop.prevent="dropAt(index)"
           >
+            <span v-if="dropSlot === index" class="drop-line" />
             <span class="line" />
             <button
               type="button"
               class="add"
-              aria-label="Add step"
-              @click="adding = adding === index ? null : index"
+              :class="{ first: pipeline.steps.length === 0 }"
+              :aria-label="pipeline.steps.length === 0 ? undefined : 'Add step'"
+              :data-add="index"
+              @click="togglePicker(index)"
             >
-              +
+              <craft-icon name="plus" />
+              <template v-if="pipeline.steps.length === 0">Add your first step</template>
             </button>
             <span class="line" />
-            <ul v-if="adding === index" class="menu">
-              <li v-for="type in stepTypes" :key="type">
-                <button type="button" @click="addStep(type, index)">{{ type }}</button>
-              </li>
-            </ul>
+            <div v-if="adding === index" class="menu" @keydown.esc="closePicker(index)">
+              <input
+                ref="searchInput"
+                v-model="search"
+                class="search"
+                type="search"
+                placeholder="Search steps"
+                aria-label="Search steps"
+              />
+              <template v-for="group in groups" :key="group">
+                <template v-if="matches.some((step) => step.group === group)">
+                  <p class="group">{{ group }}</p>
+                  <button
+                    v-for="step in matches.filter((match) => match.group === group)"
+                    :key="step.type"
+                    type="button"
+                    class="option"
+                    @click="addStep(step.type, index)"
+                  >
+                    <span class="tile small" :class="`tone-${step.group.toLowerCase()}`">
+                      <craft-icon :name="step.icon" />
+                    </span>
+                    <span class="text">
+                      <span class="option-label">{{ step.type }}</span>
+                      <span class="about">{{ step.about }}</span>
+                    </span>
+                  </button>
+                </template>
+              </template>
+              <p v-if="matches.length === 0" class="none">No steps match.</p>
+            </div>
           </div>
           <button
             v-if="index < pipeline.steps.length"
             type="button"
             class="node"
             draggable="true"
+            :data-step="pipeline.steps[index].id"
             :class="{
               active: selected === pipeline.steps[index].id,
               dragging: dragging === index,
             }"
             @click="selected = pipeline.steps[index].id"
+            @keydown="onNodeKey($event, index)"
             @dragstart="dragging = index"
             @dragend="endDrag"
           >
-            <span class="kind">{{ pipeline.steps[index].handle }}</span>
-            <span class="label">{{ pipeline.steps[index].type }}</span>
+            <span
+              class="tile"
+              :class="`tone-${describe(pipeline.steps[index].type).group.toLowerCase()}`"
+            >
+              <craft-icon :name="describe(pipeline.steps[index].type).icon" />
+            </span>
+            <span class="text">
+              <span class="label">{{ pipeline.steps[index].type }}</span>
+              <span class="about">{{ describe(pipeline.steps[index].type).about }}</span>
+              <span class="kind">{{ pipeline.steps[index].handle }}</span>
+            </span>
+            <span
+              class="status"
+              role="img"
+              :aria-label="
+                { ok: 'Ready', setup: 'Needs setup', error: 'Broken reference' }[statuses[index]]
+              "
+              :class="`is-${statuses[index]}`"
+              :title="
+                { ok: 'Ready', setup: 'Needs setup', error: 'Broken reference' }[statuses[index]]
+              "
+            />
           </button>
         </template>
       </div>
-      <aside class="inspector">
-        <template v-if="selected === 'trigger'">
-          <h2>Trigger</h2>
-          <craft-field label="Runs when">
-            <select slot="input" v-model="pipeline.trigger" class="native">
-              <option v-for="trigger in triggers" :key="trigger.value" :value="trigger.value">
-                {{ trigger.label }}
-              </option>
-            </select>
-          </craft-field>
-        </template>
-        <template v-else-if="selectedStep">
-          <h2>{{ selectedStep.type }}</h2>
-          <craft-field
-            label="Handle"
-            help-text="Later steps read this step's output by its handle."
-          >
-            <craft-input slot="input" v-model="selectedStep.handle" />
-          </craft-field>
-          <craft-button type="button" variant="danger" @click="removeStep(selectedStep.id)">
-            Remove step
-          </craft-button>
+      <aside class="inspector" @keydown.esc="closeDrawer">
+        <template v-if="panel">
+          <header class="head">
+            <span class="tile" :class="`tone-${panel.tone}`">
+              <craft-icon :name="panel.icon" />
+            </span>
+            <span class="text">
+              <h2>{{ panel.title }}</h2>
+              <span class="about">{{ panel.about }}</span>
+            </span>
+            <button type="button" class="close" aria-label="Close" @click="closeDrawer">
+              <craft-icon name="xmark" />
+            </button>
+          </header>
+          <div class="section">
+            <craft-field v-if="selected === 'trigger'" label="Runs when">
+              <select slot="input" v-model="pipeline.trigger" class="native">
+                <option v-for="trigger in triggers" :key="trigger.value" :value="trigger.value">
+                  {{ trigger.label }}
+                </option>
+              </select>
+            </craft-field>
+            <template v-else-if="selectedStep">
+              <p v-for="handle in selectedBroken" :key="handle" class="problem">
+                Reads steps.{{ handle }}, which is not an earlier step.
+              </p>
+              <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
+                <craft-field :label="field.label" :required="!field.optional">
+                  <craft-input slot="input" v-model="selectedStep.settings[field.key]" />
+                </craft-field>
+                <button
+                  v-if="!field.plain"
+                  type="button"
+                  class="insert"
+                  @click="inserting = inserting === field.key ? null : field.key"
+                >
+                  Insert data
+                </button>
+                <div v-if="inserting === field.key" class="tokens">
+                  <button
+                    v-for="token in tokens"
+                    :key="token"
+                    type="button"
+                    class="token"
+                    @click="insertToken(field.key, token)"
+                  >
+                    {{ token }}
+                  </button>
+                </div>
+              </div>
+              <craft-field
+                label="Handle"
+                help-text="Later steps read this step's output by its handle."
+              >
+                <craft-input slot="input" v-model="selectedStep.handle" />
+              </craft-field>
+              <div class="move">
+                <craft-button
+                  type="button"
+                  :disabled="selectedIndex === 0"
+                  @click="moveStep(selectedIndex, -1)"
+                >
+                  <craft-icon name="arrow-up" /> Move up
+                </craft-button>
+                <craft-button
+                  type="button"
+                  :disabled="selectedIndex === pipeline.steps.length - 1"
+                  @click="moveStep(selectedIndex, 1)"
+                >
+                  <craft-icon name="arrow-down" /> Move down
+                </craft-button>
+              </div>
+              <craft-button type="button" @click="duplicateStep(selectedIndex)">
+                <craft-icon name="copy" /> Duplicate
+              </craft-button>
+              <craft-button type="button" variant="danger" @click="removeStep(selectedStep.id)">
+                Remove step
+              </craft-button>
+            </template>
+          </div>
         </template>
         <p v-else class="hint">Select a node to edit it, or press + to add a step.</p>
       </aside>
     </div>
+    <craft-visually-hidden role="status" aria-live="polite">{{
+      announcement
+    }}</craft-visually-hidden>
   </div>
 </template>
 
@@ -240,45 +657,100 @@ function endDrag(): void {
   flex-direction: column;
   align-items: center;
   padding: 2rem 1rem;
-  border: 1px solid var(--craft-border-color, #d8dee6);
+  border: 1px solid var(--c-color-border-quiet);
   border-radius: 8px;
-  background-image: radial-gradient(#c9d1db 1px, transparent 1px);
+  background-image: radial-gradient(var(--c-color-neutral-border-normal) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
 .node {
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  width: 16rem;
-  padding: 0.75rem 1rem;
+  align-items: center;
+  gap: 0.75rem;
+  width: 18rem;
+  padding: 0.75rem;
   text-align: start;
-  background: #fff;
-  border: 1px solid var(--craft-border-color, #d8dee6);
-  border-inline-start: 4px solid #5b6b7f;
-  border-radius: 8px;
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-border-quiet);
+  border-radius: var(--c-radius-lg);
+  box-shadow: var(--c-shadow-sm);
   cursor: grab;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+
+.node:hover {
+  box-shadow: var(--c-shadow-md);
 }
 
 .node.trigger {
-  border-inline-start-color: #e5422b;
   cursor: pointer;
 }
 
 .node.active {
-  outline: 2px solid #3b82f6;
+  border-color: var(--c-color-accent-border-loud);
+  outline: 2px solid var(--c-color-focus-outline);
 }
 
 .node.dragging {
   opacity: 0.4;
 }
 
-.kind {
-  font-size: 0.75rem;
-  color: #6b7785;
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  --c-icon-size: 1.25rem;
+  border-radius: 8px;
 }
 
-.label {
+.tile.small {
+  width: 2rem;
+  height: 2rem;
+  --c-icon-size: 1rem;
+}
+
+.tone-trigger {
+  color: var(--c-color-amber-on-quiet);
+  background: var(--c-color-amber-fill-quiet);
+}
+
+.tone-logic {
+  color: var(--c-color-violet-on-quiet);
+  background: var(--c-color-violet-fill-quiet);
+}
+
+.tone-entries {
+  color: var(--c-color-blue-on-quiet);
+  background: var(--c-color-blue-fill-quiet);
+}
+
+.tone-connect {
+  color: var(--c-color-cyan-on-quiet);
+  background: var(--c-color-cyan-fill-quiet);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kind,
+.about {
+  font-size: 0.75rem;
+  color: var(--c-text-quiet);
+}
+
+.kind {
+  font-family: ui-monospace, monospace;
+}
+
+.label,
+.option-label {
   font-weight: 600;
 }
 
@@ -287,56 +759,110 @@ function endDrag(): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 16rem;
+  width: 18rem;
+  padding-block: 0.15rem;
 }
 
-.connector.drop {
-  background: rgb(59 130 246 / 15%);
-  border-radius: 6px;
+.drop-line {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  height: 3px;
+  background: var(--c-color-accent-border-loud);
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .line {
   width: 2px;
   height: 0.9rem;
-  background: #98a4b3;
+  background: var(--c-color-neutral-border-normal);
 }
 
 .add {
-  width: 1.5rem;
-  height: 1.5rem;
-  line-height: 1;
-  color: #5b6b7f;
-  background: #fff;
-  border: 1px solid #98a4b3;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--c-text-quiet);
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-neutral-border-normal);
   border-radius: 50%;
   cursor: pointer;
+  opacity: 0.55;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.connector:hover .add,
+.add:focus-visible {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.add.first {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  width: 18rem;
+  height: auto;
+  padding: 0.9rem;
+  justify-content: center;
+  border: 2px dashed var(--c-color-neutral-border-normal);
+  border-radius: var(--c-radius-lg);
+  opacity: 1;
 }
 
 .menu {
   position: absolute;
-  top: 1.5rem;
-  z-index: 1;
-  min-width: 11rem;
-  margin: 0;
-  padding: 0.25rem;
-  list-style: none;
-  background: #fff;
-  border: 1px solid var(--craft-border-color, #d8dee6);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  top: 100%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 19rem;
+  max-height: 24rem;
+  padding: 0.5rem;
+  overflow-y: auto;
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-border-quiet);
+  border-radius: var(--c-radius-lg);
+  box-shadow: var(--c-shadow-lg);
 }
 
-.menu button {
-  width: 100%;
-  padding: 0.4rem 0.6rem;
+.search {
+  margin-block-end: 0.25rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.group {
+  margin: 0.5rem 0.4rem 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--c-text-quiet);
+  text-transform: uppercase;
+}
+
+.option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.4rem;
   text-align: start;
   background: none;
   border: 0;
+  border-radius: 6px;
   cursor: pointer;
 }
 
-.menu button:hover {
-  background: #eef2f7;
+.option:hover,
+.option:focus-visible {
+  background: var(--c-surface-sunken);
+}
+
+.none {
+  margin: 0.5rem;
+  color: var(--c-text-quiet);
 }
 
 .inspector {
@@ -344,8 +870,20 @@ function endDrag(): void {
   flex-direction: column;
   gap: 1rem;
   padding: 1rem;
-  border: 1px solid var(--craft-border-color, #d8dee6);
-  border-radius: 8px;
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-border-quiet);
+  border-radius: var(--c-radius-lg);
+  box-shadow: var(--c-shadow-sm);
+}
+
+.head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.head .text {
+  flex: 1;
 }
 
 .inspector h2 {
@@ -353,8 +891,98 @@ function endDrag(): void {
   font-size: 1rem;
 }
 
+.close {
+  padding: 0.35rem;
+  color: var(--c-text-quiet);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--c-surface-sunken);
+}
+
+.attention {
+  font-size: 0.85rem;
+  color: var(--c-color-warning-on-quiet);
+}
+
+.status {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-inline-start: auto;
+  border-radius: 50%;
+}
+
+.status.is-ok {
+  background: var(--c-color-success-fill-loud);
+}
+
+.status.is-setup {
+  background: var(--c-color-warning-fill-loud);
+}
+
+.status.is-error {
+  background: var(--c-color-danger-fill-loud);
+}
+
+.problem {
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.85rem;
+  color: var(--c-color-danger-on-quiet);
+  background: var(--c-color-danger-fill-quiet);
+  border-radius: 6px;
+}
+
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.insert {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--c-color-accent-on-quiet);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.token {
+  padding: 0.2rem 0.45rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  background: var(--c-surface-sunken);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.move {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .hint {
-  color: #6b7785;
+  color: var(--c-text-quiet);
 }
 
 .native {
