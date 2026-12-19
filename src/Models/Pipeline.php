@@ -36,7 +36,7 @@ class Pipeline extends BaseModel
     /** @return HasMany<Trigger, $this> */
     public function triggers(): HasMany
     {
-        return $this->hasMany(Trigger::class, 'pipelineId');
+        return $this->hasMany(Trigger::class, 'pipelineId')->orderBy('id');
     }
 
     /** @return HasMany<Run, $this> */
