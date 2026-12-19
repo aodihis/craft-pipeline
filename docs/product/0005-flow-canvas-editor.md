@@ -1,6 +1,6 @@
 # 0005: Flow canvas editor, still a straight line
 
-- **Status:** Accepted
+- **Status:** Superseded by [0006](0006-flow-canvas-pans.md)
 - **Date:** 2026-12-19
 - **Affects:** control panel editor, [../design.md](../design.md) scope, [../roadmap.md](../roadmap.md) step 5
 

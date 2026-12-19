@@ -8,3 +8,5 @@ public/hot
 /playwright-report/
 /coverage/
 .phpunit.cache/
+/research_notes/
+/reports/

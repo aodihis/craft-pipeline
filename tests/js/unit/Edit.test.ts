@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
-import type { VueWrapper } from "@vue/test-utils";
+import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import Edit from "../../../resources/js/pages/Edit.vue";
 
 const props = { title: "New pipeline", id: null, indexUrl: "/admin/pipeline" };
@@ -11,9 +12,19 @@ const props = { title: "New pipeline", id: null, indexUrl: "/admin/pipeline" };
 async function addStep(wrapper: VueWrapper, slot: number, type: string): Promise<void> {
   await wrapper.findAll(".add")[slot].trigger("click");
 
-  const choice = wrapper.findAll(".menu button").find((button) => button.text() === type);
+  const choice = wrapper
+    .findAll(".menu .option")
+    .find((button) => button.get(".option-label").text() === type);
 
   await choice?.trigger("click");
+}
+
+/**
+ * Types a value into a control panel input.
+ */
+async function enter(input: DOMWrapper<Element>, value: string): Promise<void> {
+  Object.assign(input.element, { value });
+  await input.trigger("input");
 }
 
 /**
@@ -44,6 +55,49 @@ describe("Edit page", () => {
     expect(wrapper.find(".menu").exists()).toBe(false);
   });
 
+  it("asks for a first step while the pipeline has none", async () => {
+    const wrapper = mount(Edit, { props });
+
+    expect(wrapper.get(".add").text()).toContain("Add your first step");
+
+    await addStep(wrapper, 0, "Agent");
+
+    expect(wrapper.get(".add").text()).toBe("");
+  });
+
+  it("filters the picker by search and groups the matches", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await wrapper.get(".add").trigger("click");
+
+    expect(wrapper.findAll(".menu .group").map((group) => group.text())).toEqual([
+      "Logic",
+      "Entries",
+      "Connect",
+    ]);
+
+    await wrapper.get(".search").setValue("entr");
+
+    expect(wrapper.findAll(".menu .option-label").map((option) => option.text())).toEqual([
+      "Find entries",
+      "Create entry",
+      "Update entry",
+    ]);
+
+    await wrapper.get(".search").setValue("zzz");
+
+    expect(wrapper.get(".menu .none").text()).toBe("No steps match.");
+  });
+
+  it("closes the picker on Escape", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await wrapper.get(".add").trigger("click");
+    await wrapper.get(".search").trigger("keydown", { key: "Escape" });
+
+    expect(wrapper.find(".menu").exists()).toBe(false);
+  });
+
   it("closes the add menu when its button is pressed again", async () => {
     const wrapper = mount(Edit, { props });
 
@@ -60,7 +114,7 @@ describe("Edit page", () => {
     await addStep(wrapper, 1, "HTTP request");
 
     expect(wrapper.findAll(".node:not(.trigger) .kind").map((node) => node.text())).toEqual([
-      "http_request_1",
+      "http_request",
       "http_request_2",
     ]);
   });
@@ -70,19 +124,131 @@ describe("Edit page", () => {
 
     await addStep(wrapper, 0, "Agent");
 
-    const input = wrapper.get(".inspector craft-input");
+    const inputs = wrapper.findAll(".inspector craft-input");
+    const input = inputs[inputs.length - 1];
 
-    Object.assign(input.element, { value: "summary" });
-    await input.trigger("input");
+    await enter(input, "summary");
 
     expect(wrapper.get(".node:not(.trigger) .kind").text()).toBe("summary");
+  });
+
+  it("rejects a handle that starts with a number or is already used", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 1, "HTTP request");
+
+    const inputs = wrapper.findAll(".inspector craft-input");
+    const input = inputs[inputs.length - 1];
+
+    await enter(input, "1st");
+    expect(wrapper.get(".problem").text()).toContain("cannot start with a number");
+    expect(wrapper.findAll(".status")[1].classes()).toContain("is-error");
+    expect(wrapper.findAll(".status")[1].attributes("title")).toBe("Invalid handle");
+
+    await enter(input, "agent");
+    expect(wrapper.get(".problem").text()).toContain("already uses");
+
+    await enter(input, "summary");
+    expect(wrapper.find(".problem").exists()).toBe(false);
+  });
+
+  it("sizes the canvas to the viewport on mount", () => {
+    const wrapper = mount(Edit, { props });
+
+    expect(wrapper.get<HTMLElement>(".canvas").element.style.height).toBe(
+      `${Math.max(window.innerHeight - 24, 320)}px`,
+    );
+  });
+
+  it("pans the canvas by dragging empty space and keeps the selection afterwards", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await addStep(wrapper, 0, "Agent");
+
+    const canvas = wrapper.get<HTMLElement>(".canvas");
+
+    canvas.element.scrollTop = 100;
+    await canvas.trigger("mousedown", { button: 0, clientX: 50, clientY: 50 });
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 50, clientY: 20 }));
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    await canvas.trigger("click");
+
+    expect(canvas.element.scrollTop).toBe(130);
+    expect(wrapper.find(".inspector .head").exists()).toBe(true);
+
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0, clientY: 0 }));
+    expect(canvas.element.scrollTop).toBe(130);
+
+    wrapper.unmount();
+  });
+
+  it("does not pan when a drag starts on a node", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await addStep(wrapper, 0, "Agent");
+    await wrapper.get(".node:not(.trigger)").trigger("mousedown", { button: 0 });
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0, clientY: 40 }));
+
+    expect(wrapper.get<HTMLElement>(".canvas").element.scrollTop).toBe(0);
+
+    wrapper.unmount();
+  });
+
+  it("fits the canvas inside the nearest scrolling ancestor and removes its overflow", () => {
+    const host = document.createElement("div");
+
+    host.style.overflowY = "auto";
+    document.body.append(host);
+    host.getBoundingClientRect = () => ({ bottom: 800 }) as DOMRect;
+    Object.defineProperty(host, "scrollHeight", { value: 900 });
+    Object.defineProperty(host, "clientHeight", { value: 800 });
+
+    const wrapper = mount(Edit, { props, attachTo: host });
+
+    expect(wrapper.get<HTMLElement>(".canvas").element.style.height).toBe("676px");
+
+    wrapper.unmount();
+    host.remove();
+  });
+
+  it("fits the canvas again when the window resizes, unless the height was set by hand", () => {
+    const wrapper = mount(Edit, { props });
+    const canvas = wrapper.get<HTMLElement>(".canvas").element;
+
+    const original = window.innerHeight;
+
+    Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
+    window.dispatchEvent(new Event("resize"));
+    expect(canvas.style.height).toBe("976px");
+
+    canvas.style.height = "500px";
+    Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+    window.dispatchEvent(new Event("resize"));
+    expect(canvas.style.height).toBe("500px");
+
+    Object.defineProperty(window, "innerHeight", { value: original, configurable: true });
+    wrapper.unmount();
+  });
+
+  it("closes the picker when a click lands outside it", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await wrapper.get(".add").trigger("click");
+    await wrapper.get(".menu").trigger("click");
+    expect(wrapper.find(".menu").exists()).toBe(true);
+
+    await wrapper.get(".canvas").trigger("click");
+    expect(wrapper.find(".menu").exists()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it("removes the selected step", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Agent");
-    await wrapper.get(".inspector craft-button").trigger("click");
+    await wrapper.get('.inspector craft-button[variant="danger"]').trigger("click");
 
     expect(labels(wrapper)).toEqual([]);
     expect(wrapper.find(".hint").exists()).toBe(true);
@@ -96,6 +262,33 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".trigger .label").text()).toBe("Schedule");
     expect(wrapper.get(".trigger").classes()).toContain("active");
+  });
+
+  it("shows the selected node in the drawer header", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await wrapper.get(".trigger").trigger("click");
+
+    expect(wrapper.get(".inspector h2").text()).toBe("Manual");
+
+    await addStep(wrapper, 0, "Agent");
+
+    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
+    expect(wrapper.get(".inspector .about").text()).toBe("Ask an AI model");
+  });
+
+  it("closes the drawer with the close button and with Escape", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+    await wrapper.get(".close").trigger("click");
+
+    expect(wrapper.find(".inspector h2").exists()).toBe(false);
+
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get(".inspector").trigger("keydown", { key: "Escape" });
+
+    expect(wrapper.find(".inspector h2").exists()).toBe(false);
   });
 
   it("clears the selection when the canvas is clicked", async () => {
@@ -128,6 +321,7 @@ describe("Edit page", () => {
     await wrapper.findAll(".connector")[3].trigger("dragover");
 
     expect(wrapper.findAll(".connector")[3].classes()).toContain("drop");
+    expect(wrapper.findAll(".connector")[3].find(".drop-line").exists()).toBe(true);
 
     await wrapper.findAll(".connector")[3].trigger("drop");
 
@@ -139,6 +333,199 @@ describe("Edit page", () => {
     await wrapper.findAll(".connector")[0].trigger("drop");
 
     expect(labels(wrapper)).toEqual(["Condition", "Agent", "Transform"]);
+  });
+
+  it("does not highlight the slots on either side of the dragged step", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Condition");
+    await addStep(wrapper, 1, "Agent");
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("dragstart");
+
+    await wrapper.findAll(".connector")[0].trigger("dragover");
+    await wrapper.findAll(".connector")[1].trigger("dragover");
+
+    expect(wrapper.find(".connector.drop").exists()).toBe(false);
+
+    await wrapper.findAll(".connector")[2].trigger("dragover");
+
+    expect(wrapper.findAll(".connector")[2].classes()).toContain("drop");
+  });
+
+  it("flags steps that still need setup and clears the flag once filled in", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+
+    expect(wrapper.get(".status").classes()).toContain("is-setup");
+    expect(wrapper.get(".attention").text()).toBe("1 step needs attention");
+
+    const prompt = wrapper.get(".setting craft-input");
+
+    await enter(prompt, "Summarise");
+
+    expect(wrapper.get(".status").classes()).toContain("is-ok");
+    expect(wrapper.find(".attention").exists()).toBe(false);
+  });
+
+  it("inserts trigger and earlier step data into a templated field", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "HTTP request");
+    await addStep(wrapper, 1, "Agent");
+    await wrapper.get(".insert").trigger("click");
+
+    const tokens = wrapper.findAll(".token").map((token) => token.text());
+
+    expect(tokens).toEqual([
+      "{{ trigger.type }}",
+      "{{ steps.http_request.status }}",
+      "{{ steps.http_request.body }}",
+    ]);
+
+    await wrapper.findAll(".token")[2].trigger("click");
+
+    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
+      "{{ steps.http_request.body }}",
+    );
+    expect(wrapper.find(".tokens").exists()).toBe(false);
+  });
+
+  it("offers no step data for a step whose output is not defined", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Transform");
+    await addStep(wrapper, 1, "Agent");
+    await wrapper.get(".insert").trigger("click");
+
+    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual(["{{ trigger.type }}"]);
+  });
+
+  it("offers entry data only for entry triggers", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get("select.native").setValue("entrySaved");
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
+    await wrapper.get(".insert").trigger("click");
+
+    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
+      "{{ entry.id }}",
+      "{{ entry.title }}",
+      "{{ trigger.type }}",
+    ]);
+  });
+
+  it("returns focus to the opener when the picker or the drawer closes", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
+
+    await wrapper.get(".add").trigger("click");
+    await wrapper.get(".search").trigger("keydown", { key: "Escape" });
+    await nextTick();
+
+    expect(document.activeElement).toBe(wrapper.get(".add").element);
+
+    await addStep(wrapper, 0, "Agent");
+    await nextTick();
+
+    expect(document.activeElement).toBe(wrapper.get(".node:not(.trigger)").element);
+
+    await wrapper.get(".close").trigger("click");
+    await nextTick();
+
+    expect(document.activeElement).toBe(wrapper.get(".node:not(.trigger)").element);
+
+    wrapper.unmount();
+  });
+
+  it("only reads steps references inside Twig tags", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "HTTP request");
+    await enter(wrapper.get(".setting craft-input"), "https://steps.acme.io/hook");
+
+    expect(wrapper.get(".status").classes()).toContain("is-ok");
+    expect(wrapper.find(".problem").exists()).toBe(false);
+  });
+
+  it("warns when a step reads a step that is no longer earlier", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "HTTP request");
+    await addStep(wrapper, 1, "Agent");
+    await wrapper.get(".insert").trigger("click");
+    await wrapper.findAll(".token")[1].trigger("click");
+    await wrapper.get(".move craft-button").trigger("click");
+
+    expect(wrapper.get(".problem").text()).toContain("steps.http_request");
+    expect(wrapper.get(".status").classes()).toContain("is-error");
+  });
+
+  it("duplicates a step with its settings after the original", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+
+    const prompt = wrapper.get(".setting craft-input");
+
+    await enter(prompt, "Hello");
+    await wrapper
+      .findAll(".inspector craft-button")
+      .find((b) => b.text().includes("Duplicate"))
+      ?.trigger("click");
+
+    expect(labels(wrapper)).toEqual(["Agent", "Agent"]);
+    expect(wrapper.findAll(".node:not(.trigger) .kind").map((n) => n.text())).toEqual([
+      "agent",
+      "agent_2",
+    ]);
+    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe("Hello");
+  });
+
+  it("moves the selected step up and down from the drawer", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Condition");
+    await addStep(wrapper, 1, "Agent");
+
+    const [up, down] = wrapper.findAll(".move craft-button");
+
+    expect(down.attributes("disabled")).toBeDefined();
+
+    await up.trigger("click");
+
+    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
+    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
+    expect(up.attributes("disabled")).toBeDefined();
+
+    await down.trigger("click");
+
+    expect(labels(wrapper)).toEqual(["Condition", "Agent"]);
+  });
+
+  it("moves a focused step with Alt and the arrow keys", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Condition");
+    await addStep(wrapper, 1, "Agent");
+
+    await wrapper.findAll(".node:not(.trigger)")[1].trigger("keydown", {
+      key: "ArrowUp",
+      altKey: true,
+    });
+
+    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
+
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", {
+      key: "ArrowUp",
+      altKey: true,
+    });
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", { key: "ArrowDown" });
+
+    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
   });
 
   it("ignores a drop that did not start from a node", async () => {
@@ -178,8 +565,7 @@ describe("Edit page", () => {
     const name = wrapper.get(".name");
     const toggle = wrapper.get("craft-switch");
 
-    Object.assign(name.element, { value: "Alpha" });
-    await name.trigger("input");
+    await enter(name, "Alpha");
     Object.assign(toggle.element, { checked: false });
     await toggle.trigger("change");
 
