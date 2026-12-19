@@ -272,19 +272,43 @@ function handleError(step: Step): string | null {
 }
 
 /**
- * Sizes the canvas to the space left below it so the page does not scroll.
+ * Returns the nearest ancestor that scrolls, or the document when none does.
+ */
+function scroller(element: HTMLElement): HTMLElement {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (/auto|scroll|overlay/.test(getComputedStyle(parent).overflowY)) {
+      return parent;
+    }
+  }
+
+  return document.documentElement;
+}
+
+/**
+ * Sizes the canvas to the space left below it so nothing around it scrolls.
  */
 function fitCanvas(): void {
-  if (canvas.value) {
-    const space = window.innerHeight - canvas.value.getBoundingClientRect().top - 24;
+  const element = canvas.value;
 
-    canvas.value.style.height = `${Math.max(space, 320)}px`;
+  if (!element) {
+    return;
+  }
 
-    const overflow = document.documentElement.scrollHeight - window.innerHeight;
+  const parent = scroller(element);
 
-    if (overflow > 0) {
-      canvas.value.style.height = `${Math.max(space - overflow, 320)}px`;
-    }
+  const bottom =
+    parent === document.documentElement
+      ? window.innerHeight
+      : parent.getBoundingClientRect().bottom;
+
+  const space = bottom - element.getBoundingClientRect().top - 24;
+
+  element.style.height = `${Math.max(space, 320)}px`;
+
+  const overflow = parent.scrollHeight - parent.clientHeight;
+
+  if (overflow > 0) {
+    element.style.height = `${Math.max(space - overflow, 320)}px`;
   }
 }
 
@@ -522,18 +546,20 @@ function endDrag(): void {
   <div ref="page" class="page">
     <div class="bar">
       <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
-      <label class="enabled">
-        <craft-switch
-          :checked="pipeline.enabled"
-          @change="pipeline.enabled = $event.target.checked"
-        />
-        Enabled
-      </label>
-      <span v-if="attention > 0" class="attention">
-        {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
-      </span>
-      <craft-button :href="indexUrl">Cancel</craft-button>
-      <craft-button type="button" variant="primary" disabled>Save</craft-button>
+      <div class="controls">
+        <label class="enabled">
+          <craft-switch
+            :checked="pipeline.enabled"
+            @change="pipeline.enabled = $event.target.checked"
+          />
+          Enabled
+        </label>
+        <span v-if="attention > 0" class="attention">
+          {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
+        </span>
+        <craft-button :href="indexUrl">Cancel</craft-button>
+        <craft-button type="button" variant="primary" disabled>Save</craft-button>
+      </div>
     </div>
     <div class="body">
       <div ref="canvas" class="canvas" @mousedown="startPan" @click="onCanvasClick">
@@ -741,14 +767,18 @@ function endDrag(): void {
 }
 
 .bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 20rem;
   align-items: center;
   gap: 1rem;
   padding-block-end: 1rem;
 }
 
-.name {
-  flex: 1;
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .enabled {

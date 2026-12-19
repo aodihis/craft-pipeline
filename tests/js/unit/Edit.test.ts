@@ -194,6 +194,23 @@ describe("Edit page", () => {
     wrapper.unmount();
   });
 
+  it("fits the canvas inside the nearest scrolling ancestor and removes its overflow", () => {
+    const host = document.createElement("div");
+
+    host.style.overflowY = "auto";
+    document.body.append(host);
+    host.getBoundingClientRect = () => ({ bottom: 800 }) as DOMRect;
+    Object.defineProperty(host, "scrollHeight", { value: 900 });
+    Object.defineProperty(host, "clientHeight", { value: 800 });
+
+    const wrapper = mount(Edit, { props, attachTo: host });
+
+    expect(wrapper.get<HTMLElement>(".canvas").element.style.height).toBe("676px");
+
+    wrapper.unmount();
+    host.remove();
+  });
+
   it("closes the picker when a click lands outside it", async () => {
     const wrapper = mount(Edit, { props, attachTo: document.body });
 
