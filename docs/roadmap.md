@@ -16,7 +16,7 @@ Pipelines can be defined by a seeder or test until the editor exists.
 
 - Which services deserve their own connector later?
 - Plugin Store release, or own sites only? This affects licensing, docs and support.
-- Is a form-based step list enough? The design assumes yes.
+- Is a single straight line enough, or does v2 need branches on the canvas?
 - Should pipelines be exportable, to move them between environments?
 
 ## Risk

@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Support\Url;
 
 it('renders the index page with the pipelines', function (): void {
     Pipeline::query()->create([
@@ -22,7 +25,7 @@ it('renders the index page with the pipelines', function (): void {
         ->getValue($response);
 
     expect($page['title'])
-        ->toBe('Pipeline')
+        ->toBe('Pipelines')
         ->and($page['pipelines'])
         ->toHaveCount(1)
         ->and($page['pipelines'][0])
@@ -30,11 +33,29 @@ it('renders the index page with the pipelines', function (): void {
             'name' => 'Alpha',
             'enabled' => true,
             'trigger' => 'entrySaved',
-        ]);
+        ])
+        ->and($page['newUrl'])
+        ->toBe(Url::cpUrl('pipeline/new'));
 });
 
-it('registers the control panel route', function (): void {
-    expect(Route::has('pipeline.index'))->toBeTrue();
+it('registers the control panel routes', function (): void {
+    foreach (['index', 'new', 'edit', 'runs', 'settings'] as $name) {
+        expect(Route::has("pipeline.{$name}"))->toBeTrue();
+    }
+});
+
+it('renders the editor for a new and an existing pipeline', function (): void {
+    $props = static fn(?int $id): array => new ReflectionClass($response = app(EditController::class)($id))
+        ->getProperty('props')
+        ->getValue($response);
+
+    expect($props(null)['id'])->toBeNull()->and($props(3)['id'])->toBe(3);
+});
+
+it('adds the sections to the plugin nav', function (): void {
+    $item = Plugin::getInstance()->getCpNavItem();
+
+    expect(array_map(static fn($child) => $child->label, $item->subnav))->toBe(['Pipelines', 'Runs', 'Settings']);
 });
 
 it('installs the pipeline tables', function (): void {

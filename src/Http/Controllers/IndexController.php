@@ -6,6 +6,7 @@ namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Support\Url;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,12 +15,14 @@ final class IndexController
     public function __invoke(Pipelines $pipelines): Response
     {
         return Inertia::render('pipeline/Index', [
-            'title' => 'Pipeline',
+            'title' => 'Pipelines',
+            'newUrl' => Url::cpUrl('pipeline/new'),
             'pipelines' => $pipelines->all()->map(static fn(Pipeline $pipeline): array => [
                 'id' => $pipeline->id,
                 'name' => $pipeline->name,
                 'enabled' => $pipeline->enabled,
                 'trigger' => $pipeline->trigger->value,
+                'url' => Url::cpUrl('pipeline/' . $pipeline->id),
             ])->all(),
         ]);
     }

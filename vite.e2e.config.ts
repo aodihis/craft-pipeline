@@ -1,10 +1,11 @@
 import vue from "@vitejs/plugin-vue";
 import { fileURLToPath } from "node:url";
+import { vueOptions } from "./vue-options.ts";
 import { defineConfig } from "vite";
 
 export default defineConfig({
   root: "tests/e2e/harness",
-  plugins: [vue()],
+  plugins: [vue(vueOptions())],
   server: { port: 4173, strictPort: true },
   resolve: {
     alias: {

@@ -1,9 +1,10 @@
 import vue from "@vitejs/plugin-vue";
 import { fileURLToPath } from "node:url";
+import { vueOptions } from "./vue-options.ts";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(vueOptions())],
   resolve: {
     alias: {
       "@craftcms/cp": fileURLToPath(new URL("tests/js/stubs/cp.ts", import.meta.url)),

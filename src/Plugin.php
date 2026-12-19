@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline;
 
+use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Plugin\Plugin as BasePlugin;
 
 /**
@@ -14,4 +15,23 @@ class Plugin extends BasePlugin
     public bool $hasCpSection = true;
 
     protected array $vite = ['input' => ['resources/js/pipeline.ts']];
+
+    public function getCpNavItem(): NavItem
+    {
+        return new NavItem()
+            ->label('Pipeline')
+            ->href('pipeline')
+            ->icon($this->cpNavIconPath())
+            ->subnav([
+                'pipelines' => new NavItem()
+                    ->label('Pipelines')
+                    ->href('pipeline'),
+                'runs' => new NavItem()
+                    ->label('Runs')
+                    ->href('pipeline/runs'),
+                'settings' => new NavItem()
+                    ->label('Settings')
+                    ->href('pipeline/settings'),
+            ]);
+    }
 }

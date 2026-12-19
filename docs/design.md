@@ -13,9 +13,9 @@ Laravel has its own `Pipeline` class and facade, so alias imports where both app
 
 ## Scope
 
-In v1: a form-based step list, five triggers, the steps below, a run log and loop guards.
+In v1: a flow canvas editor (one straight line of steps), five triggers, the steps below, a run log and loop guards.
 
-Not in v1: a drag-and-drop canvas, branching or parallel paths, PHP typed into the control panel, agent tools.
+Not in v1: branching or parallel paths, PHP typed into the control panel, agent tools.
 
 ## Model
 
@@ -112,5 +112,7 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 ## Control panel
 
 - Pipeline list: enabled state, last run, pause
-- Editor: trigger, then steps that can be added and reordered
+- Editor: a canvas with the trigger node, then step nodes that are added with "+" and reordered by dragging. Clicking a node opens its settings.
 - Runs: status, and per step input, output and error
+- Settings: loop-safety limits and run retention
+- Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs`, `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.

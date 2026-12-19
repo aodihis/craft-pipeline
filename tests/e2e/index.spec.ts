@@ -8,20 +8,22 @@ function indexUrl(props: object): string {
 }
 
 test("shows the empty state", async ({ page }) => {
-  await page.goto(indexUrl({ title: "Pipeline", pipelines: [] }));
+  await page.goto(indexUrl({ title: "Pipelines", newUrl: "/new", pipelines: [] }));
 
-  await expect(page.getByRole("heading", { name: "Pipeline" })).toBeVisible();
-  await expect(page.getByText("No pipelines yet.")).toBeVisible();
+  await expect(page.locator("craft-empty[label='No pipelines yet.']")).toHaveCount(1);
 });
 
 test("lists pipelines", async ({ page }) => {
   const pipelines = [
-    { id: 1, name: "Alpha", enabled: true, trigger: "manual" },
-    { id: 2, name: "Beta", enabled: false, trigger: "entrySaved" },
+    { id: 1, name: "Alpha", enabled: true, trigger: "manual", url: "/1" },
+    { id: 2, name: "Beta", enabled: false, trigger: "entrySaved", url: "/2" },
   ];
 
-  await page.goto(indexUrl({ title: "Pipeline", pipelines }));
+  await page.goto(indexUrl({ title: "Pipelines", newUrl: "/new", pipelines }));
 
-  await expect(page.getByRole("listitem")).toHaveText(["Alpha (manual)", "Beta (entrySaved)"]);
-  await expect(page.getByText("No pipelines yet.")).toHaveCount(0);
+  await expect(page.getByRole("listitem")).toHaveText([
+    /Alpha\s*manual/,
+    /Beta\s*entrySaved\s*Disabled/,
+  ]);
+  await expect(page.locator("craft-empty[label='No pipelines yet.']")).toHaveCount(0);
 });

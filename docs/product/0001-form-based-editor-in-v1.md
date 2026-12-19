@@ -1,6 +1,6 @@
 # 0001: Form-based step list, no canvas in v1
 
-- **Status:** Accepted
+- **Status:** Superseded by [0005](0005-flow-canvas-editor.md)
 - **Date:** 2026-12-19
 - **Affects:** control panel editor, [../design.md](../design.md) scope, [../roadmap.md](../roadmap.md) step 5
 
