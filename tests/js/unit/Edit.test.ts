@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import Edit from "../../../resources/js/pages/Edit.vue";
 
 const props = { title: "New pipeline", id: null, indexUrl: "/admin/pipeline" };
@@ -264,19 +265,52 @@ describe("Edit page", () => {
 
     const tokens = wrapper.findAll(".token").map((token) => token.text());
 
-    expect(tokens).toEqual([
+    expect(tokens).toEqual(["{{ trigger.type }}", "{{ steps.transform_1.output }}"]);
+
+    await wrapper.findAll(".token")[1].trigger("click");
+
+    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
+      "{{ steps.transform_1.output }}",
+    );
+    expect(wrapper.find(".tokens").exists()).toBe(false);
+  });
+
+  it("offers entry data only for entry triggers", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Agent");
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get("select.native").setValue("entrySaved");
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
+    await wrapper.get(".insert").trigger("click");
+
+    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
       "{{ entry.id }}",
       "{{ entry.title }}",
       "{{ trigger.type }}",
-      "{{ steps.transform_1 }}",
     ]);
+  });
 
-    await wrapper.findAll(".token")[3].trigger("click");
+  it("returns focus to the opener when the picker or the drawer closes", async () => {
+    const wrapper = mount(Edit, { props, attachTo: document.body });
 
-    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
-      "{{ steps.transform_1 }}",
-    );
-    expect(wrapper.find(".tokens").exists()).toBe(false);
+    await wrapper.get(".add").trigger("click");
+    await wrapper.get(".search").trigger("keydown", { key: "Escape" });
+    await nextTick();
+
+    expect(document.activeElement).toBe(wrapper.get(".add").element);
+
+    await addStep(wrapper, 0, "Agent");
+    await nextTick();
+
+    expect(document.activeElement).toBe(wrapper.get(".node:not(.trigger)").element);
+
+    await wrapper.get(".close").trigger("click");
+    await nextTick();
+
+    expect(document.activeElement).toBe(wrapper.get(".node:not(.trigger)").element);
+
+    wrapper.unmount();
   });
 
   it("only reads steps references inside Twig tags", async () => {
@@ -295,7 +329,7 @@ describe("Edit page", () => {
     await addStep(wrapper, 0, "Transform");
     await addStep(wrapper, 1, "Agent");
     await wrapper.get(".insert").trigger("click");
-    await wrapper.findAll(".token")[3].trigger("click");
+    await wrapper.findAll(".token")[1].trigger("click");
     await wrapper.get(".move craft-button").trigger("click");
 
     expect(wrapper.get(".problem").text()).toContain("steps.transform_1");
@@ -337,7 +371,7 @@ describe("Edit page", () => {
 
     expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
     expect(wrapper.get(".inspector h2").text()).toBe("Agent");
-    expect(wrapper.get(".sr-only").text()).toBe("Agent moved to position 1 of 2");
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
     expect(up.attributes("disabled")).toBeDefined();
 
     await down.trigger("click");
@@ -357,7 +391,7 @@ describe("Edit page", () => {
     });
 
     expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
-    expect(wrapper.get(".sr-only").text()).toBe("Agent moved to position 1 of 2");
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
 
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", {
       key: "ArrowUp",

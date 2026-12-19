@@ -102,8 +102,6 @@ const fieldsByType: Record<string, Field[]> = {
   ],
 };
 
-const triggerTokens = ["{{ entry.id }}", "{{ entry.title }}", "{{ trigger.type }}"];
-
 const pipeline = reactive({
   name: "",
   enabled: true,
@@ -167,11 +165,13 @@ const selectedBroken = computed(() =>
   selectedStep.value ? brokenRefs(selectedStep.value, selectedIndex.value) : [],
 );
 
-const stepTokens = computed(() =>
-  pipeline.steps
+const tokens = computed(() => [
+  ...(pipeline.trigger.startsWith("entry") ? ["{{ entry.id }}", "{{ entry.title }}"] : []),
+  "{{ trigger.type }}",
+  ...pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .map((step) => `{{ steps.${step.handle} }}`),
-);
+    .map((step) => `{{ steps.${step.handle}.output }}`),
+]);
 
 watch(selected, () => {
   inserting.value = null;
@@ -198,6 +198,32 @@ const selectedIndex = computed(() =>
  */
 function describe(type: string): StepType {
   return stepTypes.find((step) => step.type === type) ?? stepTypes[0];
+}
+
+/**
+ * Moves focus to the element matching a selector once the page has re-rendered.
+ */
+async function focusAfterRender(selector: string): Promise<void> {
+  await nextTick();
+  page.value?.querySelector<HTMLElement>(selector)?.focus();
+}
+
+/**
+ * Closes the step picker and returns focus to the "+" that opened it.
+ */
+function closePicker(slot: number): void {
+  adding.value = null;
+  void focusAfterRender(`[data-add="${slot}"]`);
+}
+
+/**
+ * Closes the drawer and returns focus to the node that was open.
+ */
+function closeDrawer(): void {
+  const id = selected.value;
+
+  selected.value = null;
+  void focusAfterRender(`[data-step="${id}"]`);
 }
 
 /**
@@ -287,6 +313,7 @@ function addStep(type: string, position: number): void {
   pipeline.steps.splice(position, 0, step);
   selected.value = step.id;
   adding.value = null;
+  void focusAfterRender(`[data-step="${step.id}"]`);
 }
 
 /**
@@ -326,8 +353,7 @@ async function onNodeKey(event: KeyboardEvent, index: number): Promise<void> {
     const id = pipeline.steps[index].id;
 
     moveStep(index, event.key === "ArrowUp" ? -1 : 1);
-    await nextTick();
-    page.value?.querySelector<HTMLElement>(`[data-step="${id}"]`)?.focus();
+    await focusAfterRender(`[data-step="${id}"]`);
   }
 }
 
@@ -396,6 +422,7 @@ function endDrag(): void {
         <button
           type="button"
           class="node trigger"
+          data-step="trigger"
           :class="{ active: selected === 'trigger' }"
           @click="selected = 'trigger'"
         >
@@ -419,14 +446,15 @@ function endDrag(): void {
               type="button"
               class="add"
               :class="{ first: pipeline.steps.length === 0 }"
-              aria-label="Add step"
+              :aria-label="pipeline.steps.length === 0 ? undefined : 'Add step'"
+              :data-add="index"
               @click="togglePicker(index)"
             >
               <craft-icon name="plus" />
               <template v-if="pipeline.steps.length === 0">Add your first step</template>
             </button>
             <span class="line" />
-            <div v-if="adding === index" class="menu" @keydown.esc="adding = null">
+            <div v-if="adding === index" class="menu" @keydown.esc="closePicker(index)">
               <input
                 ref="searchInput"
                 v-model="search"
@@ -498,7 +526,7 @@ function endDrag(): void {
           </button>
         </template>
       </div>
-      <aside class="inspector" @keydown.esc="selected = null">
+      <aside class="inspector" @keydown.esc="closeDrawer">
         <template v-if="panel">
           <header class="head">
             <span class="tile" :class="`tone-${panel.tone}`">
@@ -508,7 +536,7 @@ function endDrag(): void {
               <h2>{{ panel.title }}</h2>
               <span class="about">{{ panel.about }}</span>
             </span>
-            <button type="button" class="close" aria-label="Close" @click="selected = null">
+            <button type="button" class="close" aria-label="Close" @click="closeDrawer">
               <craft-icon name="xmark" />
             </button>
           </header>
@@ -525,7 +553,7 @@ function endDrag(): void {
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
-                <craft-field :label="field.optional ? field.label : `${field.label} *`">
+                <craft-field :label="field.label" :required="!field.optional">
                   <craft-input slot="input" v-model="selectedStep.settings[field.key]" />
                 </craft-field>
                 <button
@@ -538,7 +566,7 @@ function endDrag(): void {
                 </button>
                 <div v-if="inserting === field.key" class="tokens">
                   <button
-                    v-for="token in [...triggerTokens, ...stepTokens]"
+                    v-for="token in tokens"
                     :key="token"
                     type="button"
                     class="token"
@@ -582,7 +610,9 @@ function endDrag(): void {
         <p v-else class="hint">Select a node to edit it, or press + to add a step.</p>
       </aside>
     </div>
-    <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
+    <craft-visually-hidden role="status" aria-live="polite">{{
+      announcement
+    }}</craft-visually-hidden>
   </div>
 </template>
 
@@ -666,14 +696,14 @@ function endDrag(): void {
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  font-size: 1.1rem;
+  --c-icon-size: 1.25rem;
   border-radius: 8px;
 }
 
 .tile.small {
   width: 2rem;
   height: 2rem;
-  font-size: 0.95rem;
+  --c-icon-size: 1rem;
 }
 
 .tone-trigger {
@@ -936,15 +966,6 @@ function endDrag(): void {
 .move {
   display: flex;
   gap: 0.5rem;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .section {
