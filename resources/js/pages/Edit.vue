@@ -111,7 +111,7 @@ function endDrag(): void {
 </script>
 
 <template>
-  <craft-pane class="editor">
+  <div class="page">
     <div class="bar">
       <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
       <label class="enabled">
@@ -203,10 +203,14 @@ function endDrag(): void {
         <p v-else class="hint">Select a node to edit it, or press + to add a step.</p>
       </aside>
     </div>
-  </craft-pane>
+  </div>
 </template>
 
 <style scoped>
+.page {
+  padding: 1.5rem;
+}
+
 .bar {
   display: flex;
   align-items: center;

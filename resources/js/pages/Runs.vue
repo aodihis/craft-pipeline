@@ -10,7 +10,7 @@ defineProps<{ title: string; runs: RunRow[] }>();
 </script>
 
 <template>
-  <craft-pane>
+  <div class="page">
     <craft-empty v-if="runs.length === 0" label="No runs yet." />
     <table v-else class="runs">
       <thead>
@@ -28,10 +28,14 @@ defineProps<{ title: string; runs: RunRow[] }>();
         </tr>
       </tbody>
     </table>
-  </craft-pane>
+  </div>
 </template>
 
 <style scoped>
+.page {
+  padding: 1.5rem;
+}
+
 .runs {
   width: 100%;
   border-collapse: collapse;
