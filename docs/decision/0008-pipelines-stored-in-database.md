@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
-- **Affects:** `pipeline_pipelines`, `pipeline_runs`, `pipeline_run_steps`, the editor, [../design.md](../design.md)
+- **Affects:** `pline_pipelines`, `pline_triggers`, `pline_runs`, `pline_run_steps`, the editor, [../design.md](../design.md)
 
 ## Context
 
@@ -10,7 +10,7 @@ Pipelines must be editable on production, where admin changes are often off. Pro
 
 ## Decision
 
-Pipelines are rows in `pipeline_pipelines`, with steps as JSON, not project config.
+Pipelines are rows in `pline_pipelines`, with steps as JSON, not project config.
 
 ## Consequences
 

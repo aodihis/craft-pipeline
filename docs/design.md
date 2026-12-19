@@ -19,7 +19,7 @@ Not in v1: branching or parallel paths, PHP typed into the control panel, agent 
 
 ## Model
 
-A **pipeline** has one trigger and an ordered list of steps. A **run** is one execution of it. A **run step** records one step of a run.
+A **pipeline** has one or more triggers and an ordered list of steps. A **run** is one execution of it. A **run step** records one step of a run.
 
 ## Triggers
 
@@ -94,11 +94,14 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 ## Storage
 
-| Table                | Holds                                                       |
-| :------------------- | :---------------------------------------------------------- |
-| `pipeline_pipelines` | name, enabled, trigger, steps (JSON), limits                |
-| `pipeline_runs`      | pipeline, status, trigger entry, chain ID, depth, times     |
-| `pipeline_run_steps` | run, step handle, input, output, error, token use, duration |
+| Table                | Holds                                                                      |
+| :------------------- | :------------------------------------------------------------------------- |
+| `pline_pipelines`    | name, enabled, steps (JSON), limits                                        |
+| `pline_triggers`     | pipeline, type, settings (JSON), next run time (schedules)                 |
+| `pline_runs`         | pipeline, trigger, scheduled time, status, trigger entry, chain ID, depth, times |
+| `pline_run_steps`    | run, step handle, input, output, error, token use, duration                |
+
+Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pline_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
 
 Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. The cost is that they aren't versioned in git or deployed between environments.
 
