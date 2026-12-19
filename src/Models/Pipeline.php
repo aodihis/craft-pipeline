@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Models;
 
 use aodihis\craftpipeline\Database\Table;
-use aodihis\craftpipeline\Enums\TriggerType;
 use CraftCms\Cms\Shared\BaseModel;
 use CraftCms\Cms\Shared\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Override;
 
 /**
- * A trigger and an ordered list of steps.
+ * Triggers and an ordered list of steps.
  *
  * @property list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
  */
@@ -29,11 +28,15 @@ class Pipeline extends BaseModel
     {
         return [
             'enabled' => 'bool',
-            'trigger' => TriggerType::class,
-            'triggerSettings' => 'array',
             'steps' => 'array',
             'limits' => 'array',
         ];
+    }
+
+    /** @return HasMany<Trigger, $this> */
+    public function triggers(): HasMany
+    {
+        return $this->hasMany(Trigger::class, 'pipelineId');
     }
 
     /** @return HasMany<Run, $this> */

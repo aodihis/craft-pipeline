@@ -6,6 +6,7 @@ namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Trigger;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -18,12 +19,20 @@ final class Pipelines
     /** @return Collection<int, Pipeline> */
     public function all(): Collection
     {
-        return Pipeline::query()->orderBy('name')->get();
+        return Pipeline::query()->with('triggers')->orderBy('name')->get();
     }
 
-    /** @return Collection<int, Pipeline> */
-    public function enabledFor(TriggerType $trigger): Collection
+    /**
+     * One trigger per match, so a pipeline with two triggers of the type appears twice. Each trigger's settings filter on their own.
+     *
+     * @return Collection<int, Trigger>
+     */
+    public function enabledFor(TriggerType $type): Collection
     {
-        return Pipeline::query()->where('enabled', true)->where('trigger', $trigger->value)->get();
+        return Trigger::query()
+            ->where('type', $type->value)
+            ->whereHas('pipeline', static fn($query) => $query->where('enabled', true))
+            ->with('pipeline')
+            ->get();
     }
 }

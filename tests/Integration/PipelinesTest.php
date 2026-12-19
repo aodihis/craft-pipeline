@@ -7,21 +7,24 @@ use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Pipelines;
 
 /**
- * Creates a pipeline row.
+ * Creates a pipeline row with one trigger.
  *
  * @param array<string, mixed> $attributes
  */
-function make_pipeline(array $attributes = []): Pipeline
+function make_pipeline(array $attributes = [], TriggerType $type = TriggerType::Manual): Pipeline
 {
-    return Pipeline::query()->create(
+    $pipeline = Pipeline::query()->create(
         $attributes
         + [
             'name' => 'Pipeline',
             'enabled' => true,
-            'trigger' => TriggerType::Manual,
             'steps' => [],
         ],
     );
+
+    $pipeline->triggers()->create(['type' => $type]);
+
+    return $pipeline;
 }
 
 it('lists all pipelines ordered by name', function (): void {
@@ -31,19 +34,19 @@ it('lists all pipelines ordered by name', function (): void {
     expect(app(Pipelines::class)->all()->pluck('name')->all())->toBe(['Alpha', 'Beta']);
 });
 
-it('finds only enabled pipelines for a trigger', function (): void {
+it('finds the triggers of enabled pipelines for a type', function (): void {
     make_pipeline(['name' => 'On']);
     make_pipeline(['name' => 'Off', 'enabled' => false]);
-    make_pipeline(['name' => 'Other', 'trigger' => TriggerType::EntrySaved]);
+    make_pipeline(['name' => 'Other'], TriggerType::EntrySaved);
 
-    expect(app(Pipelines::class)->enabledFor(TriggerType::Manual)->pluck('name')->all())->toBe(['On']);
+    expect(app(Pipelines::class)->enabledFor(TriggerType::Manual)->pluck('pipeline.name')->all())->toBe(['On']);
 });
 
 it('casts columns and sets a uid', function (): void {
     $pipeline = make_pipeline(['steps' => [['handle' => 'a', 'type' => 'recording', 'settings' => []]]]);
     $pipeline->refresh();
 
-    expect($pipeline->trigger)
+    expect($pipeline->triggers->first()->type)
         ->toBe(TriggerType::Manual)
         ->and($pipeline->enabled)
         ->toBeTrue()

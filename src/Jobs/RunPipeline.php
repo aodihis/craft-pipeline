@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Jobs;
 
-use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Runner;
 use CraftCms\Cms\Queue\Job;
 use Override;
 
 /**
- * Runs one pipeline in the queue.
+ * Runs the pipeline of one trigger in the queue.
  */
 final class RunPipeline extends Job
 {
     public function __construct(
-        public readonly int $pipelineId,
+        public readonly int $triggerId,
         public readonly ?int $entryId = null,
     ) {
         parent::__construct();
@@ -23,7 +23,7 @@ final class RunPipeline extends Job
 
     public function handle(Runner $runner): void
     {
-        $runner->run(Pipeline::query()->findOrFail($this->pipelineId), $this->entryId);
+        $runner->run(Trigger::query()->findOrFail($this->triggerId), $this->entryId);
     }
 
     #[Override]
