@@ -144,6 +144,7 @@ describe("Edit page", () => {
     await enter(input, "1st");
     expect(wrapper.get(".problem").text()).toContain("cannot start with a number");
     expect(wrapper.findAll(".status")[1].classes()).toContain("is-error");
+    expect(wrapper.findAll(".status")[1].attributes("title")).toBe("Invalid handle");
 
     await enter(input, "agent");
     expect(wrapper.get(".problem").text()).toContain("already uses");
@@ -209,6 +210,18 @@ describe("Edit page", () => {
 
     wrapper.unmount();
     host.remove();
+  });
+
+  it("fits the canvas again when the window resizes", () => {
+    const wrapper = mount(Edit, { props });
+    const canvas = wrapper.get<HTMLElement>(".canvas").element;
+
+    canvas.style.height = "100px";
+    window.dispatchEvent(new Event("resize"));
+
+    expect(canvas.style.height).toBe(`${Math.max(window.innerHeight - 24, 320)}px`);
+
+    wrapper.unmount();
   });
 
   it("closes the picker when a click lands outside it", async () => {

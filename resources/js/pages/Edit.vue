@@ -272,6 +272,19 @@ function handleError(step: Step): string | null {
 }
 
 /**
+ * Returns the status text of a step node.
+ */
+function statusLabel(index: number): string {
+  const status = statuses.value[index];
+
+  if (status === "error") {
+    return handleError(pipeline.steps[index]) ? "Invalid handle" : "Broken reference";
+  }
+
+  return status === "ok" ? "Ready" : "Needs setup";
+}
+
+/**
  * Returns the nearest ancestor that scrolls, or the document when none does.
  */
 function scroller(element: HTMLElement): HTMLElement {
@@ -285,7 +298,7 @@ function scroller(element: HTMLElement): HTMLElement {
 }
 
 /**
- * Sizes the canvas to the space left below it so nothing around it scrolls.
+ * Sizes the canvas to the space left below it so nothing around it scrolls, and again when the window resizes.
  */
 function fitCanvas(): void {
   const element = canvas.value;
@@ -377,6 +390,7 @@ onMounted(() => {
   document.addEventListener("click", closeOnOutsideClick);
   document.addEventListener("mousemove", movePan);
   document.addEventListener("mouseup", endPan);
+  window.addEventListener("resize", fitCanvas);
   fitCanvas();
 });
 
@@ -384,6 +398,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("click", closeOnOutsideClick);
   document.removeEventListener("mousemove", movePan);
   document.removeEventListener("mouseup", endPan);
+  window.removeEventListener("resize", fitCanvas);
 });
 
 /**
@@ -659,13 +674,9 @@ function endDrag(): void {
             <span
               class="status"
               role="img"
-              :aria-label="
-                { ok: 'Ready', setup: 'Needs setup', error: 'Broken reference' }[statuses[index]]
-              "
+              :aria-label="statusLabel(index)"
               :class="`is-${statuses[index]}`"
-              :title="
-                { ok: 'Ready', setup: 'Needs setup', error: 'Broken reference' }[statuses[index]]
-              "
+              :title="statusLabel(index)"
             />
           </button>
         </template>
