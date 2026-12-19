@@ -75,6 +75,11 @@ const stepTypes: StepType[] = [
 
 const groups = ["Logic", "Entries", "Connect"];
 
+const outputsByType: Record<string, string[]> = {
+  Agent: ["text"],
+  "HTTP request": ["status", "body"],
+};
+
 const fieldsByType: Record<string, Field[]> = {
   Condition: [{ key: "expression", label: "Continue when" }],
   Transform: [{ key: "value", label: "Value" }],
@@ -170,7 +175,9 @@ const tokens = computed(() => [
   "{{ trigger.type }}",
   ...pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .map((step) => `{{ steps.${step.handle}.output }}`),
+    .flatMap((step) =>
+      (outputsByType[step.type] ?? []).map((key) => `{{ steps.${step.handle}.${key} }}`),
+    ),
 ]);
 
 watch(selected, () => {

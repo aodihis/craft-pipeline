@@ -259,20 +259,34 @@ describe("Edit page", () => {
   it("inserts trigger and earlier step data into a templated field", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Transform");
+    await addStep(wrapper, 0, "HTTP request");
     await addStep(wrapper, 1, "Agent");
     await wrapper.get(".insert").trigger("click");
 
     const tokens = wrapper.findAll(".token").map((token) => token.text());
 
-    expect(tokens).toEqual(["{{ trigger.type }}", "{{ steps.transform_1.output }}"]);
+    expect(tokens).toEqual([
+      "{{ trigger.type }}",
+      "{{ steps.http_request_1.status }}",
+      "{{ steps.http_request_1.body }}",
+    ]);
 
-    await wrapper.findAll(".token")[1].trigger("click");
+    await wrapper.findAll(".token")[2].trigger("click");
 
     expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
-      "{{ steps.transform_1.output }}",
+      "{{ steps.http_request_1.body }}",
     );
     expect(wrapper.find(".tokens").exists()).toBe(false);
+  });
+
+  it("offers no step data for a step whose output is not defined", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Transform");
+    await addStep(wrapper, 1, "Agent");
+    await wrapper.get(".insert").trigger("click");
+
+    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual(["{{ trigger.type }}"]);
   });
 
   it("offers entry data only for entry triggers", async () => {
@@ -326,13 +340,13 @@ describe("Edit page", () => {
   it("warns when a step reads a step that is no longer earlier", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Transform");
+    await addStep(wrapper, 0, "HTTP request");
     await addStep(wrapper, 1, "Agent");
     await wrapper.get(".insert").trigger("click");
     await wrapper.findAll(".token")[1].trigger("click");
     await wrapper.get(".move craft-button").trigger("click");
 
-    expect(wrapper.get(".problem").text()).toContain("steps.transform_1");
+    expect(wrapper.get(".problem").text()).toContain("steps.http_request_1");
     expect(wrapper.get(".status").classes()).toContain("is-error");
   });
 
