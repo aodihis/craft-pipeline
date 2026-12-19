@@ -212,15 +212,22 @@ describe("Edit page", () => {
     host.remove();
   });
 
-  it("fits the canvas again when the window resizes", () => {
+  it("fits the canvas again when the window resizes, unless the height was set by hand", () => {
     const wrapper = mount(Edit, { props });
     const canvas = wrapper.get<HTMLElement>(".canvas").element;
 
-    canvas.style.height = "100px";
+    const original = window.innerHeight;
+
+    Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
     window.dispatchEvent(new Event("resize"));
+    expect(canvas.style.height).toBe("976px");
 
-    expect(canvas.style.height).toBe(`${Math.max(window.innerHeight - 24, 320)}px`);
+    canvas.style.height = "500px";
+    Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+    window.dispatchEvent(new Event("resize"));
+    expect(canvas.style.height).toBe("500px");
 
+    Object.defineProperty(window, "innerHeight", { value: original, configurable: true });
     wrapper.unmount();
   });
 

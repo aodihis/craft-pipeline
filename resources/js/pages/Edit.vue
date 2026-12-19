@@ -298,7 +298,7 @@ function scroller(element: HTMLElement): HTMLElement {
 }
 
 /**
- * Sizes the canvas to the space left below it so nothing around it scrolls, and again when the window resizes.
+ * Sizes the canvas to the space left below it so nothing around it scrolls, and again when the window resizes if the user has not set the height.
  */
 function fitCanvas(): void {
   const element = canvas.value;
@@ -323,7 +323,20 @@ function fitCanvas(): void {
   if (overflow > 0) {
     element.style.height = `${Math.max(space - overflow, 320)}px`;
   }
+
+  fit.height = element.style.height;
 }
+
+/**
+ * Fits the canvas again on a window resize, unless the user has set its height by hand.
+ */
+function refitCanvas(): void {
+  if (canvas.value?.style.height === fit.height) {
+    fitCanvas();
+  }
+}
+
+const fit = { height: "" };
 
 const pan = { active: false, moved: false, x: 0, y: 0, left: 0, top: 0 };
 
@@ -390,7 +403,7 @@ onMounted(() => {
   document.addEventListener("click", closeOnOutsideClick);
   document.addEventListener("mousemove", movePan);
   document.addEventListener("mouseup", endPan);
-  window.addEventListener("resize", fitCanvas);
+  window.addEventListener("resize", refitCanvas);
   fitCanvas();
 });
 
@@ -398,7 +411,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("click", closeOnOutsideClick);
   document.removeEventListener("mousemove", movePan);
   document.removeEventListener("mouseup", endPan);
-  window.removeEventListener("resize", fitCanvas);
+  window.removeEventListener("resize", refitCanvas);
 });
 
 /**
