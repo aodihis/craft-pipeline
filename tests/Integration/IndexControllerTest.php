@@ -11,12 +11,9 @@ use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Support\Url;
 
 it('renders the index page with the pipelines', function (): void {
-    Pipeline::query()->create([
-        'name' => 'Alpha',
-        'enabled' => true,
-        'trigger' => TriggerType::EntrySaved,
-        'steps' => [],
-    ]);
+    $pipeline = Pipeline::query()->create(['name' => 'Alpha', 'enabled' => true, 'steps' => []]);
+    $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
+    $pipeline->triggers()->create(['type' => TriggerType::Manual]);
 
     $response = app(IndexController::class)(app(Pipelines::class));
 
@@ -32,7 +29,7 @@ it('renders the index page with the pipelines', function (): void {
         ->toMatchArray([
             'name' => 'Alpha',
             'enabled' => true,
-            'trigger' => 'entrySaved',
+            'trigger' => 'entrySaved, manual',
         ])
         ->and($page['newUrl'])
         ->toBe(Url::cpUrl('pipeline/new'));

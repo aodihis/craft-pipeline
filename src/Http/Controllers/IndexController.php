@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Support\Url;
 use Inertia\Inertia;
@@ -21,7 +22,10 @@ final class IndexController
                 'id' => $pipeline->id,
                 'name' => $pipeline->name,
                 'enabled' => $pipeline->enabled,
-                'trigger' => $pipeline->trigger->value,
+                'trigger' => $pipeline
+                    ->triggers
+                    ->map(static fn(Trigger $trigger): string => $trigger->type->value)
+                    ->implode(', '),
                 'url' => Url::cpUrl('pipeline/' . $pipeline->id),
             ])->all(),
         ]);

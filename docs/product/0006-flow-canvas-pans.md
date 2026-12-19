@@ -15,5 +15,6 @@ The canvas can be panned by dragging empty space, and resized vertically from it
 ## Consequences
 
 - Supersedes [0005](0005-flow-canvas-editor.md).
+- Its single trigger node is amended by [0007](0007-several-triggers-per-pipeline.md): the canvas shows one node per trigger.
 - Dragging a node still reorders it. Only empty space pans.
 - Branching, if ever added, is still a new decision. See [0004](0004-no-branching-or-loops-in-v1.md).

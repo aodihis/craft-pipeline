@@ -6,8 +6,8 @@ namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
-use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\Trigger;
 use Illuminate\Container\Attributes\Scoped;
 use Throwable;
 
@@ -21,17 +21,20 @@ final class Runner
         private readonly Steps $steps,
     ) {}
 
-    public function run(Pipeline $pipeline, ?int $entryId = null): Run
+    public function run(Trigger $trigger, ?int $entryId = null): Run
     {
+        $pipeline = $trigger->pipeline;
+
         $run = $pipeline
             ->runs()
             ->create([
+                'triggerId' => $trigger->id,
                 'status' => RunStatus::Running,
                 'entryId' => $entryId,
                 'startedAt' => now(),
             ]);
 
-        $context = new RunContext($pipeline->trigger, $entryId);
+        $context = new RunContext($trigger->type, $entryId);
 
         try {
             foreach ($pipeline->steps as $definition) {

@@ -12,3 +12,4 @@ Each file lists **Affects**: the features, screens and docs it touches.
 | [0004](0004-no-branching-or-loops-in-v1.md) | No branching, parallel paths or general loops in v1 | Accepted |
 | [0005](0005-flow-canvas-editor.md)          | Flow canvas editor, still a straight line           | Superseded |
 | [0006](0006-flow-canvas-pans.md)            | The flow canvas pans and resizes                    | Accepted |
+| [0007](0007-several-triggers-per-pipeline.md) | A pipeline can have several triggers              | Accepted |
