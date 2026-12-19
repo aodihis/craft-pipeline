@@ -14,10 +14,22 @@ return new class extends Migration {
             $table->id();
             $table->string('name');
             $table->boolean('enabled')->default(true);
-            $table->string('trigger');
-            $table->json('triggerSettings')->nullable();
             $table->json('steps');
             $table->json('limits')->nullable();
+            $table->unsignedSmallInteger('version')->default(1);
+            $table->dateTime('pausedAt')->nullable();
+            $table->text('pausedReason')->nullable();
+            $table->dateTime('dateCreated');
+            $table->dateTime('dateUpdated');
+            $table->uuid('uid');
+        });
+
+        Schema::create(Table::TRIGGERS, static function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('pipelineId')->constrained(Table::PIPELINES)->cascadeOnDelete();
+            $table->string('type')->index();
+            $table->json('settings')->nullable();
+            $table->dateTime('nextRunAt')->nullable()->index();
             $table->dateTime('dateCreated');
             $table->dateTime('dateUpdated');
             $table->uuid('uid');
@@ -26,6 +38,11 @@ return new class extends Migration {
         Schema::create(Table::RUNS, static function (Blueprint $table): void {
             $table->id();
             $table->foreignId('pipelineId')->constrained(Table::PIPELINES)->cascadeOnDelete();
+            $table->foreignId('triggerId')->nullable()->constrained(Table::TRIGGERS)->nullOnDelete();
+            $table->dateTime('scheduledFor')->nullable();
+            $table->uuid('chainId')->nullable();
+            $table->unsignedTinyInteger('depth')->default(0);
+            $table->boolean('dryRun')->default(false);
             $table->string('status');
             $table->unsignedBigInteger('entryId')->nullable();
             $table->text('error')->nullable();
@@ -34,12 +51,19 @@ return new class extends Migration {
             $table->dateTime('dateCreated');
             $table->dateTime('dateUpdated');
             $table->uuid('uid');
+            $table->unique(['triggerId', 'scheduledFor']);
+            $table->index(['pipelineId', 'dateCreated']);
+            $table->index(['pipelineId', 'entryId', 'status']);
         });
 
         Schema::create(Table::RUN_STEPS, static function (Blueprint $table): void {
             $table->id();
             $table->foreignId('runId')->constrained(Table::RUNS)->cascadeOnDelete();
             $table->string('handle');
+            $table->unsignedTinyInteger('position')->default(0);
+            $table->string('status')->nullable();
+            $table->unsignedInteger('tokens')->nullable();
+            $table->unsignedInteger('durationMs')->nullable();
             $table->json('input')->nullable();
             $table->json('output')->nullable();
             $table->text('error')->nullable();
@@ -53,6 +77,7 @@ return new class extends Migration {
     {
         Schema::dropIfExists(Table::RUN_STEPS);
         Schema::dropIfExists(Table::RUNS);
+        Schema::dropIfExists(Table::TRIGGERS);
         Schema::dropIfExists(Table::PIPELINES);
     }
 };

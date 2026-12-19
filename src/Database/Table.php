@@ -9,9 +9,11 @@ namespace aodihis\craftpipeline\Database;
  */
 final class Table
 {
-    public const string PIPELINES = 'pipeline_pipelines';
+    public const string PIPELINES = 'pline_pipelines';
 
-    public const string RUNS = 'pipeline_runs';
+    public const string TRIGGERS = 'pline_triggers';
 
-    public const string RUN_STEPS = 'pipeline_run_steps';
+    public const string RUNS = 'pline_runs';
+
+    public const string RUN_STEPS = 'pline_run_steps';
 }
