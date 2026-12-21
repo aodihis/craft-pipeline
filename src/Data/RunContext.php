@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Data;
 
 use aodihis\craftpipeline\Enums\TriggerType;
+use CraftCms\Cms\Entry\Elements\Entry;
+use DateTimeInterface;
 
 /**
  * What a step can read: the trigger, the entry, and the output of earlier steps.
@@ -14,9 +16,13 @@ final class RunContext
     /** @var array<string, array<string, mixed>> */
     private array $outputs = [];
 
+    private bool $stopped = false;
+
     public function __construct(
         public readonly TriggerType $trigger,
         public readonly ?int $entryId = null,
+        public readonly ?Entry $entry = null,
+        public readonly ?DateTimeInterface $triggeredAt = null,
     ) {}
 
     /** @param array<string, mixed> $output */
@@ -29,5 +35,28 @@ final class RunContext
     public function outputs(): array
     {
         return $this->outputs;
+    }
+
+    public function stop(): void
+    {
+        $this->stopped = true;
+    }
+
+    public function isStopped(): bool
+    {
+        return $this->stopped;
+    }
+
+    /** @return array<string, mixed> */
+    public function templateVariables(): array
+    {
+        return [
+            'entry' => $this->entry,
+            'trigger' => [
+                'type' => $this->trigger->value,
+                'time' => $this->triggeredAt,
+            ],
+            'steps' => $this->outputs,
+        ];
     }
 }

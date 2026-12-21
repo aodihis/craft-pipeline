@@ -9,6 +9,7 @@ use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
+use CraftCms\Cms\Entry\Elements\Entry;
 use Illuminate\Container\Attributes\Scoped;
 use Throwable;
 
@@ -33,12 +34,17 @@ final class Runner
             : Chain::start($pipeline->id, $entryId, $run?->chainId);
 
         $run = $this->startRun($trigger, $chain, $entryId, $run);
-        $context = new RunContext($trigger->type, $entryId);
+        $entry = $this->loadEntry($entryId);
+        $context = new RunContext($trigger->type, $entryId, $entry, $run->startedAt);
         $chain->writeToContext();
 
         try {
             foreach ($pipeline->steps as $definition) {
                 $this->runStep($run, $context, $definition);
+
+                if ($context->isStopped()) {
+                    break;
+                }
             }
 
             $run->update(['status' => RunStatus::Succeeded, 'finishedAt' => now()]);
@@ -96,5 +102,16 @@ final class Runner
 
         $context->setOutput($definition['handle'], $output);
         $record->update(['output' => $output]);
+    }
+
+    private function loadEntry(?int $entryId): ?Entry
+    {
+        if ($entryId === null) {
+            return null;
+        }
+
+        $entry = Entry::find()->id($entryId)->status(null)->trashed(null)->one();
+
+        return $entry instanceof Entry ? $entry : null;
     }
 }

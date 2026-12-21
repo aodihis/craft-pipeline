@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace aodihis\craftpipeline\Services;
+
+use aodihis\craftpipeline\Data\RunContext;
+use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Support\Facades\Drafts;
+use CraftCms\Cms\Support\Facades\Elements;
+use Illuminate\Container\Attributes\Singleton;
+use RuntimeException;
+
+/**
+ * Applies rendered fields to an entry and saves it as a draft or published.
+ */
+#[Singleton]
+final class EntryWriter
+{
+    public function __construct(
+        private readonly Twig $twig,
+    ) {}
+
+    /**
+     * Renders title and custom field templates once against the run context.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{title: ?string, fields: array<string, mixed>}
+     */
+    public function render(array $settings, RunContext $context): array
+    {
+        return [
+            'title' => is_string($settings['title'] ?? null) ? $this->twig->render($settings['title'], $context) : null,
+            'fields' => is_array($settings['fields'] ?? null)
+                ? $this->twig->renderValues($settings['fields'], $context)
+                : [],
+        ];
+    }
+
+    /** @param array{title: ?string, fields: array<string, mixed>} $rendered */
+    public function apply(Entry $entry, array $rendered): void
+    {
+        if ($rendered['title'] !== null) {
+            $entry->title = $rendered['title'];
+        }
+
+        if ($rendered['fields'] !== []) {
+            $entry->setFieldValues($rendered['fields']);
+        }
+    }
+
+    /** @return array{entryId: int|null, draftId: int|null} */
+    public function saveDraft(Entry $entry, int $authorId): array
+    {
+        if (!Drafts::saveElementAsDraft($entry, $authorId)) {
+            $this->failSave($entry);
+        }
+
+        return ['entryId' => $entry->id, 'draftId' => $entry->draftId];
+    }
+
+    /** @return array{entryId: int|null, draftId: int|null} */
+    public function save(Entry $entry): array
+    {
+        if (!Elements::saveElement($entry)) {
+            $this->failSave($entry);
+        }
+
+        return ['entryId' => $entry->id, 'draftId' => $entry->draftId];
+    }
+
+    public function positiveInt(mixed $value): ?int
+    {
+        if (!is_int($value) && !is_string($value)) {
+            return null;
+        }
+
+        $parsed = filter_var($value, FILTER_VALIDATE_INT);
+
+        return is_int($parsed) && $parsed > 0 ? $parsed : null;
+    }
+
+    private function failSave(Entry $entry): never
+    {
+        $errors = implode(' ', $entry->errors()->all());
+
+        throw new RuntimeException($errors !== '' ? $errors : 'Could not save entry.');
+    }
+}
