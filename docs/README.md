@@ -2,7 +2,7 @@
 
 A lite, n8n-style automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.
 
-Status: early build. The control panel pages (list, editor, runs, settings) are a frontend shell with no saving. The runner, entry triggers, loop-safety guards, and condition, transform and entry write steps are built; agent and remaining steps are not built yet.
+Status: early build. The control panel pages (list, editor, runs, settings) are a frontend shell with no saving. The runner, entry triggers, loop-safety guards, and condition, transform, entry write and agent steps are built; remaining steps are not built yet.
 
 | Doc                              | Covers                                                   |
 | :------------------------------- | :------------------------------------------------------- |

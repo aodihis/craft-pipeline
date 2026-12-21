@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline;
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
 use aodihis\craftpipeline\Services\Steps;
+use aodihis\craftpipeline\Steps\AgentStep;
 use aodihis\craftpipeline\Steps\ConditionStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\TransformStep;
@@ -37,6 +38,7 @@ class Plugin extends BasePlugin
         $steps->register(TransformStep::class);
         $steps->register(CreateEntryStep::class);
         $steps->register(UpdateEntryStep::class);
+        $steps->register(AgentStep::class);
     }
 
     public function getCpNavItem(): NavItem

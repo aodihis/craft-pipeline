@@ -95,13 +95,28 @@ final class Runner
         try {
             $output = $this->steps->make($definition['type'])->run($context, $definition['settings']);
         } catch (Throwable $exception) {
-            $record->update(['error' => $exception->getMessage()]);
+            $record->update($this->stepResult(['error' => $exception->getMessage()], $context));
 
             throw $exception;
         }
 
         $context->setOutput($definition['handle'], $output);
-        $record->update(['output' => $output]);
+        $record->update($this->stepResult(['output' => $output], $context));
+    }
+
+    /**
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
+     */
+    private function stepResult(array $attributes, RunContext $context): array
+    {
+        $tokens = $context->takeTokens();
+
+        if ($tokens !== null) {
+            $attributes['tokens'] = $tokens;
+        }
+
+        return $attributes;
     }
 
     private function loadEntry(?int $entryId): ?Entry
