@@ -6,6 +6,11 @@ namespace aodihis\craftpipeline;
 
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
+use aodihis\craftpipeline\Services\Steps;
+use aodihis\craftpipeline\Steps\ConditionStep;
+use aodihis\craftpipeline\Steps\CreateEntryStep;
+use aodihis\craftpipeline\Steps\TransformStep;
+use aodihis\craftpipeline\Steps\UpdateEntryStep;
 use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Element\Events\ElementDeleted;
 use CraftCms\Cms\Element\Events\ElementSaved;
@@ -24,6 +29,15 @@ class Plugin extends BasePlugin
         ElementSaved::class => HandleEntrySaved::class,
         ElementDeleted::class => HandleEntryDeleted::class,
     ];
+
+    public function boot(): void
+    {
+        $steps = $this->app->make(Steps::class);
+        $steps->register(ConditionStep::class);
+        $steps->register(TransformStep::class);
+        $steps->register(CreateEntryStep::class);
+        $steps->register(UpdateEntryStep::class);
+    }
 
     public function getCpNavItem(): NavItem
     {

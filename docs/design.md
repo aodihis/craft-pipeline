@@ -85,10 +85,14 @@ Every step has a handle. Settings are Twig strings rendered against:
 
 The editor's Insert data list offers only outputs defined here. A step type with no row offers none until its output is documented.
 
-| Step         | Output           |
-| :----------- | :--------------- |
-| Agent        | `text`           |
-| HTTP request | `status`, `body` |
+| Step         | Output               |
+| :----------- | :------------------- |
+| Condition    | `passed`             |
+| Transform    | `value`              |
+| Create entry | `entryId`, `draftId` |
+| Update entry | `entryId`, `draftId` |
+| Agent        | `text`               |
+| HTTP request | `status`, `body`     |
 
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
 
