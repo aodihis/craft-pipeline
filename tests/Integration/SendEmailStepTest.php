@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Mail\PipelineMessage;
+use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Services\Runner;
+use aodihis\craftpipeline\Services\Steps;
+use Illuminate\Support\Facades\Mail;
+
+it('registers the sendEmail step on plugin boot', function (): void {
+    expect(app(Steps::class)->labels())->toHaveKey('sendEmail', 'Send email');
+});
+
+it('sends an email rendered from Twig templates via Laravel mail', function (): void {
+    Mail::fake();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Notify editors',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'mail',
+                'type' => 'sendEmail',
+                'settings' => [
+                    'to' => 'alice@example.com, bob@example.com',
+                    'subject' => "Pipeline {{ trigger.type }}\r\nAlert",
+                    'body' => 'Triggered via {{ trigger.type }}',
+                ],
+            ],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $run = app(Runner::class)->run($trigger);
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($run->steps()->first()->output)
+        ->toBe([
+            'to' => ['alice@example.com', 'bob@example.com'],
+            'subject' => 'Pipeline manual Alert',
+            'sent' => true,
+        ]);
+
+    Mail::assertSent(
+        PipelineMessage::class,
+        static fn(PipelineMessage $mail): bool => (
+            $mail->hasTo('alice@example.com')
+            && $mail->hasTo('bob@example.com')
+            && $mail->envelope()->subject === 'Pipeline manual Alert'
+            && $mail->body === 'Triggered via manual'
+            && $mail->content()->htmlString === 'Triggered via manual'
+        ),
+    );
+});
+
+it('rejects missing or invalid recipients and empty subjects', function (array $settings, string $message): void {
+    Mail::fake();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Invalid mail',
+        'enabled' => true,
+        'steps' => [['handle' => 'mail', 'type' => 'sendEmail', 'settings' => $settings]],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $run = app(Runner::class)->run($trigger);
+
+    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe($message);
+    Mail::assertNothingSent();
+})->with([
+    'missing recipients' => [['subject' => 'Hi'], 'At least one recipient email is required.'],
+    'invalid recipient' => [['to' => 'not-an-email', 'subject' => 'Hi'], 'Invalid recipient email: not-an-email.'],
+    'missing subject' => [['to' => 'alice@example.com', 'subject' => '   '], 'Email subject is required.'],
+]);
+
+it('previews the email without sending on dry run', function (): void {
+    Mail::fake();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Dry run mail',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'mail',
+                'type' => 'sendEmail',
+                'settings' => [
+                    'to' => ['alice@example.com'],
+                    'subject' => 'Hello',
+                    'body' => 'Preview body',
+                ],
+            ],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $run = app(Runner::class)->dryRun($trigger);
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($run->steps()->first()->output)
+        ->toBe([
+            'dryRun' => true,
+            'to' => ['alice@example.com'],
+            'subject' => 'Hello',
+            'body' => 'Preview body',
+            'sent' => false,
+        ]);
+
+    Mail::assertNothingSent();
+});

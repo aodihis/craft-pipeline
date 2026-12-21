@@ -208,6 +208,7 @@ const groups = ["Logic", "Entries", "Connect"];
 const outputsByType: Record<string, string[]> = {
   condition: ["passed"],
   transform: ["value"],
+  findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
   updateEntry: ["entryId", "draftId"],
   agent: ["text"],

@@ -89,6 +89,7 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | :----------- | :------------------- |
 | Condition    | `passed`             |
 | Transform    | `value`              |
+| Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` |
 | Agent        | `text` (and declared schema fields) |

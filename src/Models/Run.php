@@ -29,6 +29,7 @@ class Run extends BaseModel
         return [
             'dryRun' => 'bool',
             'status' => RunStatus::class,
+            'scheduledFor' => 'datetime',
             'startedAt' => 'datetime',
             'finishedAt' => 'datetime',
         ];

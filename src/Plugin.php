@@ -6,16 +6,22 @@ namespace aodihis\craftpipeline;
 
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
+use aodihis\craftpipeline\Services\Scheduler;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
 use aodihis\craftpipeline\Steps\ConditionStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
+use aodihis\craftpipeline\Steps\FindEntriesStep;
+use aodihis\craftpipeline\Steps\HttpRequestStep;
+use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
 use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Element\Events\ElementDeleted;
 use CraftCms\Cms\Element\Events\ElementSaved;
 use CraftCms\Cms\Plugin\Plugin as BasePlugin;
+use Illuminate\Console\Scheduling\Schedule;
+use Override;
 
 /**
  * Registers triggers, steps and listeners.
@@ -36,9 +42,23 @@ class Plugin extends BasePlugin
         $steps = $this->app->make(Steps::class);
         $steps->register(ConditionStep::class);
         $steps->register(TransformStep::class);
+        $steps->register(FindEntriesStep::class);
         $steps->register(CreateEntryStep::class);
         $steps->register(UpdateEntryStep::class);
         $steps->register(AgentStep::class);
+        $steps->register(HttpRequestStep::class);
+        $steps->register(SendEmailStep::class);
+    }
+
+    #[Override]
+    protected function schedule(Schedule $schedule): void
+    {
+        $schedule
+            ->call(function (): void {
+                $this->app->make(Scheduler::class)->dispatchDue();
+            })
+            ->everyMinute()
+            ->name('pipeline:dispatch-due-schedules');
     }
 
     public function getCpNavItem(): NavItem

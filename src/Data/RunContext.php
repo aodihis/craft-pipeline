@@ -40,6 +40,14 @@ final class RunContext
         return $this->outputs;
     }
 
+    public function withEntry(Entry $entry): self
+    {
+        $clone = new self($this->trigger, $entry->id, $entry, $this->triggeredAt, $this->dryRun);
+        $clone->outputs = $this->outputs;
+
+        return $clone;
+    }
+
     public function stop(): void
     {
         $this->stopped = true;

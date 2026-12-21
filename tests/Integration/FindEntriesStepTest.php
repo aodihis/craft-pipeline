@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Services\Runner;
+use aodihis\craftpipeline\Services\Steps;
+use CraftCms\Cms\Entry\Data\EntryType;
+use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Field\PlainText;
+use CraftCms\Cms\FieldLayout\FieldLayout;
+use CraftCms\Cms\FieldLayout\FieldLayoutTab;
+use CraftCms\Cms\FieldLayout\LayoutElements\CustomField;
+use CraftCms\Cms\FieldLayout\LayoutElements\Entries\EntryTitleField;
+use CraftCms\Cms\Section\Data\Section;
+use CraftCms\Cms\Section\Data\SectionSiteSettings;
+use CraftCms\Cms\Section\Enums\SectionType;
+use CraftCms\Cms\Support\Facades\Elements;
+use CraftCms\Cms\Support\Facades\EntryTypes;
+use CraftCms\Cms\Support\Facades\Fields;
+use CraftCms\Cms\Support\Facades\Sections;
+use CraftCms\Cms\Support\Facades\Sites;
+use CraftCms\Cms\User\Elements\User;
+
+/**
+ * Creates a section, entry type with a `summary` field, and an author.
+ *
+ * @return array{section: Section, type: EntryType, author: User}
+ */
+function find_fixture(string $handle = 'catalog'): array
+{
+    $field = Fields::getFieldByHandle('summary');
+
+    if ($field === null) {
+        $field = new PlainText(['name' => 'Summary', 'handle' => 'summary']);
+        Fields::saveField($field);
+    }
+
+    $layout = new FieldLayout(['type' => Entry::class]);
+    $layout->setTabs([
+        new FieldLayoutTab([
+            'layout' => $layout,
+            'name' => 'Content',
+            'elements' => [new EntryTitleField(), new CustomField($field)],
+        ]),
+    ]);
+
+    $type = new EntryType(['name' => ucfirst($handle), 'handle' => $handle]);
+    $type->setFieldLayout($layout);
+    EntryTypes::saveEntryType($type);
+
+    $siteId = Sites::getPrimarySite()->id;
+
+    $section = new Section([
+        'name' => ucfirst($handle),
+        'handle' => $handle,
+        'type' => SectionType::Channel,
+        'siteSettings' => [
+            $siteId => new SectionSiteSettings([
+                'siteId' => $siteId,
+                'enabledByDefault' => true,
+                'hasUrls' => false,
+            ]),
+        ],
+    ]);
+
+    $section->setEntryTypes([$type]);
+    Sections::saveSection($section);
+
+    $author = User::find()->one();
+
+    if (!$author instanceof User) {
+        $author = new User();
+        $author->username = 'finder';
+        $author->email = 'finder@example.com';
+        Elements::saveElement($author);
+    }
+
+    return ['section' => $section, 'type' => $type, 'author' => $author];
+}
+
+it('registers the findEntries step on plugin boot', function (): void {
+    expect(app(Steps::class)->labels())->toHaveKey('findEntries', 'Find entries');
+});
+
+it('finds entries by section, type and criteria with a required limit', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('news');
+
+    foreach (['First', 'Second', 'Third'] as $title) {
+        $entry = new Entry();
+        $entry->sectionId = $section->id;
+        $entry->typeId = $type->id;
+        $entry->setAuthorId($author->id);
+        $entry->title = $title;
+        $entry->setFieldValue('summary', $title === 'Third' ? 'other' : 'featured');
+        Elements::saveElement($entry);
+    }
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Find featured',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'found',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => 'news',
+                    'entryType' => 'news',
+                    'limit' => 1,
+                    'criteria' => ['summary' => '{{ "featured" }}'],
+                ],
+            ],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $run = app(Runner::class)->run($trigger);
+    $output = $run->steps()->first()->output;
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($output['count'])
+        ->toBe(1)
+        ->and($output['ids'])
+        ->toHaveCount(1)
+        ->and($output['entries'][0]['sectionId'])
+        ->toBe($section->id);
+});
+
+it('rejects missing limit and disallowed query criteria', function (array $settings, string $message): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Invalid find',
+        'enabled' => true,
+        'steps' => [['handle' => 'found', 'type' => 'findEntries', 'settings' => $settings]],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $run = app(Runner::class)->run($trigger);
+
+    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe($message);
+})->with([
+    'missing limit' => [['section' => 'news'], 'Limit is required and must be a positive integer.'],
+    'zero limit' => [['limit' => 0], 'Limit is required and must be a positive integer.'],
+    'missing section' => [['section' => 'doesNotExist', 'limit' => 5], 'Section must exist.'],
+    'missing entryType' => [['entryType' => 'doesNotExist', 'limit' => 5], 'Entry type must exist.'],
+    'disallowed criterion' => [
+        ['limit' => 5, 'criteria' => ['where' => '1=1']],
+        'Unsupported entry query criterion: where.',
+    ],
+]);
+
+it('updates each entry returned by findEntries and respects dry run', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('batch');
+
+    $ids = [];
+
+    foreach (['Alpha', 'Beta', 'Gamma'] as $title) {
+        $entry = new Entry();
+        $entry->sectionId = $section->id;
+        $entry->typeId = $type->id;
+        $entry->setAuthorId($author->id);
+        $entry->title = $title;
+        Elements::saveElement($entry);
+        $ids[] = $entry->id;
+    }
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Batch update',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'found',
+                'type' => 'findEntries',
+                'settings' => ['section' => 'batch', 'limit' => 2],
+            ],
+            [
+                'handle' => 'rename',
+                'type' => 'updateEntry',
+                'settings' => [
+                    'entries' => 'found',
+                    'publish' => true,
+                    'title' => '{{ entry.title }} [done]',
+                ],
+            ],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $dryRun = app(Runner::class)->dryRun($trigger);
+    $dryOutput = $dryRun->steps()->orderBy('position')->get()[1]->output;
+
+    expect($dryRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($dryOutput['count'])
+        ->toBe(2)
+        ->and($dryOutput['results'][0]['dryRun'])
+        ->toBeTrue();
+
+    $run = app(Runner::class)->run($trigger);
+    $output = $run->steps()->orderBy('position')->get()[1]->output;
+
+    expect($run->status)->toBe(RunStatus::Succeeded)->and($output['count'])->toBe(2);
+
+    $updatedTitles = Entry::find()->id($output['entryIds'])->all();
+
+    foreach ($updatedTitles as $entry) {
+        expect($entry->title)->toEndWith('[done]');
+    }
+
+    $untouched = array_values(array_diff($ids, $output['entryIds']));
+
+    expect(Entry::find()->id($untouched[0])->one()->title)->not->toEndWith('[done]');
+});
