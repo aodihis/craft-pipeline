@@ -11,6 +11,7 @@ use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
 use aodihis\craftpipeline\Steps\ConditionStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
+use aodihis\craftpipeline\Steps\FindEntriesStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
 use CraftCms\Cms\Cp\Data\NavItem;
@@ -39,6 +40,7 @@ class Plugin extends BasePlugin
         $steps = $this->app->make(Steps::class);
         $steps->register(ConditionStep::class);
         $steps->register(TransformStep::class);
+        $steps->register(FindEntriesStep::class);
         $steps->register(CreateEntryStep::class);
         $steps->register(UpdateEntryStep::class);
         $steps->register(AgentStep::class);
