@@ -18,9 +18,18 @@ describe("Index page", () => {
     expect(wrapper.find("ul").exists()).toBe(false);
   });
 
-  it("lists each pipeline with its edit link and marks disabled ones", () => {
+  it("lists each pipeline with its edit link, last run, paused and disabled badges", () => {
     const pipelines = [
-      { id: 1, name: "Alpha", enabled: true, trigger: "manual", url: "/admin/pipeline/1" },
+      {
+        id: 1,
+        name: "Alpha",
+        enabled: true,
+        paused: true,
+        pausedReason: "Cap reached",
+        lastRunStatus: "succeeded",
+        trigger: "manual",
+        url: "/admin/pipeline/1",
+      },
       { id: 2, name: "Beta", enabled: false, trigger: "entrySaved", url: "/admin/pipeline/2" },
     ];
 
@@ -30,7 +39,11 @@ describe("Index page", () => {
       "/admin/pipeline/1",
       "/admin/pipeline/2",
     ]);
-    expect(wrapper.findAll("craft-badge")).toHaveLength(1);
+    expect(wrapper.findAll("craft-badge").map((badge) => badge.text())).toEqual([
+      "succeeded",
+      "Paused",
+      "Disabled",
+    ]);
     expect(wrapper.find("craft-empty").exists()).toBe(false);
   });
 });

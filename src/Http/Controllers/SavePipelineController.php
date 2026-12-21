@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace aodihis\craftpipeline\Http\Controllers;
+
+use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Support\Url;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * Validates and saves a new or existing pipeline.
+ */
+final class SavePipelineController
+{
+    public function __invoke(Request $request, Pipelines $pipelines, ?int $id = null): RedirectResponse
+    {
+        $pipeline = $id !== null ? $pipelines->find($id) : null;
+
+        if ($id !== null && $pipeline === null) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'enabled' => ['boolean'],
+            'triggers' => ['required', 'array', 'min:1'],
+            'triggers.*.id' => ['nullable', 'integer'],
+            'triggers.*.type' => ['required', 'string', Rule::enum(TriggerType::class)],
+            'triggers.*.settings' => ['nullable', 'array'],
+            'steps' => ['present', 'array'],
+            'steps.*.handle' => ['required', 'string', 'regex:' . Pipelines::HANDLE_PATTERN, 'distinct'],
+            'steps.*.type' => ['required', 'string'],
+            'steps.*.settings' => ['nullable', 'array'],
+        ]);
+
+        $saved = $pipelines->save($pipeline, $validated);
+
+        return redirect(Url::cpUrl('pipeline/' . $saved->id));
+    }
+}

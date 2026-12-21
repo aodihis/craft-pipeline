@@ -1,8 +1,13 @@
-import { mount } from "@vue/test-utils";
+import { router } from "@inertiajs/vue3";
+import { flushPromises, mount } from "@vue/test-utils";
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import Edit from "../../../resources/js/pages/Edit.vue";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const props = {
   title: "New pipeline",
@@ -412,7 +417,7 @@ describe("Edit page", () => {
   it("offers no step data for a step whose output is not defined", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Transform");
+    await addStep(wrapper, 0, "Send email");
     await addStep(wrapper, 1, "Agent");
     await wrapper.get(".insert").trigger("click");
 
@@ -696,5 +701,196 @@ describe("Edit page", () => {
     await enter(wrapper.get(".inspector craft-input"), "0 9 * * 1-5");
     expect(wrapper.get(".trigger .about").text()).toBe("0 9 * * 1-5");
     expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+  });
+
+  it("saves a new pipeline with canonical step types and serialized triggers", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, {
+      props: { ...props, saveUrl: "/admin/pipeline" },
+    });
+
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("true");
+
+    await enter(wrapper.get(".name"), "  Welcome flow  ");
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get("select.native").setValue("entrySaved");
+    await wrapper.findAll('.inspector input[type="checkbox"]')[1].trigger("change");
+    await addStep(wrapper, 0, "Transform");
+    await enter(wrapper.get(".setting craft-input"), "Hello {{ entry.title }}");
+
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("false");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      {
+        name: "Welcome flow",
+        enabled: true,
+        triggers: [
+          {
+            id: null,
+            type: "entrySaved",
+            settings: { sections: [1], entryTypes: [], sites: [] },
+          },
+        ],
+        steps: [
+          {
+            handle: "transform",
+            type: "transform",
+            settings: { value: "Hello {{ entry.title }}" },
+          },
+        ],
+      },
+      expect.any(Object),
+    );
+  });
+
+  it("loads an existing pipeline, updates it via PUT, shows server errors, and deletes it", async () => {
+    const put = vi.spyOn(router, "put").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onError?.({ name: "Name is invalid." });
+      options?.onFinish?.();
+    });
+
+    const del = vi.spyOn(router, "delete").mockImplementation(() => {});
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        saveUrl: "/admin/pipeline/7",
+        deleteUrl: "/admin/pipeline/7",
+        dryRunUrl: "/admin/pipeline/7/dry-run",
+        pipeline: {
+          id: 7,
+          name: "Existing",
+          enabled: false,
+          triggers: [{ id: 12, type: "schedule", settings: { frequency: "hourly" } }],
+          steps: [
+            {
+              handle: "check",
+              type: "condition",
+              settings: {
+                expression: "true",
+                publish: false,
+                count: 2,
+                schema: [{ name: "tag", type: "string" }],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    expect((wrapper.get(".name").element as HTMLInputElement).value).toBe("Existing");
+    expect(wrapper.get(".trigger .label").text()).toBe("Schedule");
+    expect(labels(wrapper)).toEqual(["Condition"]);
+    expect(wrapper.get(".node:not(.trigger) .kind").text()).toBe("check");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline/7",
+      expect.objectContaining({
+        name: "Existing",
+        enabled: false,
+        triggers: [
+          expect.objectContaining({
+            id: 12,
+            type: "schedule",
+            settings: expect.objectContaining({ frequency: "hourly" }),
+          }),
+        ],
+        steps: [
+          {
+            handle: "check",
+            type: "condition",
+            settings: {
+              expression: "true",
+              publish: false,
+              count: 2,
+              schema: [{ name: "tag", type: "string" }],
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+    expect(wrapper.get(".errors .problem").text()).toBe("Name is invalid.");
+
+    await wrapper.get(".delete-pipeline").trigger("click");
+    expect(del).toHaveBeenCalledExactlyOnceWith("/admin/pipeline/7");
+  });
+
+  it("runs a dry run and displays step output or server errors", async () => {
+    document.cookie = "XSRF-TOKEN=abc%3D123";
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 99,
+            status: "succeeded",
+            dryRun: true,
+            error: null,
+            steps: [
+              {
+                handle: "build",
+                status: "succeeded",
+                input: { value: "hi" },
+                output: { value: "hi", dryRun: true },
+                error: null,
+                tokens: 12,
+                durationMs: 4,
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response("err", { status: 500 }))
+      .mockRejectedValueOnce(new Error("offline"));
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        dryRunUrl: "/admin/pipeline/7/dry-run",
+      },
+    });
+
+    await wrapper.get(".dry-run-toggle").trigger("click");
+    await wrapper.get(".dry-run input[type='number']").setValue("42");
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/pipeline/7/dry-run",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        headers: expect.objectContaining({
+          "X-XSRF-TOKEN": "abc=123",
+        }),
+        body: JSON.stringify({ entryId: 42 }),
+      }),
+    );
+    expect(wrapper.get(".dry-run-summary craft-badge").text()).toBe("succeeded");
+    expect(wrapper.get(".dry-run-output").text()).toContain('"dryRun": true');
+    expect(wrapper.get(".dry-run-step-head").text()).toContain("12 tokens");
+
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".dry-run .problem").text()).toBe("Dry run failed (500).");
+
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".dry-run .problem").text()).toContain("Could not reach the server");
   });
 });

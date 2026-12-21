@@ -4,7 +4,7 @@
 - A **pipeline** has one or more triggers and an ordered list of steps. A **run** is one execution. A **run step** records one step. See [../design.md](../design.md).
 - Layout:
   - `src/Models/` Eloquent models: `Pipeline`, `Trigger`, `Run`, `RunStep`. Relations and casts only.
-  - `src/Services/` business logic: `Pipelines` (find), `Runner` (execute), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `TriggerDispatcher`, `EntryTriggerFilter`, `LoopGuard`, `CircuitBreaker`.
+  - `src/Services/` business logic: `Pipelines` (find and save), `Runner` (execute), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `TriggerDispatcher`, `EntryTriggerFilter`, `LoopGuard`, `CircuitBreaker`.
   - `src/Steps/` built-in steps implementing `Contracts\Step`.
   - `src/Listeners/` Craft event listeners that forward to services.
   - `src/Contracts/` interfaces. `Step` is the extension point.

@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Database\Table;
 use CraftCms\Cms\Shared\BaseModel;
 use CraftCms\Cms\Shared\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Override;
 
 /**
@@ -44,5 +45,11 @@ class Pipeline extends BaseModel
     public function runs(): HasMany
     {
         return $this->hasMany(Run::class, 'pipelineId');
+    }
+
+    /** @return HasOne<Run, $this> */
+    public function latestRun(): HasOne
+    {
+        return $this->hasOne(Run::class, 'pipelineId')->latestOfMany('id');
     }
 }

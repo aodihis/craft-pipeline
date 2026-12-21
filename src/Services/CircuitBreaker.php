@@ -35,6 +35,7 @@ final class CircuitBreaker
 
         $recent = $pipeline
             ->runs()
+            ->where('dryRun', false)
             ->whereIn('status', [RunStatus::Succeeded->value, RunStatus::Failed->value])
             ->orderByDesc('id')
             ->limit($maxFailures)
@@ -66,7 +67,7 @@ final class CircuitBreaker
             return false;
         }
 
-        $count = $pipeline->runs()->where('dateCreated', '>=', now()->subHour())->count();
+        $count = $pipeline->runs()->where('dryRun', false)->where('dateCreated', '>=', now()->subHour())->count();
 
         if ($count < $limit) {
             return false;

@@ -2,18 +2,35 @@
 
 declare(strict_types=1);
 
+use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
+use aodihis\craftpipeline\Http\Controllers\RunsController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Support\Url;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-it('renders the index page with the pipelines', function (): void {
-    $pipeline = Pipeline::query()->create(['name' => 'Alpha', 'enabled' => true, 'steps' => []]);
-    $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
+it('renders the index page with the pipelines, paused state and last run', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Alpha',
+        'enabled' => true,
+        'steps' => [],
+        'pausedAt' => now(),
+        'pausedReason' => 'Cap reached',
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
     $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Succeeded,
+            'startedAt' => now(),
+        ]);
 
     $response = app(IndexController::class)(app(Pipelines::class));
 
@@ -29,6 +46,9 @@ it('renders the index page with the pipelines', function (): void {
         ->toMatchArray([
             'name' => 'Alpha',
             'enabled' => true,
+            'paused' => true,
+            'pausedReason' => 'Cap reached',
+            'lastRunStatus' => 'succeeded',
             'trigger' => 'entrySaved, manual',
         ])
         ->and($page['newUrl'])
@@ -36,22 +56,51 @@ it('renders the index page with the pipelines', function (): void {
 });
 
 it('registers the control panel routes', function (): void {
-    foreach (['index', 'new', 'edit', 'runs', 'settings'] as $name) {
+    foreach (['index', 'store', 'new', 'edit', 'update', 'delete', 'dryRun', 'runs', 'settings'] as $name) {
         expect(Route::has("pipeline.{$name}"))->toBeTrue();
     }
 });
 
-it('renders the editor for a new and an existing pipeline', function (): void {
+it('renders the editor for a new and an existing pipeline, and 404s when missing', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Existing',
+        'enabled' => false,
+        'steps' => [['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => 'true']]],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual, 'settings' => []]);
+
     $props = static fn(?int $id): array => new ReflectionClass($response = app(EditController::class)($id))
         ->getProperty('props')
         ->getValue($response);
 
     $new = $props(null);
+    $existing = $props($pipeline->id);
 
     expect($new['id'])
         ->toBeNull()
-        ->and($props(3)['id'])
-        ->toBe(3)
+        ->and($new['pipeline'])
+        ->toBeNull()
+        ->and($new['saveUrl'])
+        ->toBe(Url::cpUrl('pipeline'))
+        ->and($new['deleteUrl'])
+        ->toBeNull()
+        ->and($new['dryRunUrl'])
+        ->toBeNull()
+        ->and($existing['id'])
+        ->toBe($pipeline->id)
+        ->and($existing['title'])
+        ->toBe('Existing')
+        ->and($existing['saveUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
+        ->and($existing['deleteUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
+        ->and($existing['dryRunUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/dry-run'))
+        ->and($existing['pipeline']['triggers'][0]['id'])
+        ->toBe($trigger->id)
+        ->and($existing['pipeline']['steps'][0]['handle'])
+        ->toBe('check')
         ->and($new['sections'])
         ->toBeArray()
         ->and($new['entryTypes'])
@@ -62,6 +111,50 @@ it('renders the editor for a new and an existing pipeline', function (): void {
         ->toBeEmpty()
         ->and(array_keys($new['sites'][0]))
         ->toBe(['id', 'name', 'handle']);
+
+    expect(static fn() => app(EditController::class)(999_999))->toThrow(HttpException::class);
+});
+
+it('renders recent runs with steps and dry-run flag', function (): void {
+    $pipeline = Pipeline::query()->create(['name' => 'LogTest', 'enabled' => true, 'steps' => []]);
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $run = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'dryRun' => true,
+            'status' => RunStatus::Succeeded,
+            'startedAt' => now(),
+        ]);
+
+    $run->steps()->create([
+        'handle' => 'step_one',
+        'position' => 0,
+        'status' => RunStatus::Succeeded->value,
+        'input' => ['value' => 'hi'],
+        'output' => ['value' => 'hi'],
+        'durationMs' => 5,
+    ]);
+
+    $response = app(RunsController::class)(app(Pipelines::class));
+
+    $page = new ReflectionClass($response)
+        ->getProperty('props')
+        ->getValue($response);
+
+    expect($page['runs'])
+        ->toHaveCount(1)
+        ->and($page['runs'][0]['pipeline'])
+        ->toBe('LogTest')
+        ->and($page['runs'][0]['dryRun'])
+        ->toBeTrue()
+        ->and($page['runs'][0]['steps'][0])
+        ->toMatchArray([
+            'handle' => 'step_one',
+            'status' => 'succeeded',
+            'durationMs' => 5,
+        ]);
 });
 
 it('adds the sections to the plugin nav', function (): void {

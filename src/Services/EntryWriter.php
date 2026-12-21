@@ -69,6 +69,25 @@ final class EntryWriter
         return ['entryId' => $entry->id, 'draftId' => $entry->draftId];
     }
 
+    /**
+     * @param array<string, mixed> $settings
+     * @param array{title: ?string, fields: array<string, mixed>} $rendered
+     * @param array<string, mixed> $extra
+     * @return array<string, mixed>
+     */
+    public function dryRunPayload(?int $entryId, array $settings, array $rendered, array $extra = []): array
+    {
+        return [
+            'entryId' => $entryId,
+            'draftId' => null,
+            'dryRun' => true,
+            'action' => (bool) ($settings['publish'] ?? false) ? 'publish' : 'draft',
+            ...$extra,
+            'title' => $rendered['title'],
+            'fields' => $rendered['fields'],
+        ];
+    }
+
     public function positiveInt(mixed $value): ?int
     {
         if (!is_int($value) && !is_string($value)) {
