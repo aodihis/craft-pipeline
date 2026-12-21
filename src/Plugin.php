@@ -13,6 +13,7 @@ use aodihis\craftpipeline\Steps\ConditionStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
 use aodihis\craftpipeline\Steps\HttpRequestStep;
+use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
 use CraftCms\Cms\Cp\Data\NavItem;
@@ -46,6 +47,7 @@ class Plugin extends BasePlugin
         $steps->register(UpdateEntryStep::class);
         $steps->register(AgentStep::class);
         $steps->register(HttpRequestStep::class);
+        $steps->register(SendEmailStep::class);
     }
 
     #[Override]
