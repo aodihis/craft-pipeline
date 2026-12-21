@@ -18,6 +18,8 @@ final class RunContext
 
     private bool $stopped = false;
 
+    private ?int $stepTokens = null;
+
     public function __construct(
         public readonly TriggerType $trigger,
         public readonly ?int $entryId = null,
@@ -45,6 +47,19 @@ final class RunContext
     public function isStopped(): bool
     {
         return $this->stopped;
+    }
+
+    public function recordTokens(int $tokens): void
+    {
+        $this->stepTokens = ($this->stepTokens ?? 0) + max(0, $tokens);
+    }
+
+    public function takeTokens(): ?int
+    {
+        $tokens = $this->stepTokens;
+        $this->stepTokens = null;
+
+        return $tokens;
     }
 
     /** @return array<string, mixed> */

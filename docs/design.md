@@ -91,7 +91,7 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Transform    | `value`              |
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` |
-| Agent        | `text`               |
+| Agent        | `text` (and declared schema fields) |
 | HTTP request | `status`, `body`     |
 
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).

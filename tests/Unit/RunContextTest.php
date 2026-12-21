@@ -39,3 +39,15 @@ it('tracks when a step stops the run', function (): void {
 
     expect($context->isStopped())->toBeTrue();
 });
+
+it('tracks and resets per-step token usage', function (): void {
+    $context = new RunContext(TriggerType::Manual);
+
+    expect($context->takeTokens())->toBeNull();
+
+    $context->recordTokens(120);
+    $context->recordTokens(-10);
+    $context->recordTokens(30);
+
+    expect($context->takeTokens())->toBe(150)->and($context->takeTokens())->toBeNull();
+});

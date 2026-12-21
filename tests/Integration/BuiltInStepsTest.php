@@ -90,7 +90,8 @@ it('registers the built-in steps on plugin boot', function (): void {
         ->toHaveKey('condition', 'Condition')
         ->toHaveKey('transform', 'Transform')
         ->toHaveKey('createEntry', 'Create entry')
-        ->toHaveKey('updateEntry', 'Update entry');
+        ->toHaveKey('updateEntry', 'Update entry')
+        ->toHaveKey('agent', 'Agent');
 });
 
 it('continues when a condition is true and transforms values using entry and step outputs', function (): void {
