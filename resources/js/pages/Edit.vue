@@ -1,6 +1,40 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
+interface Option {
+  id: number;
+  name: string;
+  handle: string;
+}
+
+type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
+
+type ScheduleFrequency = "once" | "hourly" | "daily" | "weekly" | "monthly" | "cron";
+
+interface TriggerSettings {
+  sections: number[];
+  entryTypes: number[];
+  sites: number[];
+  frequency: ScheduleFrequency;
+  runAt: string;
+  time: string;
+  dayOfWeek: number;
+  dayOfMonth: number;
+  cron: string;
+}
+
+interface Trigger {
+  id: string;
+  type: TriggerType;
+  settings: TriggerSettings;
+}
+
+interface TriggerDefinition {
+  value: TriggerType;
+  label: string;
+  icon: string;
+}
+
 interface Step {
   id: string;
   type: string;
@@ -22,15 +56,40 @@ interface StepType {
   about: string;
 }
 
-defineProps<{ title: string; id: number | null; indexUrl: string }>();
+const props = withDefaults(
+  defineProps<{
+    title: string;
+    id: number | null;
+    indexUrl: string;
+    sections?: Option[];
+    entryTypes?: Option[];
+    sites?: Option[];
+  }>(),
+  {
+    sections: () => [],
+    entryTypes: () => [],
+    sites: () => [],
+  },
+);
 
-const triggers = [
+const triggers: TriggerDefinition[] = [
   { value: "entryCreated", label: "Entry created", icon: "bolt" },
   { value: "entrySaved", label: "Entry saved", icon: "bolt" },
   { value: "entryRemoved", label: "Entry removed", icon: "trash" },
   { value: "schedule", label: "Schedule", icon: "clock" },
   { value: "manual", label: "Manual", icon: "hand" },
 ];
+
+const scheduleFrequencies: { value: ScheduleFrequency; label: string }[] = [
+  { value: "once", label: "Once at date and time" },
+  { value: "hourly", label: "Every hour" },
+  { value: "daily", label: "Every day" },
+  { value: "weekly", label: "Every week" },
+  { value: "monthly", label: "Every month" },
+  { value: "cron", label: "Custom cron" },
+];
+
+const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const stepTypes: StepType[] = [
   {
@@ -107,10 +166,31 @@ const fieldsByType: Record<string, Field[]> = {
   ],
 };
 
+/**
+ * Creates a trigger with a unique ID and default settings.
+ */
+function createTrigger(type: TriggerType = "manual"): Trigger {
+  return {
+    id: crypto.randomUUID(),
+    type,
+    settings: {
+      sections: [],
+      entryTypes: [],
+      sites: [],
+      frequency: "once",
+      runAt: "",
+      time: "09:00",
+      dayOfWeek: 1,
+      dayOfMonth: 1,
+      cron: "",
+    },
+  };
+}
+
 const pipeline = reactive({
   name: "",
   enabled: true,
-  trigger: "manual",
+  triggers: [createTrigger("manual")] as Trigger[],
   steps: [] as Step[],
 });
 
@@ -125,16 +205,46 @@ const canvas = ref<HTMLElement | null>(null);
 const search = ref("");
 const searchInput = ref<HTMLInputElement[]>([]);
 
-const currentTrigger = computed(
-  () => triggers.find((trigger) => trigger.value === pipeline.trigger) ?? triggers[0],
+const selectedTrigger = computed(() =>
+  pipeline.triggers.find((trigger) => trigger.id === selected.value),
 );
 
+const entryFilters = computed(() => [
+  {
+    key: "sections" as const,
+    label: "Sections",
+    allLabel: "All sections",
+    help: "Leave on All to match every section.",
+    options: props.sections,
+  },
+  {
+    key: "entryTypes" as const,
+    label: "Entry types",
+    allLabel: "All entry types",
+    help: "Leave on All to match every entry type.",
+    options: props.entryTypes,
+  },
+  ...(props.sites.length > 0
+    ? [
+        {
+          key: "sites" as const,
+          label: "Sites",
+          allLabel: "All sites",
+          help: "Leave on All to match every site.",
+          options: props.sites,
+        },
+      ]
+    : []),
+]);
+
 const panel = computed(() => {
-  if (selected.value === "trigger") {
+  if (selectedTrigger.value) {
+    const info = describeTrigger(selectedTrigger.value.type);
+
     return {
-      title: currentTrigger.value.label,
+      title: info.label,
       about: "Starts the pipeline",
-      icon: currentTrigger.value.icon,
+      icon: info.icon,
       tone: "trigger",
     };
   }
@@ -176,7 +286,9 @@ const selectedBroken = computed(() =>
 );
 
 const tokens = computed(() => [
-  ...(pipeline.trigger.startsWith("entry") ? ["{{ entry.id }}", "{{ entry.title }}"] : []),
+  ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
+    ? ["{{ entry.id }}", "{{ entry.title }}"]
+    : []),
   "{{ trigger.type }}",
   ...pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
@@ -204,6 +316,174 @@ const selectedStep = computed(() => pipeline.steps.find((step) => step.id === se
 const selectedIndex = computed(() =>
   pipeline.steps.findIndex((step) => step.id === selected.value),
 );
+
+/**
+ * Returns the display details of a trigger type.
+ */
+function describeTrigger(type: TriggerType): TriggerDefinition {
+  return triggers.find((trigger) => trigger.value === type) ?? triggers[0];
+}
+
+/**
+ * Returns whether a trigger type listens to entry events.
+ */
+function isEntryTrigger(type: TriggerType): boolean {
+  return type === "entryCreated" || type === "entrySaved" || type === "entryRemoved";
+}
+
+/**
+ * Returns a short human-readable summary of a trigger's settings.
+ */
+function triggerSummary(trigger: Trigger): string {
+  if (trigger.type === "manual") {
+    return "Run now";
+  }
+
+  if (isEntryTrigger(trigger.type)) {
+    const parts = [
+      selectedNames(trigger.settings.sections, props.sections),
+      selectedNames(trigger.settings.entryTypes, props.entryTypes),
+      selectedNames(trigger.settings.sites, props.sites),
+    ].filter((part) => part !== "");
+
+    return parts.length > 0 ? parts.join(" · ") : "All entries";
+  }
+
+  const { frequency, runAt, time, dayOfWeek, dayOfMonth, cron } = trigger.settings;
+
+  if (frequency === "once") {
+    return runAt.trim() !== "" ? runAt.replace("T", " ") : "Pick date and time";
+  }
+
+  if (frequency === "hourly") {
+    return "Every hour";
+  }
+
+  if (frequency === "daily") {
+    return time.trim() !== "" ? `Daily at ${time}` : "Pick a time";
+  }
+
+  if (frequency === "weekly") {
+    return time.trim() !== "" ? `Weekly on ${weekdays[dayOfWeek]} at ${time}` : "Pick a time";
+  }
+
+  if (frequency === "monthly") {
+    return isValidDayOfMonth(dayOfMonth) && time.trim() !== ""
+      ? `Monthly on day ${dayOfMonth} at ${time}`
+      : "Pick day and time";
+  }
+
+  return cron.trim() !== "" ? cron.trim() : "Enter cron expression";
+}
+
+/**
+ * Returns whether a day of month is an integer from 1 to 31.
+ */
+function isValidDayOfMonth(day: number): boolean {
+  return Number.isInteger(day) && day >= 1 && day <= 31;
+}
+
+/**
+ * Resolves selected option IDs into a comma-separated label list.
+ */
+function selectedNames(ids: number[], options: Option[]): string {
+  if (ids.length === 0) {
+    return "";
+  }
+
+  return ids.map((id) => options.find((option) => option.id === id)?.name ?? `#${id}`).join(", ");
+}
+
+/**
+ * Returns whether a trigger is ready or still needs setup.
+ */
+function triggerStatus(trigger: Trigger): "ok" | "setup" {
+  if (trigger.type !== "schedule") {
+    return "ok";
+  }
+
+  const { frequency, runAt, time, dayOfMonth, cron } = trigger.settings;
+
+  if (frequency === "once") {
+    return runAt.trim() !== "" ? "ok" : "setup";
+  }
+
+  if (frequency === "hourly") {
+    return "ok";
+  }
+
+  if (frequency === "monthly") {
+    return isValidDayOfMonth(dayOfMonth) && time.trim() !== "" ? "ok" : "setup";
+  }
+
+  if (frequency === "cron") {
+    return cron.trim() !== "" ? "ok" : "setup";
+  }
+
+  return time.trim() !== "" ? "ok" : "setup";
+}
+
+/**
+ * Returns the status text of a trigger node.
+ */
+function triggerStatusLabel(trigger: Trigger): string {
+  return triggerStatus(trigger) === "ok" ? "Ready" : "Needs setup";
+}
+
+/**
+ * Clears an entry filter so it matches all items and keeps the "All" checkbox checked.
+ */
+function clearFilter(
+  trigger: Trigger,
+  key: "sections" | "entryTypes" | "sites",
+  event: Event,
+): void {
+  trigger.settings[key] = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Toggles an ID inside a trigger's entry filter list.
+ */
+function toggleFilterId(
+  trigger: Trigger,
+  key: "sections" | "entryTypes" | "sites",
+  id: number,
+): void {
+  const list = trigger.settings[key];
+  const index = list.indexOf(id);
+
+  if (index === -1) {
+    list.push(id);
+  } else {
+    list.splice(index, 1);
+  }
+}
+
+/**
+ * Adds a new trigger to the pipeline and selects it.
+ */
+function addTrigger(): void {
+  const trigger = createTrigger("manual");
+
+  pipeline.triggers.push(trigger);
+  selected.value = trigger.id;
+  void focusAfterRender(`[data-step="${trigger.id}"]`);
+}
+
+/**
+ * Removes a trigger while keeping at least one on the pipeline.
+ */
+function removeTrigger(id: string): void {
+  const index = pipeline.triggers.findIndex((trigger) => trigger.id === id);
+
+  if (index === -1 || pipeline.triggers.length <= 1) {
+    return;
+  }
+
+  pipeline.triggers.splice(index, 1);
+  selected.value = null;
+}
 
 /**
  * Returns the display details of a step type.
@@ -591,19 +871,37 @@ function endDrag(): void {
     </div>
     <div class="body">
       <div ref="canvas" class="canvas" @mousedown="startPan" @click="onCanvasClick">
-        <button
-          type="button"
-          class="node trigger"
-          data-step="trigger"
-          :class="{ active: selected === 'trigger' }"
-          @click="selected = 'trigger'"
-        >
-          <span class="tile tone-trigger"><craft-icon :name="currentTrigger.icon" /></span>
-          <span class="text">
-            <span class="kind">Trigger</span>
-            <span class="label">{{ currentTrigger.label }}</span>
-          </span>
-        </button>
+        <div class="triggers">
+          <button
+            v-for="trigger in pipeline.triggers"
+            :key="trigger.id"
+            type="button"
+            class="node trigger"
+            :data-step="trigger.id"
+            :class="{ active: selected === trigger.id }"
+            @click="selected = trigger.id"
+          >
+            <span class="tile tone-trigger">
+              <craft-icon :name="describeTrigger(trigger.type).icon" />
+            </span>
+            <span class="text">
+              <span class="kind">Trigger</span>
+              <span class="label">{{ describeTrigger(trigger.type).label }}</span>
+              <span class="about">{{ triggerSummary(trigger) }}</span>
+            </span>
+            <span
+              class="status"
+              role="img"
+              :aria-label="triggerStatusLabel(trigger)"
+              :class="`is-${triggerStatus(trigger)}`"
+              :title="triggerStatusLabel(trigger)"
+            />
+          </button>
+          <button type="button" class="add-trigger" @click="addTrigger">
+            <craft-icon name="plus" />
+            Add trigger
+          </button>
+        </div>
         <template v-for="index in slots" :key="pipeline.steps[index]?.id ?? 'end'">
           <div
             class="connector"
@@ -709,13 +1007,131 @@ function endDrag(): void {
             </button>
           </header>
           <div class="section">
-            <craft-field v-if="selected === 'trigger'" label="Runs when">
-              <select slot="input" v-model="pipeline.trigger" class="native">
-                <option v-for="trigger in triggers" :key="trigger.value" :value="trigger.value">
-                  {{ trigger.label }}
-                </option>
-              </select>
-            </craft-field>
+            <template v-if="selectedTrigger">
+              <craft-field label="Runs when">
+                <select slot="input" v-model="selectedTrigger.type" class="native">
+                  <option v-for="trigger in triggers" :key="trigger.value" :value="trigger.value">
+                    {{ trigger.label }}
+                  </option>
+                </select>
+              </craft-field>
+              <template v-if="isEntryTrigger(selectedTrigger.type)">
+                <craft-field
+                  v-for="filter in entryFilters"
+                  :key="filter.key"
+                  :label="filter.label"
+                  :help-text="filter.help"
+                >
+                  <div slot="input" class="checklist">
+                    <label class="choice">
+                      <input
+                        type="checkbox"
+                        :checked="selectedTrigger.settings[filter.key].length === 0"
+                        @change="clearFilter(selectedTrigger, filter.key, $event)"
+                      />
+                      {{ filter.allLabel }}
+                    </label>
+                    <label v-for="option in filter.options" :key="option.id" class="choice">
+                      <input
+                        type="checkbox"
+                        :checked="selectedTrigger.settings[filter.key].includes(option.id)"
+                        @change="toggleFilterId(selectedTrigger, filter.key, option.id)"
+                      />
+                      {{ option.name }}
+                    </label>
+                  </div>
+                </craft-field>
+              </template>
+              <template v-else-if="selectedTrigger.type === 'schedule'">
+                <craft-field label="Schedule">
+                  <select slot="input" v-model="selectedTrigger.settings.frequency" class="native">
+                    <option
+                      v-for="option in scheduleFrequencies"
+                      :key="option.value"
+                      :value="option.value"
+                    >
+                      {{ option.label }}
+                    </option>
+                  </select>
+                </craft-field>
+                <craft-field
+                  v-if="selectedTrigger.settings.frequency === 'once'"
+                  label="Date and time"
+                  required
+                >
+                  <input
+                    slot="input"
+                    v-model="selectedTrigger.settings.runAt"
+                    class="native-input"
+                    type="datetime-local"
+                  />
+                </craft-field>
+                <craft-field
+                  v-else-if="selectedTrigger.settings.frequency === 'weekly'"
+                  label="Day of week"
+                >
+                  <select
+                    slot="input"
+                    v-model.number="selectedTrigger.settings.dayOfWeek"
+                    class="native"
+                  >
+                    <option v-for="(day, index) in weekdays" :key="day" :value="index">
+                      {{ day }}
+                    </option>
+                  </select>
+                </craft-field>
+                <craft-field
+                  v-else-if="selectedTrigger.settings.frequency === 'monthly'"
+                  label="Day of month"
+                >
+                  <input
+                    slot="input"
+                    v-model.number="selectedTrigger.settings.dayOfMonth"
+                    class="native-input"
+                    type="number"
+                    min="1"
+                    max="31"
+                  />
+                </craft-field>
+                <craft-field
+                  v-if="
+                    selectedTrigger.settings.frequency === 'daily' ||
+                    selectedTrigger.settings.frequency === 'weekly' ||
+                    selectedTrigger.settings.frequency === 'monthly'
+                  "
+                  label="Time"
+                  required
+                >
+                  <input
+                    slot="input"
+                    v-model="selectedTrigger.settings.time"
+                    class="native-input"
+                    type="time"
+                  />
+                </craft-field>
+                <craft-field
+                  v-else-if="selectedTrigger.settings.frequency === 'cron'"
+                  label="Cron expression"
+                  help-text="Five fields: minute hour day month weekday."
+                  required
+                >
+                  <craft-input
+                    slot="input"
+                    v-model="selectedTrigger.settings.cron"
+                    placeholder="0 9 * * *"
+                  />
+                </craft-field>
+              </template>
+              <p v-else class="hint">Runs when started manually from the control panel.</p>
+              <craft-button
+                type="button"
+                variant="danger"
+                :disabled="pipeline.triggers.length <= 1"
+                @click="removeTrigger(selectedTrigger.id)"
+              >
+                Remove trigger
+              </craft-button>
+            </template>
             <template v-else-if="selectedStep">
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
@@ -1156,6 +1572,53 @@ function endDrag(): void {
 
 .hint {
   color: var(--c-text-quiet);
+}
+
+.triggers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.add-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.75rem 1rem;
+  color: var(--c-text-quiet);
+  background: var(--c-surface-raised);
+  border: 2px dashed var(--c-color-neutral-border-normal);
+  border-radius: var(--c-radius-lg);
+  cursor: pointer;
+}
+
+.add-trigger:hover,
+.add-trigger:focus-visible {
+  color: var(--c-text-normal);
+  border-color: var(--c-color-accent-border-loud);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.native-input {
+  padding: 0.4rem 0.5rem;
+  background-color: var(--c-surface-raised);
+  border: 1px solid var(--c-color-neutral-border-normal);
+  border-radius: 6px;
 }
 
 .native {

@@ -4,7 +4,23 @@ import { describe, expect, it } from "vitest";
 import { nextTick } from "vue";
 import Edit from "../../../resources/js/pages/Edit.vue";
 
-const props = { title: "New pipeline", id: null, indexUrl: "/admin/pipeline" };
+const props = {
+  title: "New pipeline",
+  id: null,
+  indexUrl: "/admin/pipeline",
+  sections: [
+    { id: 1, name: "Blog", handle: "blog" },
+    { id: 2, name: "News", handle: "news" },
+  ],
+  entryTypes: [
+    { id: 10, name: "Article", handle: "article" },
+    { id: 11, name: "Video", handle: "video" },
+  ],
+  sites: [
+    { id: 1, name: "Default", handle: "default" },
+    { id: 2, name: "French", handle: "fr" },
+  ],
+};
 
 /**
  * Adds a step of a type through the "+" at a connector slot.
@@ -143,8 +159,10 @@ describe("Edit page", () => {
 
     await enter(input, "1st");
     expect(wrapper.get(".problem").text()).toContain("cannot start with a number");
-    expect(wrapper.findAll(".status")[1].classes()).toContain("is-error");
-    expect(wrapper.findAll(".status")[1].attributes("title")).toBe("Invalid handle");
+    expect(wrapper.findAll(".node:not(.trigger) .status")[1].classes()).toContain("is-error");
+    expect(wrapper.findAll(".node:not(.trigger) .status")[1].attributes("title")).toBe(
+      "Invalid handle",
+    );
 
     await enter(input, "agent");
     expect(wrapper.get(".problem").text()).toContain("already uses");
@@ -357,14 +375,14 @@ describe("Edit page", () => {
 
     await addStep(wrapper, 0, "Agent");
 
-    expect(wrapper.get(".status").classes()).toContain("is-setup");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
     expect(wrapper.get(".attention").text()).toBe("1 step needs attention");
 
     const prompt = wrapper.get(".setting craft-input");
 
     await enter(prompt, "Summarise");
 
-    expect(wrapper.get(".status").classes()).toContain("is-ok");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
     expect(wrapper.find(".attention").exists()).toBe(false);
   });
 
@@ -445,7 +463,7 @@ describe("Edit page", () => {
     await addStep(wrapper, 0, "HTTP request");
     await enter(wrapper.get(".setting craft-input"), "https://steps.acme.io/hook");
 
-    expect(wrapper.get(".status").classes()).toContain("is-ok");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
     expect(wrapper.find(".problem").exists()).toBe(false);
   });
 
@@ -459,7 +477,7 @@ describe("Edit page", () => {
     await wrapper.get(".move craft-button").trigger("click");
 
     expect(wrapper.get(".problem").text()).toContain("steps.http_request");
-    expect(wrapper.get(".status").classes()).toContain("is-error");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-error");
   });
 
   it("duplicates a step with its settings after the original", async () => {
@@ -571,5 +589,112 @@ describe("Edit page", () => {
 
     expect((name.element as HTMLInputElement).value).toBe("Alpha");
     expect((toggle.element as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("adds and removes multiple triggers while keeping at least one", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await wrapper.get(".trigger").trigger("click");
+    expect(wrapper.get('.inspector craft-button[variant="danger"]').attributes("disabled")).toBe(
+      "true",
+    );
+    await wrapper.get('.inspector craft-button[variant="danger"]').trigger("click");
+    expect(wrapper.findAll(".trigger")).toHaveLength(1);
+
+    await wrapper.get(".add-trigger").trigger("click");
+
+    expect(wrapper.findAll(".trigger")).toHaveLength(2);
+    expect(wrapper.get('.inspector craft-button[variant="danger"]').attributes("disabled")).toBe(
+      "false",
+    );
+
+    await wrapper.get("select.native").setValue("entrySaved");
+
+    expect(wrapper.findAll(".trigger .label").map((node) => node.text())).toEqual([
+      "Manual",
+      "Entry saved",
+    ]);
+
+    await wrapper.get('.inspector craft-button[variant="danger"]').trigger("click");
+
+    expect(wrapper.findAll(".trigger")).toHaveLength(1);
+    expect(wrapper.get(".trigger .label").text()).toBe("Manual");
+    expect(wrapper.find(".hint").exists()).toBe(true);
+  });
+
+  it("filters entry triggers by sections, entry types and sites, or matches all entries", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get("select.native").setValue("entryCreated");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("All entries");
+
+    const checkboxes = wrapper.findAll('.inspector input[type="checkbox"]');
+
+    await checkboxes[1].trigger("change");
+    await checkboxes[4].trigger("change");
+    await checkboxes[5].trigger("change");
+    await checkboxes[8].trigger("change");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article, Video · French");
+
+    await checkboxes[5].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article · French");
+
+    await checkboxes[0].trigger("change");
+    await checkboxes[3].trigger("change");
+    await checkboxes[6].trigger("change");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("All entries");
+    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+
+    (checkboxes[0].element as HTMLInputElement).checked = false;
+    await checkboxes[0].trigger("change");
+    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("configures schedule triggers with a date and time, repeat interval, or custom cron", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get("select.native").setValue("schedule");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("Pick date and time");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-setup");
+
+    await wrapper.get('input[type="datetime-local"]').setValue("2026-12-25T09:30");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("2026-12-25 09:30");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+
+    const frequency = wrapper.findAll(".inspector select.native")[1];
+
+    await frequency.setValue("hourly");
+    expect(wrapper.get(".trigger .about").text()).toBe("Every hour");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+
+    await frequency.setValue("daily");
+    await wrapper.get('input[type="time"]').setValue("08:15");
+    expect(wrapper.get(".trigger .about").text()).toBe("Daily at 08:15");
+
+    await frequency.setValue("weekly");
+    await wrapper.findAll(".inspector select.native")[2].setValue("5");
+    expect(wrapper.get(".trigger .about").text()).toBe("Weekly on Friday at 08:15");
+
+    await frequency.setValue("monthly");
+    await wrapper.get('input[type="number"]').setValue("0");
+    expect(wrapper.get(".trigger .about").text()).toBe("Pick day and time");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-setup");
+
+    await wrapper.get('input[type="number"]').setValue("15");
+    expect(wrapper.get(".trigger .about").text()).toBe("Monthly on day 15 at 08:15");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+
+    await frequency.setValue("cron");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-setup");
+    await enter(wrapper.get(".inspector craft-input"), "0 9 * * 1-5");
+    expect(wrapper.get(".trigger .about").text()).toBe("0 9 * * 1-5");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
   });
 });

@@ -46,7 +46,22 @@ it('renders the editor for a new and an existing pipeline', function (): void {
         ->getProperty('props')
         ->getValue($response);
 
-    expect($props(null)['id'])->toBeNull()->and($props(3)['id'])->toBe(3);
+    $new = $props(null);
+
+    expect($new['id'])
+        ->toBeNull()
+        ->and($props(3)['id'])
+        ->toBe(3)
+        ->and($new['sections'])
+        ->toBeArray()
+        ->and($new['entryTypes'])
+        ->toBeArray()
+        ->and($new['sites'])
+        ->toBeArray()
+        ->not
+        ->toBeEmpty()
+        ->and(array_keys($new['sites'][0]))
+        ->toBe(['id', 'name', 'handle']);
 });
 
 it('adds the sections to the plugin nav', function (): void {
