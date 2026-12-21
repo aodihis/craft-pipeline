@@ -31,7 +31,7 @@ final class Pipelines
     {
         return Trigger::query()
             ->where('type', $type->value)
-            ->whereHas('pipeline', static fn($query) => $query->where('enabled', true))
+            ->whereHas('pipeline', static fn($query) => $query->where('enabled', true)->whereNull('pausedAt'))
             ->with('pipeline')
             ->get();
     }
