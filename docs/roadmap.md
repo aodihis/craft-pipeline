@@ -19,7 +19,6 @@ These exist in the install migration but nothing reads or writes them. Look back
 | Column                                          | Table                       | Built with                                    |
 | :---------------------------------------------- | :-------------------------- | :-------------------------------------------- |
 | `version`                                       | `pline_pipelines`           | The first change to the step JSON format      |
-| `scheduledFor`, `nextRunAt`                     | `pline_runs`, `pline_triggers` | Schedule trigger and the claim in [decision 0011](decision/0011-triggers-in-own-table.md) |
 | Indexes on `pline_runs`                         | `pline_runs`                | Used by run cap and active-run lock; verify fit for pruning too |
 
 Also open: a date-field trigger (an entry's date plus an offset) needs a product decision and a `checkedAt` column claimed like `nextRunAt`.

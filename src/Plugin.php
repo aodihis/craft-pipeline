@@ -6,6 +6,7 @@ namespace aodihis\craftpipeline;
 
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
+use aodihis\craftpipeline\Services\Scheduler;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
 use aodihis\craftpipeline\Steps\ConditionStep;
@@ -16,6 +17,8 @@ use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Element\Events\ElementDeleted;
 use CraftCms\Cms\Element\Events\ElementSaved;
 use CraftCms\Cms\Plugin\Plugin as BasePlugin;
+use Illuminate\Console\Scheduling\Schedule;
+use Override;
 
 /**
  * Registers triggers, steps and listeners.
@@ -39,6 +42,17 @@ class Plugin extends BasePlugin
         $steps->register(CreateEntryStep::class);
         $steps->register(UpdateEntryStep::class);
         $steps->register(AgentStep::class);
+    }
+
+    #[Override]
+    protected function schedule(Schedule $schedule): void
+    {
+        $schedule
+            ->call(function (): void {
+                $this->app->make(Scheduler::class)->dispatchDue();
+            })
+            ->everyMinute()
+            ->name('pipeline:dispatch-due-schedules');
     }
 
     public function getCpNavItem(): NavItem

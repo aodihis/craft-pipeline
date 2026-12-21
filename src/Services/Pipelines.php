@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\PipelineDefinition;
+use aodihis\craftpipeline\Data\ScheduleExpression;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -114,11 +116,13 @@ final class Pipelines
     private function upsertTrigger(Pipeline $pipeline, Collection $existing, array $triggerData): int
     {
         $current = $triggerData['id'] !== null ? $existing->get($triggerData['id']) : null;
+        $nextRunAt = $this->nextRunAtFor($current, $triggerData['type'], $triggerData['settings']);
 
         if ($current instanceof Trigger) {
             $current->update([
                 'type' => $triggerData['type'],
                 'settings' => $triggerData['settings'],
+                'nextRunAt' => $nextRunAt,
             ]);
 
             return $current->id;
@@ -129,6 +133,25 @@ final class Pipelines
             ->create([
                 'type' => $triggerData['type'],
                 'settings' => $triggerData['settings'],
+                'nextRunAt' => $nextRunAt,
             ])->id;
+    }
+
+    /** @param array<string, mixed> $settings */
+    private function nextRunAtFor(?Trigger $current, TriggerType $type, array $settings): ?CarbonImmutable
+    {
+        if ($type !== TriggerType::Schedule) {
+            return null;
+        }
+
+        if (
+            $current instanceof Trigger
+            && $current->type === TriggerType::Schedule
+            && ($current->settings ?? []) === $settings
+        ) {
+            return $current->nextRunAt !== null ? CarbonImmutable::instance($current->nextRunAt) : null;
+        }
+
+        return ScheduleExpression::nextRunAt($settings);
     }
 }

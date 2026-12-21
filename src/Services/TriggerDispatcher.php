@@ -10,6 +10,7 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
+use Carbon\CarbonInterface;
 use CraftCms\Cms\Entry\Elements\Entry;
 use Illuminate\Container\Attributes\Scoped;
 
@@ -51,7 +52,7 @@ final class TriggerDispatcher
         $this->dispatchMatching(TriggerType::EntryRemoved, $entry);
     }
 
-    public function dispatch(Trigger $trigger, ?int $entryId = null): ?Run
+    public function dispatch(Trigger $trigger, ?int $entryId = null, ?CarbonInterface $scheduledFor = null): ?Run
     {
         if (!$this->guard->allow($trigger, $entryId)) {
             return null;
@@ -66,6 +67,7 @@ final class TriggerDispatcher
             ->runs()
             ->create([
                 'triggerId' => $trigger->id,
+                'scheduledFor' => $scheduledFor,
                 'status' => RunStatus::Queued,
                 'entryId' => $entryId,
                 'chainId' => $chain->id,
