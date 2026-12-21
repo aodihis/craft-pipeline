@@ -64,7 +64,11 @@ final class LoopGuard
             return false;
         }
 
-        $query = $trigger->pipeline->runs()->whereIn('status', [RunStatus::Queued->value, RunStatus::Running->value]);
+        $query = $trigger
+            ->pipeline
+            ->runs()
+            ->where('dryRun', false)
+            ->whereIn('status', [RunStatus::Queued->value, RunStatus::Running->value]);
 
         if ($trigger->type !== TriggerType::Schedule) {
             $query->where('entryId', $entryId);

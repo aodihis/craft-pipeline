@@ -44,8 +44,13 @@ final class UpdateEntryStep implements Step
         }
 
         $rendered = $this->writer->render($settings, $context);
+        $publish = (bool) ($settings['publish'] ?? false);
 
-        if ((bool) ($settings['publish'] ?? false)) {
+        if ($context->dryRun) {
+            return $this->writer->dryRunPayload($entry->id, $settings, $rendered);
+        }
+
+        if ($publish) {
             $this->writer->apply($entry, $rendered);
 
             return $this->writer->save($entry);

@@ -22,6 +22,9 @@ final class IndexController
                 'id' => $pipeline->id,
                 'name' => $pipeline->name,
                 'enabled' => $pipeline->enabled,
+                'paused' => $pipeline->pausedAt !== null,
+                'pausedReason' => $pipeline->pausedReason,
+                'lastRunStatus' => $pipeline->latestRun?->status->value,
                 'trigger' => $pipeline
                     ->triggers
                     ->map(static fn(Trigger $trigger): string => $trigger->type->value)

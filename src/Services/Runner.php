@@ -28,19 +28,43 @@ final class Runner
     {
         $pipeline = $trigger->pipeline;
         $previous = Chain::fromContext();
+        $chain = $this->nextChain($previous, $pipeline->id, $entryId, $run?->chainId);
+        $started = $this->startRun($trigger, $chain, $entryId, $run);
 
-        $chain = $previous !== null
-            ? $previous->next($pipeline->id, $entryId)
-            : Chain::start($pipeline->id, $entryId, $run?->chainId);
+        return $this->execute($trigger, $started, $chain, $previous, $entryId);
+    }
 
-        $run = $this->startRun($trigger, $chain, $entryId, $run);
+    public function dryRun(Trigger $trigger, ?int $entryId = null): Run
+    {
+        $pipeline = $trigger->pipeline;
+        $previous = Chain::fromContext();
+        $chain = $this->nextChain($previous, $pipeline->id, $entryId, null);
+
+        $started = $pipeline
+            ->runs()
+            ->create([
+                'triggerId' => $trigger->id,
+                'dryRun' => true,
+                'status' => RunStatus::Running,
+                'entryId' => $entryId,
+                'chainId' => $chain->id,
+                'depth' => $chain->depth,
+                'startedAt' => now(),
+            ]);
+
+        return $this->execute($trigger, $started, $chain, $previous, $entryId);
+    }
+
+    private function execute(Trigger $trigger, Run $run, Chain $chain, ?Chain $previous, ?int $entryId): Run
+    {
+        $pipeline = $trigger->pipeline;
         $entry = $this->loadEntry($entryId);
-        $context = new RunContext($trigger->type, $entryId, $entry, $run->startedAt);
+        $context = new RunContext($trigger->type, $entryId, $entry, $run->startedAt, $run->dryRun);
         $chain->writeToContext();
 
         try {
-            foreach ($pipeline->steps as $definition) {
-                $this->runStep($run, $context, $definition);
+            foreach ($pipeline->steps as $position => $definition) {
+                $this->runStep($run, $context, $definition, $position);
 
                 if ($context->isStopped()) {
                     break;
@@ -50,12 +74,22 @@ final class Runner
             $run->update(['status' => RunStatus::Succeeded, 'finishedAt' => now()]);
         } catch (Throwable $exception) {
             $run->update(['status' => RunStatus::Failed, 'error' => $exception->getMessage(), 'finishedAt' => now()]);
-            $this->breaker->recordFailure($pipeline);
+
+            if (!$run->dryRun) {
+                $this->breaker->recordFailure($pipeline);
+            }
         } finally {
             Chain::restoreContext($previous);
         }
 
         return $run;
+    }
+
+    private function nextChain(?Chain $previous, int $pipelineId, ?int $entryId, ?string $chainId): Chain
+    {
+        return $previous !== null
+            ? $previous->next($pipelineId, $entryId)
+            : Chain::start($pipelineId, $entryId, $chainId);
     }
 
     private function startRun(Trigger $trigger, Chain $chain, ?int $entryId, ?Run $run): Run
@@ -66,6 +100,7 @@ final class Runner
                 ->runs()
                 ->create([
                     'triggerId' => $trigger->id,
+                    'dryRun' => false,
                     'status' => RunStatus::Running,
                     'entryId' => $entryId,
                     'chainId' => $chain->id,
@@ -85,23 +120,40 @@ final class Runner
     }
 
     /** @param array{handle: string, type: string, settings: array<string, mixed>} $definition */
-    private function runStep(Run $run, RunContext $context, array $definition): void
+    private function runStep(Run $run, RunContext $context, array $definition, int $position): void
     {
         $record = $run->steps()->create([
             'handle' => $definition['handle'],
+            'position' => $position,
+            'status' => RunStatus::Running->value,
             'input' => $definition['settings'],
         ]);
+
+        $started = hrtime(true);
 
         try {
             $output = $this->steps->make($definition['type'])->run($context, $definition['settings']);
         } catch (Throwable $exception) {
-            $record->update($this->stepResult(['error' => $exception->getMessage()], $context));
+            $record->update($this->stepResult([
+                'status' => RunStatus::Failed->value,
+                'durationMs' => $this->elapsedMs($started),
+                'error' => $exception->getMessage(),
+            ], $context));
 
             throw $exception;
         }
 
         $context->setOutput($definition['handle'], $output);
-        $record->update($this->stepResult(['output' => $output], $context));
+        $record->update($this->stepResult([
+            'status' => RunStatus::Succeeded->value,
+            'durationMs' => $this->elapsedMs($started),
+            'output' => $output,
+        ], $context));
+    }
+
+    private function elapsedMs(int $startedNs): int
+    {
+        return (int) max(0, round((hrtime(true) - $startedNs) / 1_000_000));
     }
 
     /**

@@ -27,6 +27,7 @@ class Run extends BaseModel
     protected function casts(): array
     {
         return [
+            'dryRun' => 'bool',
             'status' => RunStatus::class,
             'startedAt' => 'datetime',
             'finishedAt' => 'datetime',

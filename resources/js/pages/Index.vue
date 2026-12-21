@@ -3,6 +3,9 @@ interface PipelineRow {
   id: number;
   name: string;
   enabled: boolean;
+  paused?: boolean;
+  pausedReason?: string | null;
+  lastRunStatus?: string | null;
   trigger: string;
   url: string;
 }
@@ -20,6 +23,10 @@ defineProps<{ title: string; newUrl: string; pipelines: PipelineRow[] }>();
       <li v-for="pipeline in pipelines" :key="pipeline.id">
         <a :href="pipeline.url">{{ pipeline.name }}</a>
         <craft-chip>{{ pipeline.trigger }}</craft-chip>
+        <craft-badge v-if="pipeline.lastRunStatus">{{ pipeline.lastRunStatus }}</craft-badge>
+        <craft-badge v-if="pipeline.paused" :title="pipeline.pausedReason ?? undefined">
+          Paused
+        </craft-badge>
         <craft-badge v-if="!pipeline.enabled">Disabled</craft-badge>
       </li>
     </ul>

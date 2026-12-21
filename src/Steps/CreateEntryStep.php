@@ -39,16 +39,28 @@ final class CreateEntryStep implements Step
         $section = $this->resolveSection($settings['section'] ?? null);
         $entryType = $this->resolveEntryType($section, $settings['entryType'] ?? null);
         $authorId = $this->resolveAuthorId($settings['authorId'] ?? null, $context);
+        $siteId = $this->resolveSiteId($settings['siteId'] ?? null, $context);
+        $rendered = $this->writer->render($settings, $context);
+        $publish = (bool) ($settings['publish'] ?? false);
+
+        if ($context->dryRun) {
+            return $this->writer->dryRunPayload(null, $settings, $rendered, [
+                'section' => $section->handle,
+                'entryType' => $entryType->handle,
+                'siteId' => $siteId,
+                'authorId' => $authorId,
+            ]);
+        }
 
         $entry = new Entry();
         $entry->sectionId = $section->id;
         $entry->typeId = $entryType->id;
-        $entry->siteId = $this->resolveSiteId($settings['siteId'] ?? null, $context);
+        $entry->siteId = $siteId;
         $entry->setAuthorId($authorId);
 
-        $this->writer->apply($entry, $this->writer->render($settings, $context));
+        $this->writer->apply($entry, $rendered);
 
-        if ((bool) ($settings['publish'] ?? false)) {
+        if ($publish) {
             return $this->writer->save($entry);
         }
 
@@ -96,12 +108,10 @@ final class CreateEntryStep implements Step
 
     private function resolveAuthorId(mixed $value, RunContext $context): int
     {
-        $authorId = $this->writer->positiveInt($value) ?? $context->entry?->getAuthorId();
-
-        if ($authorId === null || $authorId <= 0) {
-            throw new InvalidArgumentException('Author is required when creating an entry.');
-        }
-
-        return $authorId;
+        return (
+            $this->writer->positiveInt($value)
+            ?? $this->writer->positiveInt($context->entry?->getAuthorId())
+            ?? throw new InvalidArgumentException('Author is required when creating an entry.')
+        );
     }
 }

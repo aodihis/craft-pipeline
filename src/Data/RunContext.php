@@ -25,6 +25,7 @@ final class RunContext
         public readonly ?int $entryId = null,
         public readonly ?Entry $entry = null,
         public readonly ?DateTimeInterface $triggeredAt = null,
+        public readonly bool $dryRun = false,
     ) {}
 
     /** @param array<string, mixed> $output */

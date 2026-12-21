@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 interface Option {
@@ -25,8 +26,49 @@ interface TriggerSettings {
 
 interface Trigger {
   id: string;
+  savedId: number | null;
   type: TriggerType;
   settings: TriggerSettings;
+}
+
+interface SavedTrigger {
+  id?: number | null;
+  type: TriggerType;
+  settings?: Partial<TriggerSettings>;
+}
+
+interface SavedStep {
+  handle: string;
+  type: string;
+  settings?: Record<string, unknown>;
+}
+
+interface SavedPipeline {
+  id: number;
+  name: string;
+  enabled: boolean;
+  pausedAt?: string | null;
+  pausedReason?: string | null;
+  triggers: SavedTrigger[];
+  steps: SavedStep[];
+}
+
+interface DryRunStep {
+  handle: string;
+  status: string | null;
+  input: Record<string, unknown> | null;
+  output: Record<string, unknown> | null;
+  error: string | null;
+  tokens: number | null;
+  durationMs: number | null;
+}
+
+interface DryRunResult {
+  id: number;
+  status: string;
+  dryRun: boolean;
+  error: string | null;
+  steps: DryRunStep[];
 }
 
 interface TriggerDefinition {
@@ -39,7 +81,7 @@ interface Step {
   id: string;
   type: string;
   handle: string;
-  settings: Record<string, string>;
+  settings: Record<string, unknown>;
 }
 
 interface Field {
@@ -51,6 +93,7 @@ interface Field {
 
 interface StepType {
   type: string;
+  label: string;
   icon: string;
   group: string;
   about: string;
@@ -61,11 +104,21 @@ const props = withDefaults(
     title: string;
     id: number | null;
     indexUrl: string;
+    saveUrl?: string;
+    deleteUrl?: string | null;
+    dryRunUrl?: string | null;
+    pipeline?: SavedPipeline | null;
+    errors?: Record<string, string>;
     sections?: Option[];
     entryTypes?: Option[];
     sites?: Option[];
   }>(),
   {
+    saveUrl: "",
+    deleteUrl: null,
+    dryRunUrl: null,
+    pipeline: null,
+    errors: () => ({}),
     sections: () => [],
     entryTypes: () => [],
     sites: () => [],
@@ -93,73 +146,99 @@ const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 const stepTypes: StepType[] = [
   {
-    type: "Condition",
+    type: "condition",
+    label: "Condition",
     icon: "code-branch",
     group: "Logic",
     about: "Stop unless a check passes",
   },
   {
-    type: "Transform",
+    type: "transform",
+    label: "Transform",
     icon: "wand-magic-sparkles",
     group: "Logic",
     about: "Build a value with Twig",
   },
   {
-    type: "Find entries",
+    type: "findEntries",
+    label: "Find entries",
     icon: "magnifying-glass",
     group: "Entries",
     about: "Look up entries to use",
   },
   {
-    type: "Create entry",
+    type: "createEntry",
+    label: "Create entry",
     icon: "plus",
     group: "Entries",
     about: "Write a new draft entry",
   },
   {
-    type: "Update entry",
+    type: "updateEntry",
+    label: "Update entry",
     icon: "database",
     group: "Entries",
     about: "Change an existing entry",
   },
-  { type: "Agent", icon: "robot", group: "Connect", about: "Ask an AI model" },
   {
-    type: "HTTP request",
+    type: "agent",
+    label: "Agent",
+    icon: "robot",
+    group: "Connect",
+    about: "Ask an AI model",
+  },
+  {
+    type: "httpRequest",
+    label: "HTTP request",
     icon: "globe",
     group: "Connect",
     about: "Call another service",
   },
-  { type: "Send email", icon: "envelope", group: "Connect", about: "Email someone" },
+  {
+    type: "sendEmail",
+    label: "Send email",
+    icon: "envelope",
+    group: "Connect",
+    about: "Email someone",
+  },
 ];
 
 const groups = ["Logic", "Entries", "Connect"];
 
 const outputsByType: Record<string, string[]> = {
-  Agent: ["text"],
-  "HTTP request": ["status", "body"],
+  condition: ["passed"],
+  transform: ["value"],
+  createEntry: ["entryId", "draftId"],
+  updateEntry: ["entryId", "draftId"],
+  agent: ["text"],
+  httpRequest: ["status", "body"],
 };
 
 const fieldsByType: Record<string, Field[]> = {
-  Condition: [{ key: "expression", label: "Continue when" }],
-  Transform: [{ key: "value", label: "Value" }],
-  "Find entries": [
+  condition: [{ key: "expression", label: "Continue when" }],
+  transform: [{ key: "value", label: "Value" }],
+  findEntries: [
     { key: "section", label: "Section", plain: true },
     { key: "limit", label: "Limit", plain: true },
   ],
-  "Create entry": [
+  createEntry: [
     { key: "section", label: "Section", plain: true },
     { key: "title", label: "Title" },
+    { key: "authorId", label: "Author ID", plain: true, optional: true },
   ],
-  "Update entry": [
-    { key: "entry", label: "Entry" },
+  updateEntry: [
+    { key: "entry", label: "Entry", optional: true },
     { key: "title", label: "Title", optional: true },
   ],
-  Agent: [{ key: "prompt", label: "Prompt" }],
-  "HTTP request": [
+  agent: [
+    { key: "prompt", label: "Prompt" },
+    { key: "instructions", label: "Instructions", optional: true },
+  ],
+  httpRequest: [
     { key: "url", label: "URL" },
     { key: "body", label: "Body", optional: true },
   ],
-  "Send email": [
+  sendEmail: [
     { key: "to", label: "To" },
     { key: "subject", label: "Subject" },
     { key: "body", label: "Body", optional: true },
@@ -169,30 +248,57 @@ const fieldsByType: Record<string, Field[]> = {
 /**
  * Creates a trigger with a unique ID and default settings.
  */
-function createTrigger(type: TriggerType = "manual"): Trigger {
+function createTrigger(
+  type: TriggerType = "manual",
+  savedId: number | null = null,
+  settings?: Partial<TriggerSettings>,
+): Trigger {
   return {
     id: crypto.randomUUID(),
+    savedId,
     type,
     settings: {
-      sections: [],
-      entryTypes: [],
-      sites: [],
-      frequency: "once",
-      runAt: "",
-      time: "09:00",
-      dayOfWeek: 1,
-      dayOfMonth: 1,
-      cron: "",
+      sections: [...(settings?.sections ?? [])],
+      entryTypes: [...(settings?.entryTypes ?? [])],
+      sites: [...(settings?.sites ?? [])],
+      frequency: settings?.frequency ?? "once",
+      runAt: settings?.runAt ?? "",
+      time: settings?.time ?? "09:00",
+      dayOfWeek: settings?.dayOfWeek ?? 1,
+      dayOfMonth: settings?.dayOfMonth ?? 1,
+      cron: settings?.cron ?? "",
     },
   };
 }
 
+const initialTriggers =
+  props.pipeline && props.pipeline.triggers.length > 0
+    ? props.pipeline.triggers.map((trigger) =>
+        createTrigger(trigger.type, trigger.id ?? null, trigger.settings),
+      )
+    : [createTrigger("manual")];
+
+const initialSteps: Step[] = (props.pipeline?.steps ?? []).map((step) => ({
+  id: crypto.randomUUID(),
+  type: step.type,
+  handle: step.handle,
+  settings: { ...step.settings },
+}));
+
 const pipeline = reactive({
-  name: "",
-  enabled: true,
-  triggers: [createTrigger("manual")] as Trigger[],
-  steps: [] as Step[],
+  name: props.pipeline?.name ?? "",
+  enabled: props.pipeline?.enabled ?? true,
+  triggers: initialTriggers as Trigger[],
+  steps: initialSteps,
 });
+
+const saving = ref(false);
+const serverErrors = ref<Record<string, string>>({});
+const dryRunOpen = ref(false);
+const dryRunEntryId = ref("");
+const dryRunning = ref(false);
+const dryRunError = ref<string | null>(null);
+const dryRunResult = ref<DryRunResult | null>(null);
 
 const selected = ref<string | null>(null);
 const inserting = ref<string | null>(null);
@@ -253,7 +359,7 @@ const panel = computed(() => {
     const step = describe(selectedStep.value.type);
 
     return {
-      title: selectedStep.value.type,
+      title: step.label,
       about: step.about,
       icon: step.icon,
       tone: step.group.toLowerCase(),
@@ -269,13 +375,23 @@ const statuses = computed(() =>
       return "error";
     }
 
-    return fieldsFor(step).some((field) => !field.optional && !step.settings[field.key]?.trim())
+    return fieldsFor(step).some((field) => !field.optional && !hasSettingValue(step, field.key))
       ? "setup"
       : "ok";
   }),
 );
 
 const attention = computed(() => statuses.value.filter((status) => status !== "ok").length);
+
+const validationErrors = computed(() => Object.values({ ...props.errors, ...serverErrors.value }));
+
+const canSave = computed(
+  () =>
+    !saving.value &&
+    pipeline.name.trim() !== "" &&
+    attention.value === 0 &&
+    pipeline.triggers.every((trigger) => triggerStatus(trigger) === "ok"),
+);
 
 const selectedHandleError = computed(() =>
   selectedStep.value ? handleError(selectedStep.value) : null,
@@ -304,7 +420,7 @@ watch(selected, () => {
 const matches = computed(() => {
   const query = search.value.trim().toLowerCase();
 
-  return stepTypes.filter((step) => step.type.toLowerCase().includes(query));
+  return stepTypes.filter((step) => step.label.toLowerCase().includes(query));
 });
 
 const slots = computed(() =>
@@ -695,15 +811,43 @@ onBeforeUnmount(() => {
 });
 
 /**
+ * Returns whether a step setting has a non-empty value.
+ */
+function hasSettingValue(step: Step, key: string): boolean {
+  const value = step.settings[key];
+
+  if (typeof value === "string") {
+    return value.trim() !== "";
+  }
+
+  return value !== undefined && value !== null;
+}
+
+/**
+ * Reads a step setting as a string for a text input.
+ */
+function stringSetting(step: Step, key: string): string {
+  const value = step.settings[key];
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  return typeof value === "number" ? String(value) : "";
+}
+
+/**
  * Returns the steps a step's settings read from that are not earlier in the pipeline.
  */
 function brokenRefs(step: Step, index: number): string[] {
   const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
 
   const refs = Object.values(step.settings).flatMap((value) =>
-    [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].flatMap((tag) =>
-      [...tag[0].matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
-    ),
+    typeof value === "string"
+      ? [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].flatMap((tag) =>
+          [...tag[0].matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
+        )
+      : [],
   );
 
   return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
@@ -714,7 +858,7 @@ function brokenRefs(step: Step, index: number): string[] {
  */
 function insertToken(key: string, token: string): void {
   if (selectedStep.value) {
-    selectedStep.value.settings[key] = `${selectedStep.value.settings[key] ?? ""}${token}`;
+    selectedStep.value.settings[key] = `${stringSetting(selectedStep.value, key)}${token}`;
   }
 
   inserting.value = null;
@@ -730,7 +874,7 @@ function duplicateStep(index: number): void {
     id: crypto.randomUUID(),
     type: original.type,
     handle: newHandle(original.type),
-    settings: { ...original.settings },
+    settings: JSON.parse(JSON.stringify(original.settings)) as Record<string, unknown>,
   };
 
   pipeline.steps.splice(index + 1, 0, copy);
@@ -741,7 +885,7 @@ function duplicateStep(index: number): void {
  * Builds a handle from the step type, numbered from 2 only when another step already uses it.
  */
 function newHandle(type: string): string {
-  const base = type.toLowerCase().replaceAll(" ", "_");
+  const base = describe(type).label.toLowerCase().replaceAll(" ", "_");
   const used = new Set(pipeline.steps.map((step) => step.handle));
   let handle = base;
   let number = 1;
@@ -790,7 +934,7 @@ function moveStep(index: number, direction: -1 | 1): void {
   const [step] = pipeline.steps.splice(index, 1);
 
   pipeline.steps.splice(target, 0, step);
-  announcement.value = `${step.type} moved to position ${target + 1} of ${pipeline.steps.length}`;
+  announcement.value = `${describe(step.type).label} moved to position ${target + 1} of ${pipeline.steps.length}`;
 }
 
 /**
@@ -848,6 +992,148 @@ function endDrag(): void {
   dragging.value = null;
   dropSlot.value = null;
 }
+
+/**
+ * Serializes a trigger's settings to only the fields relevant to its type.
+ */
+function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
+  if (isEntryTrigger(trigger.type)) {
+    return {
+      sections: [...trigger.settings.sections],
+      entryTypes: [...trigger.settings.entryTypes],
+      sites: [...trigger.settings.sites],
+    };
+  }
+
+  if (trigger.type === "schedule") {
+    return {
+      frequency: trigger.settings.frequency,
+      runAt: trigger.settings.runAt,
+      time: trigger.settings.time,
+      dayOfWeek: trigger.settings.dayOfWeek,
+      dayOfMonth: trigger.settings.dayOfMonth,
+      cron: trigger.settings.cron,
+    };
+  }
+
+  return {};
+}
+
+/**
+ * Saves the pipeline to the control panel backend.
+ */
+function savePipeline(): void {
+  if (!canSave.value || !props.saveUrl) {
+    return;
+  }
+
+  const payload = {
+    name: pipeline.name.trim(),
+    enabled: pipeline.enabled,
+    triggers: pipeline.triggers.map((trigger) => ({
+      id: trigger.savedId,
+      type: trigger.type,
+      settings: serializeTriggerSettings(trigger),
+    })),
+    steps: pipeline.steps.map((step) => ({
+      handle: step.handle,
+      type: step.type,
+      settings: { ...step.settings },
+    })),
+  };
+
+  const options = {
+    onStart: () => {
+      saving.value = true;
+      serverErrors.value = {};
+    },
+    onError: (errors: Record<string, string>) => {
+      serverErrors.value = errors;
+    },
+    onFinish: () => {
+      saving.value = false;
+    },
+  };
+
+  if (props.id === null) {
+    router.post(props.saveUrl, payload, options);
+  } else {
+    router.put(props.saveUrl, payload, options);
+  }
+}
+
+/**
+ * Deletes the current pipeline.
+ */
+function deletePipeline(): void {
+  if (props.deleteUrl) {
+    router.delete(props.deleteUrl);
+  }
+}
+
+/**
+ * Reads CSRF headers from the meta tag and Laravel's XSRF-TOKEN cookie.
+ */
+function csrfHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
+
+  if (meta) {
+    headers["X-CSRF-TOKEN"] = meta;
+  }
+
+  const cookie = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith("XSRF-TOKEN="))
+    ?.slice("XSRF-TOKEN=".length);
+
+  if (cookie) {
+    headers["X-XSRF-TOKEN"] = decodeURIComponent(cookie);
+  }
+
+  return headers;
+}
+
+/**
+ * Runs the saved pipeline in dry-run mode and stores the result.
+ */
+async function runDryRun(): Promise<void> {
+  if (!props.dryRunUrl || dryRunning.value) {
+    return;
+  }
+
+  dryRunning.value = true;
+  dryRunError.value = null;
+
+  const trimmed = String(dryRunEntryId.value).trim();
+  const parsed = trimmed !== "" ? Number(trimmed) : null;
+  const entryId = parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+
+  try {
+    const response = await fetch(props.dryRunUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...csrfHeaders(),
+      },
+      body: JSON.stringify({ entryId }),
+    });
+
+    if (!response.ok) {
+      dryRunError.value = `Dry run failed (${response.status}).`;
+
+      return;
+    }
+
+    dryRunResult.value = (await response.json()) as DryRunResult;
+  } catch {
+    dryRunError.value = "Could not reach the server to run a dry run.";
+  } finally {
+    dryRunning.value = false;
+  }
+}
 </script>
 
 <template>
@@ -865,10 +1151,82 @@ function endDrag(): void {
         <span v-if="attention > 0" class="attention">
           {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
         </span>
+        <craft-button
+          v-if="dryRunUrl"
+          type="button"
+          class="dry-run-toggle"
+          @click="dryRunOpen = !dryRunOpen"
+        >
+          Dry run
+        </craft-button>
+        <craft-button
+          v-if="deleteUrl"
+          type="button"
+          variant="danger"
+          class="delete-pipeline"
+          @click="deletePipeline"
+        >
+          Delete
+        </craft-button>
         <craft-button :href="indexUrl">Cancel</craft-button>
-        <craft-button type="button" variant="primary" disabled>Save</craft-button>
+        <craft-button
+          type="button"
+          variant="primary"
+          class="save-pipeline"
+          :disabled="!canSave"
+          @click="savePipeline"
+        >
+          {{ saving ? "Saving..." : "Save" }}
+        </craft-button>
       </div>
     </div>
+    <div v-if="validationErrors.length > 0" class="errors" role="alert">
+      <p v-for="message in validationErrors" :key="message" class="problem">{{ message }}</p>
+    </div>
+    <section v-if="dryRunOpen && dryRunUrl" class="dry-run">
+      <div class="dry-run-bar">
+        <label class="dry-run-entry">
+          Entry ID (optional)
+          <input
+            v-model="dryRunEntryId"
+            type="number"
+            min="1"
+            class="native-input"
+            placeholder="e.g. 42"
+          />
+        </label>
+        <craft-button
+          type="button"
+          variant="primary"
+          class="run-dry-run"
+          :disabled="dryRunning"
+          @click="runDryRun"
+        >
+          {{ dryRunning ? "Running..." : "Run dry run" }}
+        </craft-button>
+      </div>
+      <p v-if="dryRunError" class="problem">{{ dryRunError }}</p>
+      <div v-if="dryRunResult" class="dry-run-result">
+        <div class="dry-run-summary">
+          <craft-badge>{{ dryRunResult.status }}</craft-badge>
+          <span v-if="dryRunResult.error" class="problem">{{ dryRunResult.error }}</span>
+        </div>
+        <ol v-if="dryRunResult.steps.length > 0" class="dry-run-steps">
+          <li v-for="step in dryRunResult.steps" :key="step.handle" class="dry-run-step">
+            <div class="dry-run-step-head">
+              <span class="kind">{{ step.handle }}</span>
+              <craft-badge v-if="step.status">{{ step.status }}</craft-badge>
+              <span v-if="step.durationMs !== null" class="about">{{ step.durationMs }} ms</span>
+              <span v-if="step.tokens !== null" class="about">{{ step.tokens }} tokens</span>
+            </div>
+            <p v-if="step.error" class="problem">{{ step.error }}</p>
+            <pre v-if="step.output" class="dry-run-output">{{
+              JSON.stringify(step.output, null, 2)
+            }}</pre>
+          </li>
+        </ol>
+      </div>
+    </section>
     <div class="body">
       <div ref="canvas" class="canvas" @mousedown="startPan" @click="onCanvasClick">
         <div class="triggers">
@@ -947,7 +1305,7 @@ function endDrag(): void {
                       <craft-icon :name="step.icon" />
                     </span>
                     <span class="text">
-                      <span class="option-label">{{ step.type }}</span>
+                      <span class="option-label">{{ step.label }}</span>
                       <span class="about">{{ step.about }}</span>
                     </span>
                   </button>
@@ -978,7 +1336,7 @@ function endDrag(): void {
               <craft-icon :name="describe(pipeline.steps[index].type).icon" />
             </span>
             <span class="text">
-              <span class="label">{{ pipeline.steps[index].type }}</span>
+              <span class="label">{{ describe(pipeline.steps[index].type).label }}</span>
               <span class="about">{{ describe(pipeline.steps[index].type).about }}</span>
               <span class="kind">{{ pipeline.steps[index].handle }}</span>
             </span>
@@ -1138,7 +1496,13 @@ function endDrag(): void {
               </p>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
                 <craft-field :label="field.label" :required="!field.optional">
-                  <craft-input slot="input" v-model="selectedStep.settings[field.key]" />
+                  <craft-input
+                    slot="input"
+                    :value.prop="stringSetting(selectedStep, field.key)"
+                    @input="
+                      selectedStep.settings[field.key] = ($event.target as HTMLInputElement).value
+                    "
+                  />
                 </craft-field>
                 <button
                   v-if="!field.plain"
@@ -1633,5 +1997,82 @@ function endDrag(): void {
     calc(100% - 0.8rem) center;
   background-size: 0.3rem 0.3rem;
   background-repeat: no-repeat;
+}
+
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-block-end: 1rem;
+}
+
+.dry-run {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+  padding: 1rem;
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-border-quiet);
+  border-radius: var(--c-radius-lg);
+}
+
+.dry-run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.dry-run-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.dry-run-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dry-run-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dry-run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dry-run-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem;
+  background: var(--c-surface-sunken);
+  border-radius: 6px;
+}
+
+.dry-run-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dry-run-output {
+  margin: 0;
+  padding: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  background: var(--c-surface-raised);
+  border-radius: 4px;
 }
 </style>

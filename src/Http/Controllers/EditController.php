@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
+use aodihis\craftpipeline\Models\Trigger;
+use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\EntryTypes;
 use CraftCms\Cms\Section\Data\Section;
@@ -21,6 +23,7 @@ use Inertia\Response;
 final class EditController
 {
     public function __construct(
+        private readonly Pipelines $pipelines,
         private readonly Sections $sections,
         private readonly EntryTypes $entryTypes,
         private readonly Sites $sites,
@@ -28,10 +31,38 @@ final class EditController
 
     public function __invoke(?int $id = null): Response
     {
+        $pipeline = $id !== null ? $this->pipelines->find($id) : null;
+
+        if ($id !== null && $pipeline === null) {
+            abort(404);
+        }
+
         return Inertia::render('pipeline/Edit', [
-            'title' => $id === null ? 'New pipeline' : 'Edit pipeline',
-            'id' => $id,
+            'title' => $pipeline === null ? 'New pipeline' : $pipeline->name,
+            'id' => $pipeline?->id,
             'indexUrl' => Url::cpUrl('pipeline'),
+            'saveUrl' => $pipeline === null ? Url::cpUrl('pipeline') : Url::cpUrl('pipeline/' . $pipeline->id),
+            'deleteUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id),
+            'dryRunUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/dry-run'),
+            'pipeline' => $pipeline === null
+                ? null
+                : [
+                    'id' => $pipeline->id,
+                    'name' => $pipeline->name,
+                    'enabled' => $pipeline->enabled,
+                    'pausedAt' => $pipeline->pausedAt?->toIso8601String(),
+                    'pausedReason' => $pipeline->pausedReason,
+                    'triggers' => $pipeline
+                        ->triggers
+                        ->map(static fn(Trigger $trigger): array => [
+                            'id' => $trigger->id,
+                            'type' => $trigger->type->value,
+                            'settings' => $trigger->settings ?? [],
+                        ])
+                        ->values()
+                        ->all(),
+                    'steps' => $pipeline->steps,
+                ],
             'sections' => $this->options($this->sections->getAllSections()),
             'entryTypes' => $this->options($this->entryTypes->getAllEntryTypes()),
             'sites' => $this->options($this->sites->getAllSites()),

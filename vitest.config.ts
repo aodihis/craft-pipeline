@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@craftcms/cp": fileURLToPath(new URL("tests/js/stubs/cp.ts", import.meta.url)),
+      "@inertiajs/vue3": fileURLToPath(new URL("tests/js/stubs/inertia.ts", import.meta.url)),
     },
   },
   test: {
