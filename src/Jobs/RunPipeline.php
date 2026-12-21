@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Jobs;
 
+use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Runner;
 use CraftCms\Cms\Queue\Job;
@@ -17,13 +19,32 @@ final class RunPipeline extends Job
     public function __construct(
         public readonly int $triggerId,
         public readonly ?int $entryId = null,
+        public readonly ?int $runId = null,
     ) {
         parent::__construct();
     }
 
     public function handle(Runner $runner): void
     {
-        $runner->run(Trigger::query()->findOrFail($this->triggerId), $this->entryId);
+        $run = $this->runId !== null ? Run::query()->find($this->runId) : null;
+
+        if ($this->runId !== null && ($run === null || $run->status !== RunStatus::Queued)) {
+            return;
+        }
+
+        $trigger = Trigger::query()->with('pipeline')->find($this->triggerId);
+
+        if ($trigger === null || !$trigger->pipeline->enabled || $trigger->pipeline->pausedAt !== null) {
+            $run?->update([
+                'status' => RunStatus::Failed,
+                'error' => $trigger?->pipeline->pausedReason ?? 'Pipeline is disabled or missing.',
+                'finishedAt' => now(),
+            ]);
+
+            return;
+        }
+
+        $runner->run($trigger, $this->entryId, $run);
     }
 
     #[Override]

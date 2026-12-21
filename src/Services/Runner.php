@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Services;
 
+use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
@@ -19,22 +20,21 @@ final class Runner
 {
     public function __construct(
         private readonly Steps $steps,
+        private readonly CircuitBreaker $breaker,
     ) {}
 
-    public function run(Trigger $trigger, ?int $entryId = null): Run
+    public function run(Trigger $trigger, ?int $entryId = null, ?Run $run = null): Run
     {
         $pipeline = $trigger->pipeline;
+        $previous = Chain::fromContext();
 
-        $run = $pipeline
-            ->runs()
-            ->create([
-                'triggerId' => $trigger->id,
-                'status' => RunStatus::Running,
-                'entryId' => $entryId,
-                'startedAt' => now(),
-            ]);
+        $chain = $previous !== null
+            ? $previous->next($pipeline->id, $entryId)
+            : Chain::start($pipeline->id, $entryId, $run?->chainId);
 
+        $run = $this->startRun($trigger, $chain, $entryId, $run);
         $context = new RunContext($trigger->type, $entryId);
+        $chain->writeToContext();
 
         try {
             foreach ($pipeline->steps as $definition) {
@@ -44,7 +44,36 @@ final class Runner
             $run->update(['status' => RunStatus::Succeeded, 'finishedAt' => now()]);
         } catch (Throwable $exception) {
             $run->update(['status' => RunStatus::Failed, 'error' => $exception->getMessage(), 'finishedAt' => now()]);
+            $this->breaker->recordFailure($pipeline);
+        } finally {
+            Chain::restoreContext($previous);
         }
+
+        return $run;
+    }
+
+    private function startRun(Trigger $trigger, Chain $chain, ?int $entryId, ?Run $run): Run
+    {
+        if ($run === null) {
+            return $trigger
+                ->pipeline
+                ->runs()
+                ->create([
+                    'triggerId' => $trigger->id,
+                    'status' => RunStatus::Running,
+                    'entryId' => $entryId,
+                    'chainId' => $chain->id,
+                    'depth' => $chain->depth,
+                    'startedAt' => now(),
+                ]);
+        }
+
+        $run->update([
+            'status' => RunStatus::Running,
+            'chainId' => $run->chainId ?? $chain->id,
+            'depth' => $run->depth > 0 ? $run->depth : $chain->depth,
+            'startedAt' => now(),
+        ]);
 
         return $run;
     }

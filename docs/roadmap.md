@@ -19,12 +19,10 @@ These exist in the install migration but nothing reads or writes them. Look back
 | Column                                          | Table                       | Built with                                    |
 | :---------------------------------------------- | :-------------------------- | :-------------------------------------------- |
 | `version`                                       | `pline_pipelines`           | The first change to the step JSON format      |
-| `pausedAt`, `pausedReason`                      | `pline_pipelines`           | The breaker in [loop-safety.md](loop-safety.md) |
-| `chainId`, `depth`                              | `pline_runs`                | Chain tracking in [loop-safety.md](loop-safety.md) |
 | `dryRun`                                        | `pline_runs`                | Dry run                                       |
 | `scheduledFor`, `nextRunAt`                     | `pline_runs`, `pline_triggers` | Schedule trigger and the claim in [decision 0011](decision/0011-triggers-in-own-table.md) |
-| `position`, `status`, `tokens`, `durationMs`    | `pline_run_steps`           | Run log and the token cap                     |
-| Indexes on `pline_runs`                         | `pline_runs`                | Run cap, active-run lock, pruning. Check they fit the real queries. |
+| `position`, `status`, `durationMs`              | `pline_run_steps`           | Run log                                       |
+| Indexes on `pline_runs`                         | `pline_runs`                | Used by run cap and active-run lock; verify fit for pruning too |
 
 Also open: a date-field trigger (an entry's date plus an offset) needs a product decision and a `checkedAt` column claimed like `nextRunAt`.
 
