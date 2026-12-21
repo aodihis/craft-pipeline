@@ -28,7 +28,7 @@ A **pipeline** has one or more triggers and an ordered list of steps. A **run** 
 | Entry created | `ElementSaved`, first save only                     | sections, entry types, sites |
 | Entry saved   | `ElementSaved`                                      | sections, entry types, sites |
 | Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
-| Schedule      | Laravel scheduler                                   | cron expression              |
+| Schedule      | Laravel scheduler                                   | date and time, repeat interval, or cron expression |
 | Manual        | "Run now" button                                    | entry (optional)             |
 
 The schedule needs the Laravel scheduler's cron entry on the server.
@@ -122,7 +122,8 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 ## Control panel
 
 - Pipeline list: enabled state, last run, pause
-- Editor: a canvas with the trigger node, then step nodes. Clicking a node opens its settings in a side drawer.
+- Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer.
+  - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected); schedule triggers take a date and time, a repeat interval, or a cron expression.
   - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
   - The canvas fills the page and scrolls inside itself. Drag empty space to pan it, or its bottom corner to resize it.
   - A handle is letters, numbers and underscores, cannot start with a number, and is unique in the pipeline. A new step is named after its type, with a number added only when that handle is taken. The backend must enforce the same rule.
