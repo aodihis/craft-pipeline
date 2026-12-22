@@ -32,11 +32,13 @@ function syncDefaultHandles(rootDir: string, schemaPath: string): void {
   };
 
   const summary = schema.fields.find((field) => field.type === "plainText")?.handle ?? "";
+  const ckeditor = schema.fields.find((field) => field.type === "ckeditor")?.handle ?? "";
 
   const updates: Record<string, string> = {
     CRAFT_E2E_SECTION: schema.section.handle,
     CRAFT_E2E_ENTRY_TYPE: schema.entryType.handle,
     CRAFT_E2E_SUMMARY_FIELD: summary,
+    CRAFT_E2E_CKEDITOR_FIELD: ckeditor,
   };
 
   const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
@@ -111,6 +113,10 @@ function main(): void {
   const phpSource = readFileSync(phpScript, "utf8");
   const encodedSchema = Buffer.from(readFileSync(schemaPath, "utf8"), "utf8").toString("base64");
   const scriptArgs = [...prefixArgs, "--", encodedSchema];
+
+  if (config.ckeditor) {
+    scriptArgs.push("--ckeditor");
+  }
 
   if (cleanup) {
     scriptArgs.push("--cleanup");

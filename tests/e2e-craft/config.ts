@@ -14,6 +14,15 @@ export interface CraftE2eConfig {
   sectionHandle: string;
   entryTypeHandle: string;
   summaryFieldHandle: string;
+  ckeditor: boolean;
+  ckeditorFieldHandle: string;
+  httpHost: string;
+  httpTestUrl: string;
+  agent: boolean;
+  agentProvider: string;
+  agentModel: string;
+  email: boolean;
+  mailpitUrl: string;
 }
 
 /**
@@ -55,6 +64,13 @@ function parseEnvFile(path: string): Record<string, string> {
 }
 
 /**
+ * Parses a truthy environment flag such as "true" or "1".
+ */
+function parseBool(value: string): boolean {
+  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+}
+
+/**
  * Loads full-stack Craft E2E settings from `.env.e2e` and environment variables.
  */
 export function loadCraftE2eConfig(rootDir: string = process.cwd()): CraftE2eConfig {
@@ -73,6 +89,15 @@ export function loadCraftE2eConfig(rootDir: string = process.cwd()): CraftE2eCon
     sectionHandle: get("CRAFT_E2E_SECTION", "pipelineE2e"),
     entryTypeHandle: get("CRAFT_E2E_ENTRY_TYPE", "pipelineE2eArticle"),
     summaryFieldHandle: get("CRAFT_E2E_SUMMARY_FIELD", "pipelineE2eSummary"),
+    ckeditor: parseBool(get("CRAFT_E2E_CKEDITOR", "false")),
+    ckeditorFieldHandle: get("CRAFT_E2E_CKEDITOR_FIELD", "pipelineE2eRichText"),
+    httpHost: get("CRAFT_E2E_HTTP_HOST", "127.0.0.1"),
+    httpTestUrl: get("CRAFT_E2E_HTTP_TEST_URL", ""),
+    agent: parseBool(get("CRAFT_E2E_AGENT", "false")),
+    agentProvider: get("CRAFT_E2E_AGENT_PROVIDER", ""),
+    agentModel: get("CRAFT_E2E_AGENT_MODEL", ""),
+    email: parseBool(get("CRAFT_E2E_EMAIL", "false")),
+    mailpitUrl: get("CRAFT_E2E_MAILPIT_URL", "").replace(/\/+$/, ""),
   };
 }
 

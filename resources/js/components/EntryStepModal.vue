@@ -1064,7 +1064,7 @@ function apply(): void {
                 <template v-else-if="activeField.kind === 'relation'">
                   <p class="hint mapping-hint">
                     Enter comma-separated {{ activeField.relationType ?? "element" }} IDs or Twig
-                    (e.g. <code>&#123;&#123; steps.find.ids|json_encode &#125;&#125;</code> or
+                    (e.g. <code>&#123;&#123; steps.find.ids|join(",") &#125;&#125;</code> or
                     <code>12, 34</code>).
                   </p>
                   <input

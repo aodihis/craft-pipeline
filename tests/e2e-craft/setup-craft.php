@@ -5,9 +5,20 @@ declare(strict_types=1);
 use CraftCms\Cms\Element\Enums\PropagationMethod;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Field\Checkboxes;
+use CraftCms\Cms\Field\Color;
 use CraftCms\Cms\Field\Contracts\FieldInterface;
+use CraftCms\Cms\Field\Date;
+use CraftCms\Cms\Field\Dropdown;
+use CraftCms\Cms\Field\Entries;
+use CraftCms\Cms\Field\Json;
 use CraftCms\Cms\Field\Lightswitch;
+use CraftCms\Cms\Field\Link;
+use CraftCms\Cms\Field\Matrix;
+use CraftCms\Cms\Field\Number;
 use CraftCms\Cms\Field\PlainText;
+use CraftCms\Cms\Field\Table;
+use CraftCms\Cms\Field\Time;
 use CraftCms\Cms\FieldLayout\FieldLayout;
 use CraftCms\Cms\FieldLayout\FieldLayoutTab;
 use CraftCms\Cms\FieldLayout\LayoutElements\CustomField;
@@ -15,6 +26,7 @@ use CraftCms\Cms\FieldLayout\LayoutElements\Entries\EntryTitleField;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
 use CraftCms\Cms\Section\Enums\SectionType;
+use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Fields;
 use CraftCms\Cms\Support\Facades\Sections;
@@ -43,43 +55,129 @@ function bootstrap_craft(string $craftDir): void
 }
 
 /**
+ * Resolves the installed CKEditor field class, or null when unavailable.
+ *
+ * @return class-string<FieldInterface>|null
+ */
+function ckeditor_field_class(): ?string
+{
+    foreach (['CraftCms\\Ckeditor\\Field', 'craft\\ckeditor\\Field'] as $class) {
+        if (class_exists($class)) {
+            /** @var class-string<FieldInterface> $class */
+            return $class;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Instantiates a Craft field from a schema definition.
+ *
+ * @param array<string, mixed> $definition
+ */
+function build_field(array $definition): FieldInterface
+{
+    $base = ['name' => $definition['name'], 'handle' => $definition['handle']];
+
+    return match ($definition['type']) {
+        'multiline' => new PlainText([...$base, 'multiline' => true]),
+        'lightswitch' => new Lightswitch($base),
+        'number' => new Number($base),
+        'date' => new Date($base),
+        'time' => new Time($base),
+        'color' => new Color([...$base, 'allowCustomColors' => true]),
+        'dropdown' => new Dropdown([...$base, 'options' => $definition['options'] ?? []]),
+        'checkboxes' => new Checkboxes([...$base, 'options' => $definition['options'] ?? []]),
+        'entries' => new Entries($base),
+        'link' => new Link($base),
+        'table' => new Table([...$base, 'columns' => $definition['columns'] ?? []]),
+        'json' => new Json($base),
+        'matrix' => build_matrix_field($definition),
+        'ckeditor' => build_ckeditor_field($base),
+        default => new PlainText($base),
+    };
+}
+
+/**
+ * Builds a CKEditor field when the plugin is installed.
+ *
+ * @param array{name: string, handle: string} $base
+ */
+function build_ckeditor_field(array $base): FieldInterface
+{
+    $class = ckeditor_field_class();
+
+    if ($class === null) {
+        $message = "CRAFT_E2E_CKEDITOR is enabled, but craftcms/ckeditor is not installed in this Craft site.\n";
+        fwrite(STDERR, $message);
+
+        exit(1);
+    }
+
+    return new $class($base);
+}
+
+/**
+ * Builds a Matrix field with its nested block entry type.
+ *
+ * @param array<string, mixed> $definition
+ */
+function build_matrix_field(array $definition): Matrix
+{
+    /** @var array{name: string, handle: string, fields: list<array<string, mixed>>} $blockDef */
+    $blockDef = $definition['blockType'];
+
+    $blockFields = array_map(ensure_field(...), $blockDef['fields']);
+
+    $blockType = ensure_entry_type($blockDef, $blockFields);
+    $matrix = new Matrix(['name' => $definition['name'], 'handle' => $definition['handle']]);
+    $matrix->setEntryTypes([$blockType]);
+
+    return $matrix;
+}
+
+/**
  * Creates or reuses a custom field from a schema definition.
  *
- * @param array{name: string, handle: string, type: string} $definition
+ * @param array<string, mixed> $definition
  */
 function ensure_field(array $definition): FieldInterface
 {
-    $existing = Fields::getFieldByHandle($definition['handle']);
+    $existing = Fields::getFieldByHandle((string) $definition['handle']);
 
     if ($existing !== null) {
         return $existing;
     }
 
-    $field = match ($definition['type']) {
-        'lightswitch' => new Lightswitch(['name' => $definition['name'], 'handle' => $definition['handle']]),
-        default => new PlainText(['name' => $definition['name'], 'handle' => $definition['handle']]),
-    };
+    $field = build_field($definition);
 
-    Fields::saveField($field);
+    if (!Fields::saveField($field)) {
+        fwrite(STDERR, "Failed to save field {$definition['handle']}.\n");
+
+        exit(1);
+    }
 
     return $field;
 }
 
 /**
- * Creates or updates the default E2E entry type and its field layout.
+ * Creates or updates an entry type and its field layout.
  *
  * @param array{name: string, handle: string} $definition
  * @param list<FieldInterface> $fields
+ * @param list<EntryTitleField> $leading
  */
-function ensure_entry_type(array $definition, array $fields): EntryType
+function ensure_entry_type(array $definition, array $fields, array $leading = []): EntryType
 {
     $type = EntryTypes::getEntryTypeByHandle($definition['handle']) ?? new EntryType([
         'name' => $definition['name'],
         'handle' => $definition['handle'],
+        'hasTitleField' => $leading !== [],
     ]);
 
     $layout = new FieldLayout(['type' => Entry::class]);
-    $elements = [new EntryTitleField()];
+    $elements = $leading;
 
     foreach ($fields as $field) {
         $elements[] = new CustomField($field);
@@ -94,7 +192,12 @@ function ensure_entry_type(array $definition, array $fields): EntryType
     ]);
 
     $type->setFieldLayout($layout);
-    EntryTypes::saveEntryType($type);
+
+    if (!EntryTypes::saveEntryType($type)) {
+        fwrite(STDERR, "Failed to save entry type {$definition['handle']}.\n");
+
+        exit(1);
+    }
 
     return $type;
 }
@@ -134,18 +237,46 @@ function ensure_section(array $definition, EntryType $type): Section
     ]);
 
     $section->setEntryTypes([$type]);
-    Sections::saveSection($section);
+
+    if (!Sections::saveSection($section)) {
+        fwrite(STDERR, "Failed to save section {$definition['handle']}.\n");
+
+        exit(1);
+    }
 
     return $section;
 }
 
 /**
- * Removes the seeded E2E section, entry type, and custom fields.
+ * Ensures at least one live entry exists in the E2E section for find and update steps.
+ */
+function ensure_seed_entry(Section $section, EntryType $type): void
+{
+    $existing = Entry::find()->sectionId($section->id)->status(null)->one();
+
+    if ($existing instanceof Entry) {
+        return;
+    }
+
+    $entry = new Entry();
+    $entry->sectionId = $section->id;
+    $entry->typeId = $type->id;
+    $entry->title = 'Pipeline E2E Seed';
+
+    if (!Elements::saveElement($entry)) {
+        fwrite(STDERR, "Failed to save seed entry in {$section->handle}.\n");
+
+        exit(1);
+    }
+}
+
+/**
+ * Removes the seeded E2E section, entry types, and custom fields.
  *
  * @param array{
  *     section: array{name: string, handle: string},
  *     entryType: array{name: string, handle: string},
- *     fields: list<array{name: string, handle: string, type: string}>,
+ *     fields: list<array<string, mixed>>,
  * } $schema
  */
 function cleanup_schema(array $schema): void
@@ -162,8 +293,30 @@ function cleanup_schema(array $schema): void
         EntryTypes::deleteEntryType($entryType);
     }
 
+    $nestedHandles = [];
+
     foreach ($schema['fields'] as $fieldDef) {
-        $field = Fields::getFieldByHandle($fieldDef['handle']);
+        $field = Fields::getFieldByHandle((string) $fieldDef['handle']);
+
+        if ($field !== null) {
+            Fields::deleteField($field);
+        }
+
+        if (is_array($fieldDef['blockType'] ?? null)) {
+            $blockType = EntryTypes::getEntryTypeByHandle((string) $fieldDef['blockType']['handle']);
+
+            if ($blockType !== null) {
+                EntryTypes::deleteEntryType($blockType);
+            }
+
+            foreach ($fieldDef['blockType']['fields'] ?? [] as $nested) {
+                $nestedHandles[] = (string) $nested['handle'];
+            }
+        }
+    }
+
+    foreach ($nestedHandles as $handle) {
+        $field = Fields::getFieldByHandle($handle);
 
         if ($field !== null) {
             Fields::deleteField($field);
@@ -175,10 +328,12 @@ $encodedSchema = $argv[1] ?? '';
 
 $cleanup = in_array('--cleanup', $argv, strict: true);
 
+$withCkeditor = in_array('--ckeditor', $argv, strict: true);
+
 $rawSchema = $encodedSchema !== '' ? base64_decode($encodedSchema, strict: true) : false;
 
 if (!is_string($rawSchema) || $rawSchema === '') {
-    $usage = "Usage: php -- <base64Schema> [--cleanup] < setup-craft.php\n";
+    $usage = "Usage: php -- <base64Schema> [--ckeditor] [--cleanup] < setup-craft.php\n";
     fwrite(STDERR, $usage);
 
     exit(1);
@@ -188,7 +343,7 @@ if (!is_string($rawSchema) || $rawSchema === '') {
  * @var array{
  *     section: array{name: string, handle: string},
  *     entryType: array{name: string, handle: string},
- *     fields: list<array{name: string, handle: string, type: string}>,
+ *     fields: list<array<string, mixed>>,
  * } $schema
  */
 $schema = json_decode($rawSchema, associative: true, flags: JSON_THROW_ON_ERROR);
@@ -202,10 +357,25 @@ if ($cleanup) {
     exit(0);
 }
 
-$fields = array_map(ensure_field(...), $schema['fields']);
+$fields = [];
 
-$entryType = ensure_entry_type($schema['entryType'], $fields);
+foreach ($schema['fields'] as $fieldDef) {
+    if ($fieldDef['type'] === 'ckeditor' && !$withCkeditor) {
+        continue;
+    }
+
+    $fields[] = ensure_field($fieldDef);
+}
+
+$entryType = ensure_entry_type($schema['entryType'], $fields, [new EntryTitleField()]);
 
 $section = ensure_section($schema['section'], $entryType);
 
-fwrite(STDOUT, "Imported Craft E2E fixtures: section={$section->handle}, entryType={$entryType->handle}\n");
+ensure_seed_entry($section, $entryType);
+
+$fieldCount = count($fields);
+
+fwrite(
+    STDOUT,
+    "Imported Craft E2E fixtures: section={$section->handle}, entryType={$entryType->handle}, fields={$fieldCount}\n",
+);
