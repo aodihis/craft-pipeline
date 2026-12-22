@@ -17,7 +17,8 @@
 
 - PHP: Pest on Craft's `PluginTestCase`. `tests/Unit/` needs no app. `tests/Integration/` boots Craft with the plugin installed on in-memory SQLite.
 - Frontend: Vitest and Vue Test Utils in `tests/js/unit/` and `tests/js/integration/`. `@craftcms/cp` is replaced by `tests/js/stubs/cp.ts`.
-- End-to-end: Playwright in `tests/e2e/`. It drives a small Vite harness that mounts the registered pages, not a running Craft site. See [decision 0010](../decision/0010-test-stack.md).
+- End-to-end (harness): Playwright in `tests/e2e/` (`npm run test:e2e`). It drives a small Vite harness that mounts the registered pages, not a running Craft site. See [decision 0010](../decision/0010-test-stack.md).
+- End-to-end (full-stack Craft): Playwright in `tests/e2e-craft/` (`npm run test:e2e:craft`, excluded from normal `test:e2e`). Configured per user in `.env.e2e` (copied from `.env.e2e.example`); run `npm run test:e2e:craft:setup` to generate `.env.e2e` and import the default section, entry type, and fields from `tests/e2e-craft/fixtures/craft-schema.json`, or point `.env.e2e` at your own handles.
 - Coverage is at least 90% for PHP (`src/`) and the frontend (`resources/js/`). New code ships with tests.
 - Write tests per the `unit-testing` and `test-audit` skills.
 

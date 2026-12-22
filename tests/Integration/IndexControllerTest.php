@@ -7,6 +7,7 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
 use aodihis\craftpipeline\Http\Controllers\RunsController;
+use aodihis\craftpipeline\Http\Controllers\SettingsController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
@@ -64,7 +65,7 @@ it('renders the index page with the pipelines, paused state and last run', funct
 });
 
 it('registers the control panel routes', function (): void {
-    foreach (['index', 'store', 'new', 'edit', 'update', 'delete', 'dryRun', 'runs', 'settings'] as $name) {
+    foreach (['index', 'store', 'new', 'edit', 'update', 'delete', 'dryRun', 'testHttp', 'runs', 'settings'] as $name) {
         expect(Route::has("pipeline.{$name}"))->toBeTrue();
     }
 });
@@ -111,6 +112,8 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
 
     expect($new['id'])
         ->toBeNull()
+        ->and($new['title'])
+        ->toBeNull()
         ->and($new['pipeline'])
         ->toBeNull()
         ->and($new['saveUrl'])
@@ -119,9 +122,17 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBeNull()
         ->and($new['dryRunUrl'])
         ->toBeNull()
+        ->and($new['testHttpUrl'])
+        ->toBe(Url::cpUrl('pipeline/test-http'))
+        ->and($new['envVars'])
+        ->toBeArray()
+        ->and($new['ai'])
+        ->toHaveKeys(['defaultProvider', 'defaultModel', 'providers'])
         ->and($existing['id'])
         ->toBe($pipeline->id)
         ->and($existing['title'])
+        ->toBeNull()
+        ->and($existing['pipeline']['name'])
         ->toBe('Existing')
         ->and($existing['saveUrl'])
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
@@ -190,6 +201,16 @@ it('renders recent runs with steps and dry-run flag', function (): void {
             'status' => 'succeeded',
             'durationMs' => 5,
         ]);
+});
+
+it('renders the settings page', function (): void {
+    $response = app(SettingsController::class)();
+
+    $page = new ReflectionClass($response)
+        ->getProperty('props')
+        ->getValue($response);
+
+    expect($page['title'])->toBe('Settings');
 });
 
 it('adds the sections to the plugin nav', function (): void {

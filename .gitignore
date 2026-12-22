@@ -10,3 +10,4 @@ public/hot
 .phpunit.cache/
 /research_notes/
 /reports/
+.env.e2e

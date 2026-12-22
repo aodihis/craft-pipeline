@@ -1,0 +1,22 @@
+{
+  "section": {
+    "name": "Pipeline E2E",
+    "handle": "pipelineE2e"
+  },
+  "entryType": {
+    "name": "Pipeline E2E Article",
+    "handle": "pipelineE2eArticle"
+  },
+  "fields": [
+    {
+      "name": "Pipeline E2E Summary",
+      "handle": "pipelineE2eSummary",
+      "type": "plainText"
+    },
+    {
+      "name": "Pipeline E2E Featured",
+      "handle": "pipelineE2eFeatured",
+      "type": "lightswitch"
+    }
+  ]
+}
