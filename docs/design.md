@@ -50,7 +50,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
 
-Entry writes save a **draft** by default. Publishing is a setting on the step. A queued run has no logged-in user, so a create step must set the author.
+Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps; when omitted, the entry is saved with no author.
 
 Find entries returns a list. To act on each result, an entry write step can take that list as its target, capped by the query limit. There are no general loops.
 

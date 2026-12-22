@@ -57,7 +57,7 @@ final class EntryWriter
     }
 
     /** @return array{entryId: int|null, draftId: int|null} */
-    public function saveDraft(Entry $entry, int $authorId): array
+    public function saveDraft(Entry $entry, ?int $authorId = null): array
     {
         if (!Drafts::saveElementAsDraft($entry, $authorId)) {
             $this->failSave($entry);

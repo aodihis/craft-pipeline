@@ -799,7 +799,7 @@ function apply(): void {
                     : null
                 "
               >
-                <option value="">None (use triggering entry's author)</option>
+                <option value="">None</option>
                 <option v-for="author in authors" :key="author.id" :value="author.id">
                   {{ author.name }}
                 </option>

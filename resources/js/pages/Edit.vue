@@ -1862,7 +1862,7 @@ async function runDryRun(): Promise<void> {
                   <div v-if="selectedStep.type === 'createEntry'" class="entry-summary-row">
                     <dt>Author</dt>
                     <dd>
-                      {{ createEntryAuthor(selectedStep)?.name ?? "Triggering entry's author" }}
+                      {{ createEntryAuthor(selectedStep)?.name ?? "None" }}
                     </dd>
                   </div>
                   <div class="entry-summary-row">

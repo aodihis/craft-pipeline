@@ -38,7 +38,7 @@ final class CreateEntryStep implements Step
     {
         $section = $this->resolveSection($settings['section'] ?? null);
         $entryType = $this->resolveEntryType($section, $settings['entryType'] ?? null);
-        $authorId = $this->resolveAuthorId($settings['authorId'] ?? null, $context);
+        $authorId = $this->writer->positiveInt($settings['authorId'] ?? null);
         $siteId = $this->resolveSiteId($settings['siteId'] ?? null, $context);
         $rendered = $this->writer->render($settings, $context);
         $publish = (bool) ($settings['publish'] ?? false);
@@ -56,7 +56,10 @@ final class CreateEntryStep implements Step
         $entry->sectionId = $section->id;
         $entry->typeId = $entryType->id;
         $entry->siteId = $siteId;
-        $entry->setAuthorId($authorId);
+
+        if ($authorId !== null) {
+            $entry->setAuthorId($authorId);
+        }
 
         $this->writer->apply($entry, $rendered);
 
@@ -104,14 +107,5 @@ final class CreateEntryStep implements Step
         }
 
         return $entryType;
-    }
-
-    private function resolveAuthorId(mixed $value, RunContext $context): int
-    {
-        return (
-            $this->writer->positiveInt($value)
-            ?? $this->writer->positiveInt($context->entry?->getAuthorId())
-            ?? throw new InvalidArgumentException('Author is required when creating an entry.')
-        );
     }
 }

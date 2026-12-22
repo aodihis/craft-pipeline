@@ -349,20 +349,28 @@ it('fails createEntry when section or author is missing', function (): void {
     $noAuthor = Pipeline::query()->create([
         'name' => 'No author',
         'enabled' => true,
-        'steps' => [['handle' => 'create', 'type' => 'createEntry', 'settings' => ['section' => $section->handle]]],
+        'steps' => [
+            [
+                'handle' => 'create',
+                'type' => 'createEntry',
+                'settings' => ['section' => $section->handle, 'title' => 'Authorless'],
+            ],
+        ],
     ]);
 
     $runA = app(Runner::class)->run($noSection->triggers()->create(['type' => TriggerType::Manual]));
     $runB = app(Runner::class)->run($noAuthor->triggers()->create(['type' => TriggerType::Manual]));
+    $createdId = $runB->steps()->first()->output['entryId'];
+    $created = Entry::find()->id($createdId)->drafts()->status(null)->one();
 
     expect($runA->status)
         ->toBe(RunStatus::Failed)
         ->and($runA->error)
         ->toBe('Section is required and must exist.')
         ->and($runB->status)
-        ->toBe(RunStatus::Failed)
-        ->and($runB->error)
-        ->toBe('Author is required when creating an entry.');
+        ->toBe(RunStatus::Succeeded)
+        ->and($created->getAuthorId())
+        ->toBeNull();
 });
 
 it('updates an entry as a draft by default and publishes when enabled', function (): void {
