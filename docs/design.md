@@ -41,7 +41,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 
 | Step         | Does                                                              |
 | :----------- | :---------------------------------------------------------------- |
-| Condition    | Stops the run unless a Twig expression is true                    |
+| Continue if  | Stops the run unless a Twig expression is true                    |
 | Find entries | Queries by section, type and criteria, with a required limit      |
 | Create entry | Writes mapped fields to a new entry                               |
 | Update entry | Writes mapped fields to an existing entry                         |
@@ -50,7 +50,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
 
-Entry writes save a **draft** by default. Publishing is a setting on the step. A queued run has no logged-in user, so a create step must set the author.
+Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps; when omitted, the entry is saved with no author.
 
 Find entries returns a list. To act on each result, an entry write step can take that list as its target, capped by the query limit. There are no general loops.
 
@@ -87,7 +87,7 @@ The editor's Insert data list offers only outputs defined here. A step type with
 
 | Step         | Output               |
 | :----------- | :------------------- |
-| Condition    | `passed`             |
+| Continue if  | `passed`             |
 | Transform    | `value`              |
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |

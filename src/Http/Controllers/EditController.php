@@ -5,15 +5,10 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Models\Trigger;
+use aodihis\craftpipeline\Services\AiOptions;
+use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
-use CraftCms\Cms\Entry\Data\EntryType;
-use CraftCms\Cms\Entry\EntryTypes;
-use CraftCms\Cms\Section\Data\Section;
-use CraftCms\Cms\Section\Sections;
-use CraftCms\Cms\Site\Data\Site;
-use CraftCms\Cms\Site\Sites;
 use CraftCms\Cms\Support\Url;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,9 +19,8 @@ final class EditController
 {
     public function __construct(
         private readonly Pipelines $pipelines,
-        private readonly Sections $sections,
-        private readonly EntryTypes $entryTypes,
-        private readonly Sites $sites,
+        private readonly EditorOptions $options,
+        private readonly AiOptions $aiOptions,
     ) {}
 
     public function __invoke(?int $id = null): Response
@@ -38,12 +32,13 @@ final class EditController
         }
 
         return Inertia::render('pipeline/Edit', [
-            'title' => $pipeline === null ? 'New pipeline' : $pipeline->name,
+            'title' => null,
             'id' => $pipeline?->id,
             'indexUrl' => Url::cpUrl('pipeline'),
             'saveUrl' => $pipeline === null ? Url::cpUrl('pipeline') : Url::cpUrl('pipeline/' . $pipeline->id),
             'deleteUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id),
             'dryRunUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/dry-run'),
+            'testHttpUrl' => Url::cpUrl('pipeline/test-http'),
             'pipeline' => $pipeline === null
                 ? null
                 : [
@@ -63,25 +58,12 @@ final class EditController
                         ->all(),
                     'steps' => $pipeline->steps,
                 ],
-            'sections' => $this->options($this->sections->getAllSections()),
-            'entryTypes' => $this->options($this->entryTypes->getAllEntryTypes()),
-            'sites' => $this->options($this->sites->getAllSites()),
+            'sections' => $this->options->sections(),
+            'entryTypes' => $this->options->entryTypes(),
+            'sites' => $this->options->sites(),
+            'authors' => $this->options->authors(),
+            'envVars' => $this->options->envVars(),
+            'ai' => $this->aiOptions->forEditor(),
         ]);
-    }
-
-    /**
-     * @param Collection<int, Section|EntryType|Site> $items
-     * @return list<array{id: int|null, name: string|null, handle: string|null}>
-     */
-    private function options(Collection $items): array
-    {
-        return $items
-            ->map(static fn(Section|EntryType|Site $item): array => [
-                'id' => $item->id,
-                'name' => $item->name,
-                'handle' => $item->handle,
-            ])
-            ->values()
-            ->all();
     }
 }

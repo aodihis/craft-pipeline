@@ -87,11 +87,11 @@ it('registers the built-in steps on plugin boot', function (): void {
     $labels = app(Steps::class)->labels();
 
     expect($labels)
-        ->toHaveKey('condition', 'Condition')
+        ->toHaveKey('continueIf', 'Continue if')
         ->toHaveKey('transform', 'Transform')
         ->toHaveKey('createEntry', 'Create entry')
         ->toHaveKey('updateEntry', 'Update entry')
-        ->toHaveKey('agent', 'Agent');
+        ->toHaveKey('agent', 'AI text');
 });
 
 it('continues when a condition is true and transforms values using entry and step outputs', function (): void {
@@ -110,7 +110,7 @@ it('continues when a condition is true and transforms values using entry and ste
         'steps' => [
             [
                 'handle' => 'check',
-                'type' => 'condition',
+                'type' => 'continueIf',
                 'settings' => ['expression' => "entry.title == 'Hello World'"],
             ],
             [
@@ -143,7 +143,7 @@ it('stops the run cleanly when a condition is false without tripping the breaker
         'name' => 'Gate',
         'enabled' => true,
         'steps' => [
-            ['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => '1 == 2']],
+            ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => '1 == 2']],
             ['handle' => 'never', 'type' => 'transform', 'settings' => ['value' => 'unreachable']],
         ],
         'limits' => ['maxFailures' => 1],
@@ -167,13 +167,56 @@ it('fails when a condition expression is empty', function (): void {
     $pipeline = Pipeline::query()->create([
         'name' => 'Empty condition',
         'enabled' => true,
-        'steps' => [['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => '   ']]],
+        'steps' => [['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => '   ']]],
     ]);
 
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
     $run = app(Runner::class)->run($trigger);
 
-    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe('Condition expression cannot be empty.');
+    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe('Expression cannot be empty.');
+});
+
+it('evaluates full Twig templates with if/else statements in continueIf', function (): void {
+    $passing = Pipeline::query()->create([
+        'name' => 'Complex Twig pass',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'check',
+                'type' => 'continueIf',
+                'settings' => ['expression' => '{% if 2 > 1 %}true{% else %}false{% endif %}'],
+            ],
+            ['handle' => 'out', 'type' => 'transform', 'settings' => ['value' => 'reached']],
+        ],
+    ]);
+
+    $passingTrigger = $passing->triggers()->create(['type' => TriggerType::Manual]);
+    $passingRun = app(Runner::class)->run($passingTrigger);
+
+    $stopping = Pipeline::query()->create([
+        'name' => 'Complex Twig stop',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'check',
+                'type' => 'continueIf',
+                'settings' => ['expression' => '{% if 1 > 2 %}true{% else %}false{% endif %}'],
+            ],
+            ['handle' => 'out', 'type' => 'transform', 'settings' => ['value' => 'unreachable']],
+        ],
+    ]);
+
+    $stoppingTrigger = $stopping->triggers()->create(['type' => TriggerType::Manual]);
+    $stoppingRun = app(Runner::class)->run($stoppingTrigger);
+
+    expect($passingRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($passingRun->steps()->where('handle', 'out')->first()?->output)
+        ->toBe(['value' => 'reached'])
+        ->and($stoppingRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($stoppingRun->steps()->where('handle', 'out')->exists())
+        ->toBeFalse();
 });
 
 it('never re-renders Twig syntax returned by an earlier step and blocks disallowed sandbox tags', function (): void {
@@ -306,20 +349,28 @@ it('fails createEntry when section or author is missing', function (): void {
     $noAuthor = Pipeline::query()->create([
         'name' => 'No author',
         'enabled' => true,
-        'steps' => [['handle' => 'create', 'type' => 'createEntry', 'settings' => ['section' => $section->handle]]],
+        'steps' => [
+            [
+                'handle' => 'create',
+                'type' => 'createEntry',
+                'settings' => ['section' => $section->handle, 'title' => 'Authorless'],
+            ],
+        ],
     ]);
 
     $runA = app(Runner::class)->run($noSection->triggers()->create(['type' => TriggerType::Manual]));
     $runB = app(Runner::class)->run($noAuthor->triggers()->create(['type' => TriggerType::Manual]));
+    $createdId = $runB->steps()->first()->output['entryId'];
+    $created = Entry::find()->id($createdId)->drafts()->status(null)->one();
 
     expect($runA->status)
         ->toBe(RunStatus::Failed)
         ->and($runA->error)
         ->toBe('Section is required and must exist.')
         ->and($runB->status)
-        ->toBe(RunStatus::Failed)
-        ->and($runB->error)
-        ->toBe('Author is required when creating an entry.');
+        ->toBe(RunStatus::Succeeded)
+        ->and($created->getAuthorId())
+        ->toBeNull();
 });
 
 it('updates an entry as a draft by default and publishes when enabled', function (): void {
@@ -532,4 +583,54 @@ it('passes built-in entry writes through loop-safety guards', function (): void 
     $runs = Run::query()->where('pipelineId', $spawner->id)->orderBy('id')->get();
 
     expect($runs->pluck('depth')->all())->toBe([1, 2])->and(Chain::fromContext())->toBeNull();
+});
+
+it('sets enabled or disabled status when creating and updating entries', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = step_fixture('status_test');
+
+    $createPipeline = Pipeline::query()->create([
+        'name' => 'Create disabled',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'create',
+                'type' => 'createEntry',
+                'settings' => [
+                    'section' => $section->id,
+                    'entryType' => $type->id,
+                    'authorId' => $author->id,
+                    'publish' => true,
+                    'enabled' => false,
+                    'title' => 'Born disabled',
+                ],
+            ],
+        ],
+    ]);
+
+    $createRun = app(Runner::class)->run($createPipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $entryId = $createRun->steps()->where('handle', 'create')->firstOrFail()->output['entryId'];
+    $created = Entry::find()->id($entryId)->status(null)->one();
+
+    expect($createRun->status)->toBe(RunStatus::Succeeded)->and($created->enabled)->toBeFalse();
+
+    $updatePipeline = Pipeline::query()->create([
+        'name' => 'Enable existing',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'update',
+                'type' => 'updateEntry',
+                'settings' => [
+                    'entry' => (string) $entryId,
+                    'publish' => true,
+                    'enabled' => true,
+                ],
+            ],
+        ],
+    ]);
+
+    $updateRun = app(Runner::class)->run($updatePipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $updated = Entry::find()->id($entryId)->status(null)->one();
+
+    expect($updateRun->status)->toBe(RunStatus::Succeeded)->and($updated->enabled)->toBeTrue();
 });

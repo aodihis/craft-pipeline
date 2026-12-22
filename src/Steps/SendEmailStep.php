@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Mail\PipelineMessage;
 use aodihis\craftpipeline\Services\Twig;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
 
@@ -32,7 +33,14 @@ final class SendEmailStep implements Step
 
     public function run(RunContext $context, array $settings): array
     {
-        $recipients = $this->resolveRecipients($settings['to'] ?? null, $context);
+        $recipients = $this->parseEmails($settings['to'] ?? null, $context);
+
+        if ($recipients === []) {
+            throw new InvalidArgumentException('At least one recipient email is required.');
+        }
+
+        $cc = $this->parseEmails($settings['cc'] ?? null, $context);
+        $bcc = $this->parseEmails($settings['bcc'] ?? null, $context);
         $subject = $this->resolveSubject($settings['subject'] ?? null, $context);
         $body = is_string($settings['body'] ?? null) ? $this->twig->render($settings['body'], $context) : '';
         $isHtml = (bool) ($settings['html'] ?? false);
@@ -41,34 +49,36 @@ final class SendEmailStep implements Step
             return [
                 'dryRun' => true,
                 'to' => $recipients,
+                'cc' => $cc,
+                'bcc' => $bcc,
                 'subject' => $subject,
                 'body' => $body,
                 'sent' => false,
             ];
         }
 
-        Mail::to($recipients)->send(new PipelineMessage($subject, $body, $isHtml));
+        Mail::to($recipients)->cc($cc)->bcc($bcc)->send(new PipelineMessage($subject, $body, $isHtml));
 
         return [
             'to' => $recipients,
+            'cc' => $cc,
+            'bcc' => $bcc,
             'subject' => $subject,
             'sent' => true,
         ];
     }
 
     /** @return list<string> */
-    private function resolveRecipients(mixed $value, RunContext $context): array
+    private function parseEmails(mixed $value, RunContext $context): array
     {
-        $raw = match (true) {
-            is_array($value) => $value,
-            is_string($value) => explode(',', $this->twig->render($value, $context)),
-            default => [],
-        };
+        $source = Collection::wrap($value)
+            ->filter(static fn(mixed $item): bool => is_string($item))
+            ->implode(',');
 
         $recipients = [];
 
-        foreach ($raw as $item) {
-            $email = is_string($item) ? trim(is_array($value) ? $this->twig->render($item, $context) : $item) : '';
+        foreach (explode(',', $this->twig->render($source, $context)) as $item) {
+            $email = trim($item);
 
             if ($email === '') {
                 continue;
@@ -79,10 +89,6 @@ final class SendEmailStep implements Step
             }
 
             $recipients[] = $email;
-        }
-
-        if ($recipients === []) {
-            throw new InvalidArgumentException('At least one recipient email is required.');
         }
 
         return $recipients;

@@ -5,8 +5,10 @@ declare(strict_types=1);
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Services\AiOptions;
 use aodihis\craftpipeline\Services\Runner;
 use aodihis\craftpipeline\Services\TriggerDispatcher;
+use CraftCms\Cms\Ai\Settings as AiSettings;
 use Laravel\Ai\AnonymousAgent;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\Meta;
@@ -282,4 +284,200 @@ it('ignores float string bounds and defaults non-scalar array item types to stri
         ->toBe(RunStatus::Succeeded)
         ->and($run->steps()->first()->output)
         ->toBe(['text' => '{"slug":"ok","tags":["a","b"]}', 'slug' => 'ok', 'tags' => ['a', 'b']]);
+});
+
+it('parses free-form JSON output including fenced JSON and exposes both text and json to later steps', function (): void {
+    AnonymousAgent::fake([
+        new TextResponse(
+            "```json\n{\"title\":\"Hello\",\"tags\":[\"craft\"]}\n```",
+            new TextUsage(20, 15),
+            new Meta('openai', 'gpt-test'),
+        ),
+    ])->preventStrayPrompts();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Free-form JSON',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'extract',
+                'type' => 'agent',
+                'settings' => [
+                    'prompt' => 'Extract data',
+                    'outputFormat' => 'json',
+                ],
+            ],
+            [
+                'handle' => 'use',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ steps.extract.json.title }}:{{ steps.extract.json.tags[0] }}'],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $records = $run->steps()->orderBy('id')->get();
+
+    AnonymousAgent::assertPrompted(static fn(AgentPrompt $prompt): bool => str_contains(
+        (string) $prompt->agent->instructions(),
+        'Respond with valid JSON only.',
+    ));
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[0]->output)
+        ->toBe([
+            'text' => "```json\n{\"title\":\"Hello\",\"tags\":[\"craft\"]}\n```",
+            'json' => ['title' => 'Hello', 'tags' => ['craft']],
+        ])
+        ->and($records[1]->output)
+        ->toBe(['value' => 'Hello:craft']);
+});
+
+it('fails when free-form JSON mode receives invalid JSON while still recording tokens', function (): void {
+    AnonymousAgent::fake([
+        new TextResponse('not json at all', new TextUsage(12, 8), new Meta()),
+    ])->preventStrayPrompts();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Bad JSON',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'extract',
+                'type' => 'agent',
+                'settings' => [
+                    'prompt' => 'Extract data',
+                    'outputFormat' => 'json',
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $step = $run->steps()->first();
+
+    expect($run->status)
+        ->toBe(RunStatus::Failed)
+        ->and($run->error)
+        ->toStartWith('Agent did not return valid JSON:')
+        ->and($step->tokens)
+        ->toBe(20);
+});
+
+it('uses Craft AI default text provider and model when step settings omit them and exposes options for the editor', function (): void {
+    $aiSettings = app(AiSettings::class);
+
+    $aiSettings->defaults = [
+        'text' => [
+            'provider' => 'anthropic',
+            'model' => 'claude-test',
+        ],
+    ];
+
+    AnonymousAgent::fake([
+        new TextResponse('From Craft default', new TextUsage(10, 5), new Meta('anthropic', 'claude-test')),
+    ])->preventStrayPrompts();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Craft AI default',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'ask', 'type' => 'agent', 'settings' => ['prompt' => 'Hello']],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+    AnonymousAgent::assertPrompted(static fn(AgentPrompt $prompt): bool => $prompt->model === 'claude-test');
+
+    $editorAi = app(AiOptions::class)->forEditor();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($editorAi['defaultProvider'])
+        ->toBe('anthropic')
+        ->and($editorAi['defaultModel'])
+        ->toBe('claude-test')
+        ->and($editorAi['providers'])
+        ->toBeArray()
+        ->not->toBeEmpty();
+});
+
+it('supports standard nested JSON Schema objects and exposes nested fields to later steps', function (): void {
+    StructuredAnonymousAgent::fake([
+        new StructuredTextResponse(
+            [
+                'summary' => 'Great launch',
+                'author' => ['name' => 'Ada', 'role' => 'Editor'],
+                'items' => [['label' => 'Speed', 'score' => 9]],
+            ],
+            '{"summary":"Great launch"}',
+            new TextUsage(40, 20),
+            new Meta('openai', 'gpt-test'),
+        ),
+    ])->preventStrayPrompts();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Nested JSON Schema',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'analyze',
+                'type' => 'agent',
+                'settings' => [
+                    'prompt' => 'Analyze this entry',
+                    'outputFormat' => 'json',
+                    'schema' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'summary' => ['type' => 'string'],
+                            'author' => [
+                                'type' => 'object',
+                                'properties' => [
+                                    'name' => ['type' => 'string'],
+                                    'role' => ['type' => 'string'],
+                                ],
+                                'required' => ['name'],
+                            ],
+                            'items' => [
+                                'type' => 'array',
+                                'items' => [
+                                    'type' => 'object',
+                                    'properties' => [
+                                        'label' => ['type' => 'string'],
+                                        'score' => ['type' => 'integer'],
+                                    ],
+                                    'required' => ['label', 'score'],
+                                ],
+                            ],
+                        ],
+                        'required' => ['summary', 'author'],
+                    ],
+                ],
+            ],
+            [
+                'handle' => 'use',
+                'type' => 'transform',
+                'settings' => [
+                    'value' => '{{ steps.analyze.author.name }}:{{ steps.analyze.items[0].label }}',
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $records = $run->steps()->orderBy('id')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[0]->output)
+        ->toBe([
+            'text' => '{"summary":"Great launch"}',
+            'summary' => 'Great launch',
+            'author' => ['name' => 'Ada', 'role' => 'Editor'],
+            'items' => [['label' => 'Speed', 'score' => 9]],
+        ])
+        ->and($records[1]->output)
+        ->toBe(['value' => 'Ada:Speed']);
 });

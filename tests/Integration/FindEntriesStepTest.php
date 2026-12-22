@@ -211,5 +211,69 @@ it('updates each entry returned by findEntries and respects dry run', function (
 
     $untouched = array_values(array_diff($ids, $output['entryIds']));
 
+    expect($untouched)->toHaveCount(1);
     expect(Entry::find()->id($untouched[0])->one()->title)->not->toEndWith('[done]');
+});
+
+it('finds entries with multi-section scope, status, date filter, and Twig array criteria', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('twig_find');
+
+    $disabled = new Entry();
+    $disabled->sectionId = $section->id;
+    $disabled->typeId = $type->id;
+    $disabled->setAuthorId($author->id);
+    $disabled->title = 'Archived Match';
+    $disabled->enabled = false;
+    $disabled->setFieldValue('summary', 'special');
+    Elements::saveElement($disabled);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Find via Twig array',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'found',
+                'type' => 'findEntries',
+                'settings' => [
+                    'limit' => 5,
+                    'sections' => [$section->id],
+                    'entryTypes' => [$type->id],
+                    'status' => 'disabled',
+                    'criteriaTwig' => "{ title: 'Archived Match', summary: 'special' }",
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $output = $run->steps()->first()->output;
+
+    expect($run->error)
+        ->toBeNull()
+        ->and($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($output['ids'])
+        ->toBe([$disabled->id]);
+
+    $badTwig = Pipeline::query()->create([
+        'name' => 'Disallowed Twig criterion',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'found',
+                'type' => 'findEntries',
+                'settings' => [
+                    'limit' => 5,
+                    'criteriaTwig' => "{ where: '1=1' }",
+                ],
+            ],
+        ],
+    ]);
+
+    $badRun = app(Runner::class)->run($badTwig->triggers()->create(['type' => TriggerType::Manual]));
+
+    expect($badRun->status)
+        ->toBe(RunStatus::Failed)
+        ->and($badRun->error)
+        ->toBe('Unsupported entry query criterion: where.');
 });

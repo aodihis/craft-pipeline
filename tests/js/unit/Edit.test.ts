@@ -1,4 +1,4 @@
-import { router } from "@inertiajs/vue3";
+import { Head, router } from "@inertiajs/vue3";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,16 +14,35 @@ const props = {
   id: null,
   indexUrl: "/admin/pipeline",
   sections: [
-    { id: 1, name: "Blog", handle: "blog" },
-    { id: 2, name: "News", handle: "news" },
+    { id: 1, name: "Blog", handle: "blog", entryTypeIds: [10] },
+    { id: 2, name: "News", handle: "news", entryTypeIds: [11] },
   ],
   entryTypes: [
-    { id: 10, name: "Article", handle: "article" },
-    { id: 11, name: "Video", handle: "video" },
+    {
+      id: 10,
+      name: "Article",
+      handle: "article",
+      hasTitleField: true,
+      fields: [
+        { handle: "summary", name: "Summary" },
+        { handle: "body", name: "Body" },
+      ],
+    },
+    {
+      id: 11,
+      name: "Video",
+      handle: "video",
+      hasTitleField: true,
+      fields: [{ handle: "videoUrl", name: "Video URL" }],
+    },
   ],
   sites: [
     { id: 1, name: "Default", handle: "default" },
     { id: 2, name: "French", handle: "fr" },
+  ],
+  authors: [
+    { id: 5, name: "Ada Lovelace", handle: "ada" },
+    { id: 6, name: "Grace Hopper", handle: "grace" },
   ],
 };
 
@@ -68,11 +87,11 @@ describe("Edit page", () => {
   it("adds steps at a connector and selects the new one", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Condition");
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Continue if");
+    await addStep(wrapper, 0, "AI text");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
     expect(wrapper.find(".menu").exists()).toBe(false);
   });
 
@@ -81,7 +100,7 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".add").text()).toContain("Add your first step");
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
     expect(wrapper.get(".add").text()).toBe("");
   });
@@ -94,6 +113,7 @@ describe("Edit page", () => {
     expect(wrapper.findAll(".menu .group").map((group) => group.text())).toEqual([
       "Logic",
       "Entries",
+      "AI",
       "Connect",
     ]);
 
@@ -143,7 +163,7 @@ describe("Edit page", () => {
   it("edits the handle of the selected step", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
     const inputs = wrapper.findAll(".inspector craft-input");
     const input = inputs[inputs.length - 1];
@@ -156,7 +176,7 @@ describe("Edit page", () => {
   it("rejects a handle that starts with a number or is already used", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await addStep(wrapper, 1, "HTTP request");
 
     const inputs = wrapper.findAll(".inspector craft-input");
@@ -169,7 +189,7 @@ describe("Edit page", () => {
       "Invalid handle",
     );
 
-    await enter(input, "agent");
+    await enter(input, "ai_text");
     expect(wrapper.get(".problem").text()).toContain("already uses");
 
     await enter(input, "summary");
@@ -187,7 +207,7 @@ describe("Edit page", () => {
   it("pans the canvas by dragging empty space and keeps the selection afterwards", async () => {
     const wrapper = mount(Edit, { props, attachTo: document.body });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
     const canvas = wrapper.get<HTMLElement>(".canvas");
 
@@ -209,7 +229,7 @@ describe("Edit page", () => {
   it("does not pan when a drag starts on a node", async () => {
     const wrapper = mount(Edit, { props, attachTo: document.body });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get(".node:not(.trigger)").trigger("mousedown", { button: 0 });
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0, clientY: 40 }));
 
@@ -270,7 +290,7 @@ describe("Edit page", () => {
   it("removes the selected step", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get('.inspector craft-button[variant="danger"]').trigger("click");
 
     expect(labels(wrapper)).toEqual([]);
@@ -294,16 +314,16 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".inspector h2").text()).toBe("Manual");
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
-    expect(wrapper.get(".inspector .about").text()).toBe("Ask an AI model");
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
+    expect(wrapper.get(".inspector .about").text()).toBe("Generate text or JSON with AI");
   });
 
   it("closes the drawer with the close button and with Escape", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get(".close").trigger("click");
 
     expect(wrapper.find(".inspector h2").exists()).toBe(false);
@@ -326,18 +346,18 @@ describe("Edit page", () => {
   it("selects a step when it is clicked", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
-    await addStep(wrapper, 1, "Condition");
+    await addStep(wrapper, 0, "AI text");
+    await addStep(wrapper, 1, "Continue if");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
 
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
   });
 
   it("reorders steps by dragging a node to a connector", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Condition");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 0, "Continue if");
+    await addStep(wrapper, 1, "AI text");
     await addStep(wrapper, 2, "Transform");
 
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("dragstart");
@@ -348,21 +368,21 @@ describe("Edit page", () => {
 
     await wrapper.findAll(".connector")[3].trigger("drop");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Transform", "Condition"]);
+    expect(labels(wrapper)).toEqual(["AI text", "Transform", "Continue if"]);
     expect(wrapper.find(".dragging").exists()).toBe(false);
     expect(wrapper.find(".connector.drop").exists()).toBe(false);
 
     await wrapper.findAll(".node:not(.trigger)")[2].trigger("dragstart");
     await wrapper.findAll(".connector")[0].trigger("drop");
 
-    expect(labels(wrapper)).toEqual(["Condition", "Agent", "Transform"]);
+    expect(labels(wrapper)).toEqual(["Continue if", "AI text", "Transform"]);
   });
 
   it("does not highlight the slots on either side of the dragged step", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Condition");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 0, "Continue if");
+    await addStep(wrapper, 1, "AI text");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("dragstart");
 
     await wrapper.findAll(".connector")[0].trigger("dragover");
@@ -378,12 +398,12 @@ describe("Edit page", () => {
   it("flags steps that still need setup and clears the flag once filled in", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Transform");
 
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
     expect(wrapper.get(".attention").text()).toBe("1 step needs attention");
 
-    const prompt = wrapper.get(".setting craft-input");
+    const prompt = wrapper.get(".setting craft-textarea");
 
     await enter(prompt, "Summarise");
 
@@ -391,52 +411,63 @@ describe("Edit page", () => {
     expect(wrapper.find(".attention").exists()).toBe(false);
   });
 
-  it("inserts trigger and earlier step data into a templated field", async () => {
+  it("inserts trigger and earlier step data into a templated field via the editor modal", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "HTTP request");
-    await addStep(wrapper, 1, "Agent");
-    await wrapper.get(".insert").trigger("click");
+    await addStep(wrapper, 1, "Transform");
+    expect(wrapper.find(".insert").exists()).toBe(false);
+    expect(wrapper.get(".setting craft-field").attributes("help-text")).toContain("Twig");
 
-    const tokens = wrapper.findAll(".token").map((token) => token.text());
+    await wrapper.get(".open-editor").trigger("click");
+
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
 
     expect(tokens).toEqual([
       "{{ trigger.type }}",
+      "{{ trigger.time }}",
       "{{ steps.http_request.status }}",
       "{{ steps.http_request.body }}",
     ]);
 
-    await wrapper.findAll(".token")[2].trigger("click");
+    await wrapper.findAll(".editor-token")[3].trigger("click");
+    await wrapper.get(".editor-apply").trigger("click");
 
-    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
       "{{ steps.http_request.body }}",
     );
-    expect(wrapper.find(".tokens").exists()).toBe(false);
   });
 
   it("offers no step data for a step whose output is not defined", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Send email");
-    await addStep(wrapper, 1, "Agent");
-    await wrapper.get(".insert").trigger("click");
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
 
-    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual(["{{ trigger.type }}"]);
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
+      "{{ trigger.type }}",
+      "{{ trigger.time }}",
+    ]);
   });
 
   it("offers entry data only for entry triggers", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Transform");
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entrySaved");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
-    await wrapper.get(".insert").trigger("click");
+    await wrapper.get(".open-editor").trigger("click");
 
-    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
       "{{ entry.id }}",
       "{{ entry.title }}",
+      "{{ entry.slug }}",
+      "{{ entry.url }}",
+      "{{ entry.status }}",
       "{{ trigger.type }}",
+      "{{ trigger.time }}",
     ]);
   });
 
@@ -449,7 +480,7 @@ describe("Edit page", () => {
 
     expect(document.activeElement).toBe(wrapper.get(".add").element);
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await nextTick();
 
     expect(document.activeElement).toBe(wrapper.get(".node:not(.trigger)").element);
@@ -465,8 +496,9 @@ describe("Edit page", () => {
   it("only reads steps references inside Twig tags", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "HTTP request");
-    await enter(wrapper.get(".setting craft-input"), "https://steps.acme.io/hook");
+    await addStep(wrapper, 0, "Send email");
+    await enter(wrapper.findAll(".setting craft-input")[0], "hello@steps.acme.io");
+    await enter(wrapper.findAll(".setting craft-input")[3], "Subject");
 
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
     expect(wrapper.find(".problem").exists()).toBe(false);
@@ -476,41 +508,252 @@ describe("Edit page", () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "HTTP request");
-    await addStep(wrapper, 1, "Agent");
-    await wrapper.get(".insert").trigger("click");
-    await wrapper.findAll(".token")[1].trigger("click");
+    await addStep(wrapper, 1, "Transform");
+    await enter(wrapper.get(".setting craft-textarea"), "{{ steps.http_request.status }}");
     await wrapper.get(".move craft-button").trigger("click");
 
     expect(wrapper.get(".problem").text()).toContain("steps.http_request");
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-error");
   });
 
+  it("edits condition expressions and transform templates in the editor modal with available data hints", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "HTTP request");
+    await addStep(wrapper, 1, "Continue if");
+
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.get(".editor-syntax-hint").text()).toContain("Twig expression");
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
+      "trigger.type",
+      "trigger.time",
+      "steps.http_request.status",
+      "steps.http_request.body",
+    ]);
+
+    await wrapper.findAll(".editor-token")[2].trigger("click");
+    await wrapper.get(".editor-cancel").trigger("click");
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe("");
+
+    await wrapper.get(".open-editor").trigger("click");
+    await wrapper.findAll(".editor-token")[2].trigger("click");
+    await enter(wrapper.get(".editor-input"), "steps.http_request.status == 200");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
+      "steps.http_request.status == 200",
+    );
+
+    await wrapper.get(".move craft-button").trigger("click");
+    expect(wrapper.get(".problem").text()).toContain("steps.http_request");
+
+    await addStep(wrapper, 2, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.get(".editor-syntax-hint").text()).toContain("Twig template");
+    await wrapper.findAll(".editor-token")[0].trigger("click");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
+      "{{ trigger.type }}",
+    );
+  });
+
+  it("configures create entry via the tabbed modal and shows a concise summary in the inspector", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await enter(wrapper.get(".name"), "Create flow");
+    await addStep(wrapper, 0, "Create entry");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".entry-summary").text()).toContain("Not configured");
+
+    await wrapper.get(".configure-entry-step").trigger("click");
+    await wrapper.findAll('input[name="entry-step-section"]')[0].trigger("change");
+    await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
+    await wrapper.get(".entry-save-mode").setValue("live");
+    await wrapper.get(".entry-status-mode").setValue("disabled");
+    await wrapper.get(".tab-fields").trigger("click");
+    await wrapper.get(".entry-title-input").setValue("New {{ trigger.type }}");
+    await wrapper.get(".mapping-control .mapping-input").setValue("Short summary");
+    await wrapper.get(".entry-modal-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".entry-summary").text()).toContain("Blog → Article");
+    expect(wrapper.get(".entry-summary").text()).toContain("Live · Disabled");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          {
+            handle: "create_entry",
+            type: "createEntry",
+            settings: {
+              section: 1,
+              entryType: 10,
+              publish: true,
+              enabled: false,
+              title: "New {{ trigger.type }}",
+              fields: { summary: "Short summary" },
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("loads createEntry steps saved with string handles and detects broken refs inside nested arrays", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 8,
+        saveUrl: "/admin/pipeline/8",
+        pipeline: {
+          id: 8,
+          name: "Handle load",
+          enabled: true,
+          triggers: [{ id: 1, type: "manual", settings: {} }],
+          steps: [
+            {
+              handle: "create_entry",
+              type: "createEntry",
+              settings: {
+                section: "blog",
+                entryType: "article",
+                title: "Hi",
+                fields: { specs: [{ val: "{{ steps.missing.body }}" }] },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    await wrapper.get(".node:not(.trigger)").trigger("click");
+    expect(wrapper.get(".problem").text()).toContain("steps.missing");
+  });
+
+  it("configures update entry with entry ID filter, section/type, status, and field mapping via the modal", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await enter(wrapper.get(".name"), "Update flow");
+    await addStep(wrapper, 0, "Update entry");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".entry-summary").text()).toContain("Not set");
+    expect(wrapper.get(".entry-summary").text()).toContain("Draft · Keep status");
+
+    await wrapper.get(".configure-entry-step").trigger("click");
+    await wrapper.get(".entry-id-input").setValue("{{ entry.id }}");
+    await wrapper.findAll('input[name="entry-step-section"]')[0].trigger("change");
+    await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
+    await wrapper.get(".entry-save-mode").setValue("live");
+    await wrapper.get(".entry-status-mode").setValue("enabled");
+    await wrapper.get(".tab-fields").trigger("click");
+    await wrapper.get(".entry-title-input").setValue("Updated title");
+    await wrapper.get(".mapping-control .mapping-input").setValue("Updated summary");
+    await wrapper.get(".entry-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("{{ entry.id }}");
+    expect(wrapper.get(".entry-summary").text()).toContain("Live · Enabled");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          {
+            handle: "update_entry",
+            type: "updateEntry",
+            settings: {
+              entry: "{{ entry.id }}",
+              section: 1,
+              entryType: 10,
+              publish: true,
+              enabled: true,
+              title: "Updated title",
+              fields: { summary: "Updated summary" },
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("configures find entries via the tabbed modal with scope, filters, and Twig array mode", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Find entries");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".entry-summary").text()).toContain("All sections");
+
+    await wrapper.get(".configure-find-entries").trigger("click");
+    await wrapper.get(".find-limit-input").setValue("5");
+    await wrapper.findAll(".picker-list")[0].findAll("input")[0].trigger("change");
+    await wrapper.get(".tab-filters").trigger("click");
+    await wrapper.get(".filter-search-input").setValue("hello");
+    await wrapper.get(".find-modal-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".entry-summary").text()).toContain("Blog");
+    expect(wrapper.get(".entry-summary").text()).toContain("1 filter");
+
+    await wrapper.get(".configure-find-entries").trigger("click");
+    await wrapper.get(".tab-filters").trigger("click");
+    await wrapper.get(".mode-twig").trigger("click");
+    await wrapper.get(".twig-criteria-input").setValue("{ search: steps.missing.body }");
+    await wrapper.get(".find-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("Twig array");
+    expect(wrapper.get(".problem").text()).toContain("steps.missing");
+  });
+
   it("duplicates a step with its settings after the original", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Transform");
 
-    const prompt = wrapper.get(".setting craft-input");
+    const value = wrapper.get(".setting craft-textarea");
 
-    await enter(prompt, "Hello");
+    await enter(value, "Hello");
     await wrapper
       .findAll(".inspector craft-button")
       .find((b) => b.text().includes("Duplicate"))
       ?.trigger("click");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Agent"]);
+    expect(labels(wrapper)).toEqual(["Transform", "Transform"]);
     expect(wrapper.findAll(".node:not(.trigger) .kind").map((n) => n.text())).toEqual([
-      "agent",
-      "agent_2",
+      "transform",
+      "transform_2",
     ]);
-    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe("Hello");
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
+      "Hello",
+    );
   });
 
   it("moves the selected step up and down from the drawer", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Condition");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 0, "Continue if");
+    await addStep(wrapper, 1, "AI text");
 
     const [up, down] = wrapper.findAll(".move craft-button");
 
@@ -518,29 +761,29 @@ describe("Edit page", () => {
 
     await up.trigger("click");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
-    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("AI text moved to position 1 of 2");
     expect(up.attributes("disabled")).toBeDefined();
 
     await down.trigger("click");
 
-    expect(labels(wrapper)).toEqual(["Condition", "Agent"]);
+    expect(labels(wrapper)).toEqual(["Continue if", "AI text"]);
   });
 
   it("moves a focused step with Alt and the arrow keys", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Condition");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 0, "Continue if");
+    await addStep(wrapper, 1, "AI text");
 
     await wrapper.findAll(".node:not(.trigger)")[1].trigger("keydown", {
       key: "ArrowUp",
       altKey: true,
     });
 
-    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
-    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("AI text moved to position 1 of 2");
 
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", {
       key: "ArrowUp",
@@ -548,17 +791,17 @@ describe("Edit page", () => {
     });
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", { key: "ArrowDown" });
 
-    expect(labels(wrapper)).toEqual(["Agent", "Condition"]);
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
   });
 
   it("ignores a drop that did not start from a node", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Condition");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 0, "Continue if");
+    await addStep(wrapper, 1, "AI text");
     await wrapper.findAll(".connector")[0].trigger("drop");
 
-    expect(labels(wrapper)).toEqual(["Condition", "Agent"]);
+    expect(labels(wrapper)).toEqual(["Continue if", "AI text"]);
   });
 
   it("clears the drop highlight when the drag leaves a connector", async () => {
@@ -573,7 +816,7 @@ describe("Edit page", () => {
   it("clears the drag state when a drag ends without a drop", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get(".node:not(.trigger)").trigger("dragstart");
 
     expect(wrapper.get(".node:not(.trigger)").classes()).toContain("dragging");
@@ -627,36 +870,83 @@ describe("Edit page", () => {
     expect(wrapper.find(".hint").exists()).toBe(true);
   });
 
-  it("filters entry triggers by sections, entry types and sites, or matches all entries", async () => {
+  it("selects sections and dependent entry types via modals, and filters sites inline", async () => {
     const wrapper = mount(Edit, { props });
 
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entryCreated");
 
-    expect(wrapper.get(".trigger .about").text()).toBe("All entries");
+    expect(wrapper.get(".trigger .about").text()).toBe("Select a section");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-setup");
+    expect(wrapper.find(".choose-entry-types").exists()).toBe(false);
 
-    const checkboxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.get(".modal-search").setValue("bl");
+    expect(wrapper.findAll(".modal-list .choice").map((choice) => choice.text())).toEqual(["Blog"]);
+    await wrapper.get(".modal-search").setValue("");
 
-    await checkboxes[1].trigger("change");
-    await checkboxes[4].trigger("change");
-    await checkboxes[5].trigger("change");
-    await checkboxes[8].trigger("change");
+    const sectionBoxes = wrapper.findAll('.modal-list input[type="checkbox"]');
+    await sectionBoxes[0].trigger("change");
+    await wrapper.get(".modal-cancel").trigger("click");
+    expect(wrapper.get(".trigger .about").text()).toBe("Select a section");
 
-    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article, Video · French");
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
 
-    await checkboxes[5].trigger("change");
-    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article · French");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
 
-    await checkboxes[0].trigger("change");
-    await checkboxes[3].trigger("change");
-    await checkboxes[6].trigger("change");
+    await wrapper.get(".choose-entry-types").trigger("click");
+    expect(wrapper.findAll(".modal-list .choice").map((choice) => choice.text())).toEqual([
+      "All entry types",
+      "Article",
+    ]);
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
 
-    expect(wrapper.get(".trigger .about").text()).toBe("All entries");
-    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article");
 
-    (checkboxes[0].element as HTMLInputElement).checked = false;
-    await checkboxes[0].trigger("change");
-    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News · Article");
+
+    await wrapper.get(".choose-entry-types").trigger("click");
+    expect(wrapper.findAll(".modal-list .choice").map((choice) => choice.text())).toEqual([
+      "All entry types",
+      "Article",
+      "Video",
+    ]);
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[2].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News · Article, Video");
+
+    await wrapper.get(".choose-entry-types").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News");
+
+    await wrapper.get(".choose-entry-types").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News · Article");
+
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("News");
+
+    const siteBoxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await siteBoxes[2].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("News · French");
+
+    await siteBoxes[0].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("News");
+    expect((siteBoxes[0].element as HTMLInputElement).checked).toBe(true);
   });
 
   it("configures schedule triggers with a date and time, repeat interval, or custom cron", async () => {
@@ -718,9 +1008,11 @@ describe("Edit page", () => {
     await enter(wrapper.get(".name"), "  Welcome flow  ");
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entrySaved");
-    await wrapper.findAll('.inspector input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
     await addStep(wrapper, 0, "Transform");
-    await enter(wrapper.get(".setting craft-input"), "Hello {{ entry.title }}");
+    await enter(wrapper.get(".setting craft-textarea"), "Hello {{ entry.title }}");
 
     expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("false");
 
@@ -774,7 +1066,7 @@ describe("Edit page", () => {
           steps: [
             {
               handle: "check",
-              type: "condition",
+              type: "continueIf",
               settings: {
                 expression: "true",
                 publish: false,
@@ -789,7 +1081,7 @@ describe("Edit page", () => {
 
     expect((wrapper.get(".name").element as HTMLInputElement).value).toBe("Existing");
     expect(wrapper.get(".trigger .label").text()).toBe("Schedule");
-    expect(labels(wrapper)).toEqual(["Condition"]);
+    expect(labels(wrapper)).toEqual(["Continue if"]);
     expect(wrapper.get(".node:not(.trigger) .kind").text()).toBe("check");
 
     await wrapper.get(".save-pipeline").trigger("click");
@@ -809,7 +1101,7 @@ describe("Edit page", () => {
         steps: [
           {
             handle: "check",
-            type: "condition",
+            type: "continueIf",
             settings: {
               expression: "true",
               publish: false,
@@ -892,5 +1184,147 @@ describe("Edit page", () => {
     await wrapper.get(".run-dry-run").trigger("click");
     await flushPromises();
     expect(wrapper.get(".dry-run .problem").text()).toContain("Could not reach the server");
+  });
+
+  it("sets the browser title via Inertia Head from the pipeline name or falls back to New pipeline", async () => {
+    const wrapper = mount(Edit, { props: { ...props, title: null } });
+
+    expect(wrapper.getComponent(Head).props("title")).toBe("New pipeline");
+
+    await enter(wrapper.get(".name"), "  Notify editors  ");
+    expect(wrapper.getComponent(Head).props("title")).toBe("Notify editors");
+  });
+
+  it("configures Agent steps via modal and exposes dynamic text, json, and schema outputs to later steps", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        ai: {
+          defaultProvider: "openai",
+          defaultModel: "gpt-4o",
+          providers: [
+            {
+              handle: "openai",
+              driver: "openai",
+              missingKey: false,
+              models: [{ value: "gpt-4o", hint: "Default" }],
+            },
+            {
+              handle: "anthropic",
+              driver: "anthropic",
+              missingKey: false,
+              models: [{ value: "claude-sonnet", hint: "Default" }],
+            },
+          ],
+        },
+      },
+    });
+
+    await addStep(wrapper, 0, "AI text");
+    expect(wrapper.get(".entry-summary").text()).toContain("Craft default (openai)");
+    expect(wrapper.get(".entry-summary").text()).toContain("Craft default (gpt-4o)");
+    expect(wrapper.get(".entry-summary").text()).toContain("Text");
+
+    await wrapper.get(".configure-agent-step").trigger("click");
+    await wrapper.get(".agent-prompt-input").setValue("Extract summary");
+
+    const tabs = wrapper.findAll(".agent-step-modal .modal-tab");
+
+    await tabs[1].trigger("click");
+    await wrapper.get(".agent-provider-select").setValue("anthropic");
+    await wrapper.get(".agent-model-input").trigger("focus");
+    await wrapper.get(".model-suggestion").trigger("click");
+
+    await tabs[2].trigger("click");
+    await wrapper.get(".format-json-btn").trigger("click");
+    await wrapper.get(".agent-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("anthropic");
+    expect(wrapper.get(".entry-summary").text()).toContain("claude-sonnet");
+    expect(wrapper.get(".entry-summary").text()).toContain("JSON (free-form)");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ steps.ai_text.text }}",
+    );
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ steps.ai_text.json }}",
+    );
+
+    await wrapper.get(".editor-cancel").trigger("click");
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
+    await wrapper.get(".configure-agent-step").trigger("click");
+    await wrapper.findAll(".agent-step-modal .modal-tab")[2].trigger("click");
+    await wrapper
+      .get(".agent-schema-input")
+      .setValue('{"type":"object","properties":{"summary":{"type":"string"}}}');
+    await wrapper.get(".agent-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("JSON (1 field)");
+
+    await wrapper.findAll(".node:not(.trigger)")[1].trigger("click");
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ steps.ai_text.summary }}",
+    );
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).not.toContain(
+      "{{ steps.ai_text.json }}",
+    );
+  });
+
+  it("configures HTTP request via modal and exposes responseSchema paths to later steps", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        testHttpUrl: "/admin/pipeline/test-http",
+        envVars: [{ name: "$API_KEY", hint: "••••••" }],
+      },
+    });
+
+    await addStep(wrapper, 0, "HTTP request");
+    expect(wrapper.get(".entry-summary").text()).toContain("GET");
+    expect(wrapper.get(".entry-summary").text()).toContain("Not set");
+
+    await wrapper.get(".configure-http-step").trigger("click");
+    await wrapper.get(".http-method-select").setValue("POST");
+    await wrapper.get(".http-url-input").setValue("https://api.example.com/items");
+
+    const tabs = wrapper.findAll(".http-request-modal .modal-tab");
+
+    await tabs[1].trigger("click");
+    await wrapper.get(".http-auth-type").setValue("bearer");
+    await wrapper.get(".auth-env-btn").trigger("click");
+    await wrapper.get(".env-option").trigger("click");
+
+    await tabs[2].trigger("click");
+    await wrapper.get(".http-schema-input").setValue(
+      JSON.stringify({
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          author: { type: "object", properties: { name: { type: "string" } } },
+        },
+      }),
+    );
+    await wrapper.get(".http-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("POST");
+    expect(wrapper.get(".entry-summary").text()).toContain("Bearer token");
+    expect(wrapper.get(".entry-summary").text()).toContain("Schema (2 fields)");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ steps.http_request.status }}");
+    expect(tokens).toContain("{{ steps.http_request.body }}");
+    expect(tokens).toContain("{{ steps.http_request.body.id }}");
+    expect(tokens).toContain("{{ steps.http_request.body.author.name }}");
   });
 });

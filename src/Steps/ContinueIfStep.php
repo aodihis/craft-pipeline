@@ -11,7 +11,7 @@ use aodihis\craftpipeline\Services\Twig;
 /**
  * Stops the run unless a sandboxed Twig expression evaluates to true.
  */
-final class ConditionStep implements Step
+final class ContinueIfStep implements Step
 {
     public function __construct(
         private readonly Twig $twig,
@@ -19,12 +19,12 @@ final class ConditionStep implements Step
 
     public static function type(): string
     {
-        return 'condition';
+        return 'continueIf';
     }
 
     public static function label(): string
     {
-        return 'Condition';
+        return 'Continue if';
     }
 
     public function run(RunContext $context, array $settings): array

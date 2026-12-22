@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { router } from "@inertiajs/vue3";
+import { Head, router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-
-interface Option {
-  id: number;
-  name: string;
-  handle: string;
-}
+import AgentStepModal from "../components/AgentStepModal.vue";
+import EntryStepModal from "../components/EntryStepModal.vue";
+import FindEntriesModal from "../components/FindEntriesModal.vue";
+import HttpRequestModal from "../components/HttpRequestModal.vue";
+import type { AiConfigOptions } from "../components/AgentStepModal.vue";
+import type { EnvVarOption } from "../components/HttpRequestModal.vue";
+import type {
+  DataGroup,
+  EntryTypeOption,
+  Option,
+  SectionOption,
+} from "../components/EntryStepModal.vue";
 
 type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
 
@@ -89,6 +95,14 @@ interface Field {
   label: string;
   plain?: boolean;
   optional?: boolean;
+  editor?: "expression" | "template";
+  help?: string;
+}
+
+interface EditorTarget {
+  key: string;
+  label: string;
+  editor: "expression" | "template";
 }
 
 interface StepType {
@@ -101,27 +115,35 @@ interface StepType {
 
 const props = withDefaults(
   defineProps<{
-    title: string;
+    title?: string | null;
     id: number | null;
     indexUrl: string;
     saveUrl?: string;
     deleteUrl?: string | null;
     dryRunUrl?: string | null;
+    testHttpUrl?: string;
     pipeline?: SavedPipeline | null;
     errors?: Record<string, string>;
-    sections?: Option[];
-    entryTypes?: Option[];
+    sections?: SectionOption[];
+    entryTypes?: EntryTypeOption[];
     sites?: Option[];
+    authors?: Option[];
+    envVars?: EnvVarOption[];
+    ai?: AiConfigOptions;
   }>(),
   {
     saveUrl: "",
     deleteUrl: null,
     dryRunUrl: null,
+    testHttpUrl: "",
     pipeline: null,
     errors: () => ({}),
     sections: () => [],
     entryTypes: () => [],
     sites: () => [],
+    authors: () => [],
+    envVars: () => [],
+    ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
   },
 );
 
@@ -146,8 +168,8 @@ const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 const stepTypes: StepType[] = [
   {
-    type: "condition",
-    label: "Condition",
+    type: "continueIf",
+    label: "Continue if",
     icon: "code-branch",
     group: "Logic",
     about: "Stop unless a check passes",
@@ -182,10 +204,10 @@ const stepTypes: StepType[] = [
   },
   {
     type: "agent",
-    label: "Agent",
+    label: "AI text",
     icon: "robot",
-    group: "Connect",
-    about: "Ask an AI model",
+    group: "AI",
+    about: "Generate text or JSON with AI",
   },
   {
     type: "httpRequest",
@@ -203,10 +225,10 @@ const stepTypes: StepType[] = [
   },
 ];
 
-const groups = ["Logic", "Entries", "Connect"];
+const groups = ["Logic", "Entries", "AI", "Connect"];
 
 const outputsByType: Record<string, string[]> = {
-  condition: ["passed"],
+  continueIf: ["passed"],
   transform: ["value"],
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
@@ -216,33 +238,47 @@ const outputsByType: Record<string, string[]> = {
 };
 
 const fieldsByType: Record<string, Field[]> = {
-  condition: [{ key: "expression", label: "Continue when" }],
-  transform: [{ key: "value", label: "Value" }],
-  findEntries: [
-    { key: "section", label: "Section", plain: true },
-    { key: "limit", label: "Limit", plain: true },
+  continueIf: [
+    {
+      key: "expression",
+      label: "Expression",
+      editor: "expression",
+      help: "Twig expression (e.g. entry.title != '') or full Twig template returning true/1.",
+    },
   ],
-  createEntry: [
-    { key: "section", label: "Section", plain: true },
-    { key: "title", label: "Title" },
-    { key: "authorId", label: "Author ID", plain: true, optional: true },
+  transform: [
+    {
+      key: "value",
+      label: "Value",
+      editor: "template",
+      help: "Twig template, e.g. {{ entry.title|upper }}",
+    },
   ],
-  updateEntry: [
-    { key: "entry", label: "Entry", optional: true },
-    { key: "title", label: "Title", optional: true },
-  ],
-  agent: [
-    { key: "prompt", label: "Prompt" },
-    { key: "instructions", label: "Instructions", optional: true },
-  ],
-  httpRequest: [
-    { key: "url", label: "URL" },
-    { key: "body", label: "Body", optional: true },
-  ],
+  findEntries: [],
+  createEntry: [],
+  updateEntry: [],
+  agent: [],
+  httpRequest: [],
   sendEmail: [
-    { key: "to", label: "To" },
+    {
+      key: "to",
+      label: "To",
+      help: "Separate multiple addresses with commas. Supports Twig.",
+    },
+    {
+      key: "cc",
+      label: "CC",
+      optional: true,
+      help: "Separate multiple addresses with commas. Supports Twig.",
+    },
+    {
+      key: "bcc",
+      label: "BCC",
+      optional: true,
+      help: "Separate multiple addresses with commas. Supports Twig.",
+    },
     { key: "subject", label: "Subject" },
-    { key: "body", label: "Body", optional: true },
+    { key: "body", label: "Body", optional: true, editor: "template" },
   ],
 };
 
@@ -302,7 +338,6 @@ const dryRunError = ref<string | null>(null);
 const dryRunResult = ref<DryRunResult | null>(null);
 
 const selected = ref<string | null>(null);
-const inserting = ref<string | null>(null);
 const adding = ref<number | null>(null);
 const dragging = ref<number | null>(null);
 const dropSlot = ref<number | null>(null);
@@ -311,38 +346,34 @@ const page = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLElement | null>(null);
 const search = ref("");
 const searchInput = ref<HTMLInputElement[]>([]);
+const filterModal = ref<"sections" | "entryTypes" | null>(null);
+const filterSearch = ref("");
+const draftFilterIds = ref<number[]>([]);
+const entryModalOpen = ref(false);
+const findModalOpen = ref(false);
+const agentModalOpen = ref(false);
+const httpModalOpen = ref(false);
+const editorField = ref<EditorTarget | null>(null);
+const editorDraft = ref("");
 
 const selectedTrigger = computed(() =>
   pipeline.triggers.find((trigger) => trigger.id === selected.value),
 );
 
-const entryFilters = computed(() => [
-  {
-    key: "sections" as const,
-    label: "Sections",
-    allLabel: "All sections",
-    help: "Leave on All to match every section.",
-    options: props.sections,
-  },
-  {
-    key: "entryTypes" as const,
-    label: "Entry types",
-    allLabel: "All entry types",
-    help: "Leave on All to match every entry type.",
-    options: props.entryTypes,
-  },
-  ...(props.sites.length > 0
-    ? [
-        {
-          key: "sites" as const,
-          label: "Sites",
-          allLabel: "All sites",
-          help: "Leave on All to match every site.",
-          options: props.sites,
-        },
-      ]
-    : []),
-]);
+const modalOptions = computed(() => {
+  if (!selectedTrigger.value || !filterModal.value) {
+    return [];
+  }
+
+  const source =
+    filterModal.value === "sections" ? props.sections : availableEntryTypes(selectedTrigger.value);
+
+  const query = filterSearch.value.trim().toLowerCase();
+
+  return query === ""
+    ? source
+    : source.filter((option) => option.name.toLowerCase().includes(query));
+});
 
 const panel = computed(() => {
   if (selectedTrigger.value) {
@@ -376,6 +407,35 @@ const statuses = computed(() =>
       return "error";
     }
 
+    if (step.type === "findEntries") {
+      const limit = Number(step.settings.limit);
+
+      return Number.isInteger(limit) && limit > 0 ? "ok" : "setup";
+    }
+
+    if (step.type === "updateEntry") {
+      return hasSettingValue(step, "entry") ? "ok" : "setup";
+    }
+
+    if (step.type === "agent") {
+      return hasSettingValue(step, "prompt") ? "ok" : "setup";
+    }
+
+    if (step.type === "httpRequest") {
+      return hasSettingValue(step, "url") ? "ok" : "setup";
+    }
+
+    if (step.type === "createEntry") {
+      const section = createEntrySection(step);
+      const entryType = createEntryType(step);
+
+      if (!section || !entryType) {
+        return "setup";
+      }
+
+      return entryType.hasTitleField !== false && !hasSettingValue(step, "title") ? "setup" : "ok";
+    }
+
     return fieldsFor(step).some((field) => !field.optional && !hasSettingValue(step, field.key))
       ? "setup"
       : "ok";
@@ -402,20 +462,113 @@ const selectedBroken = computed(() =>
   selectedStep.value ? brokenRefs(selectedStep.value, selectedIndex.value) : [],
 );
 
-const tokens = computed(() => [
-  ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
-    ? ["{{ entry.id }}", "{{ entry.title }}"]
-    : []),
-  "{{ trigger.type }}",
-  ...pipeline.steps
+/**
+ * Extracts top-level property names from either a standard JSON Schema object or shorthand field map.
+ */
+function agentSchemaKeys(schema: unknown): string[] {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    return [];
+  }
+
+  const record = schema as Record<string, unknown>;
+  const properties = record.properties;
+
+  if (properties && typeof properties === "object" && !Array.isArray(properties)) {
+    return Object.keys(properties);
+  }
+
+  return Object.keys(record);
+}
+
+/**
+ * Recursively collects nested dot-paths from a JSON Schema object under a prefix.
+ */
+function schemaPropertyPaths(schema: unknown, prefix: string, depth = 0): string[] {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema) || depth > 4) {
+    return [];
+  }
+
+  const record = schema as Record<string, unknown>;
+  const properties = record.properties;
+
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) {
+    return [];
+  }
+
+  const paths: string[] = [];
+
+  for (const [key, def] of Object.entries(properties as Record<string, unknown>)) {
+    const path = `${prefix}.${key}`;
+
+    paths.push(path);
+    paths.push(...schemaPropertyPaths(def, path, depth + 1));
+  }
+
+  return paths;
+}
+
+/**
+ * Returns the output keys a step exposes to later steps.
+ */
+function stepOutputs(step: Step): string[] {
+  if (step.type === "agent") {
+    const keys = agentSchemaKeys(step.settings.schema);
+
+    if (keys.length > 0) {
+      return ["text", ...keys];
+    }
+
+    return step.settings.outputFormat === "json" ? ["text", "json"] : ["text"];
+  }
+
+  if (step.type === "httpRequest") {
+    return ["status", "body", ...schemaPropertyPaths(step.settings.responseSchema, "body")];
+  }
+
+  return outputsByType[step.type] ?? [];
+}
+
+const dataGroups = computed<DataGroup[]>(() => {
+  const stepPaths = pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .flatMap((step) =>
-      (outputsByType[step.type] ?? []).map((key) => `{{ steps.${step.handle}.${key} }}`),
-    ),
-]);
+    .flatMap((step) => stepOutputs(step).map((key) => `steps.${step.handle}.${key}`));
+
+  return [
+    ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
+      ? [
+          {
+            label: "Entry",
+            hint: "Custom fields on the entry are also available as entry.<fieldHandle>.",
+            paths: ["entry.id", "entry.title", "entry.slug", "entry.url", "entry.status"],
+          },
+        ]
+      : []),
+    {
+      label: "Trigger",
+      paths: ["trigger.type", "trigger.time"],
+    },
+    ...(stepPaths.length > 0
+      ? [
+          {
+            label: "Earlier steps",
+            paths: stepPaths,
+          },
+        ]
+      : []),
+  ];
+});
+
+const hasEarlierStepOutputs = computed(() =>
+  dataGroups.value.some((group) => group.label === "Earlier steps"),
+);
 
 watch(selected, () => {
-  inserting.value = null;
+  filterModal.value = null;
+  entryModalOpen.value = false;
+  findModalOpen.value = false;
+  agentModalOpen.value = false;
+  httpModalOpen.value = false;
+  editorField.value = null;
 });
 
 const matches = computed(() => {
@@ -449,6 +602,19 @@ function isEntryTrigger(type: TriggerType): boolean {
 }
 
 /**
+ * Returns entry types belonging to the trigger's selected sections.
+ */
+function availableEntryTypes(trigger: Trigger): Option[] {
+  const allowedIds = new Set(
+    props.sections
+      .filter((section) => trigger.settings.sections.includes(section.id))
+      .flatMap((section) => section.entryTypeIds ?? []),
+  );
+
+  return props.entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+}
+
+/**
  * Returns a short human-readable summary of a trigger's settings.
  */
 function triggerSummary(trigger: Trigger): string {
@@ -457,13 +623,17 @@ function triggerSummary(trigger: Trigger): string {
   }
 
   if (isEntryTrigger(trigger.type)) {
+    if (trigger.settings.sections.length === 0) {
+      return "Select a section";
+    }
+
     const parts = [
       selectedNames(trigger.settings.sections, props.sections),
       selectedNames(trigger.settings.entryTypes, props.entryTypes),
       selectedNames(trigger.settings.sites, props.sites),
     ].filter((part) => part !== "");
 
-    return parts.length > 0 ? parts.join(" · ") : "All entries";
+    return parts.join(" · ");
   }
 
   const { frequency, runAt, time, dayOfWeek, dayOfMonth, cron } = trigger.settings;
@@ -501,20 +671,31 @@ function isValidDayOfMonth(day: number): boolean {
 }
 
 /**
+ * Resolves selected option IDs into option objects for display.
+ */
+function selectedOptions(ids: number[], options: Option[]): Option[] {
+  return ids.map(
+    (id) => options.find((option) => option.id === id) ?? { id, name: `#${id}`, handle: "" },
+  );
+}
+
+/**
  * Resolves selected option IDs into a comma-separated label list.
  */
 function selectedNames(ids: number[], options: Option[]): string {
-  if (ids.length === 0) {
-    return "";
-  }
-
-  return ids.map((id) => options.find((option) => option.id === id)?.name ?? `#${id}`).join(", ");
+  return selectedOptions(ids, options)
+    .map((option) => option.name)
+    .join(", ");
 }
 
 /**
  * Returns whether a trigger is ready or still needs setup.
  */
 function triggerStatus(trigger: Trigger): "ok" | "setup" {
+  if (isEntryTrigger(trigger.type)) {
+    return trigger.settings.sections.length > 0 ? "ok" : "setup";
+  }
+
   if (trigger.type !== "schedule") {
     return "ok";
   }
@@ -548,26 +729,9 @@ function triggerStatusLabel(trigger: Trigger): string {
 }
 
 /**
- * Clears an entry filter so it matches all items and keeps the "All" checkbox checked.
+ * Adds an ID to a list or removes it when already present.
  */
-function clearFilter(
-  trigger: Trigger,
-  key: "sections" | "entryTypes" | "sites",
-  event: Event,
-): void {
-  trigger.settings[key] = [];
-  (event.target as HTMLInputElement).checked = true;
-}
-
-/**
- * Toggles an ID inside a trigger's entry filter list.
- */
-function toggleFilterId(
-  trigger: Trigger,
-  key: "sections" | "entryTypes" | "sites",
-  id: number,
-): void {
-  const list = trigger.settings[key];
+function toggleId(list: number[], id: number): void {
   const index = list.indexOf(id);
 
   if (index === -1) {
@@ -575,6 +739,60 @@ function toggleFilterId(
   } else {
     list.splice(index, 1);
   }
+}
+
+/**
+ * Clears the site filter so it matches all sites and keeps the "All" checkbox checked.
+ */
+function clearSites(trigger: Trigger, event: Event): void {
+  trigger.settings.sites = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Opens the section or entry type picker modal with a draft copy of current selections.
+ */
+function openFilterModal(kind: "sections" | "entryTypes"): void {
+  if (!selectedTrigger.value) {
+    return;
+  }
+
+  filterModal.value = kind;
+  filterSearch.value = "";
+  draftFilterIds.value = [...selectedTrigger.value.settings[kind]];
+}
+
+/**
+ * Clears the draft entry type filter back to all and keeps the "All" checkbox checked.
+ */
+function clearDraftFilter(event: Event): void {
+  draftFilterIds.value = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Commits the modal's draft selection to the selected trigger.
+ */
+function applyFilterModal(): void {
+  if (!selectedTrigger.value || !filterModal.value) {
+    return;
+  }
+
+  if (filterModal.value === "sections") {
+    const previous = selectedTrigger.value.settings.sections;
+    const next = [...draftFilterIds.value];
+    const keptAllPrevious = previous.every((id) => next.includes(id));
+
+    selectedTrigger.value.settings.sections = next;
+
+    if (!keptAllPrevious || next.length === 0) {
+      selectedTrigger.value.settings.entryTypes = [];
+    }
+  } else {
+    selectedTrigger.value.settings.entryTypes = [...draftFilterIds.value];
+  }
+
+  filterModal.value = null;
 }
 
 /**
@@ -722,6 +940,7 @@ function fitCanvas(): void {
   }
 
   fit.height = element.style.height;
+  element.parentElement?.style.setProperty("--editor-height", element.style.height);
 }
 
 /**
@@ -838,31 +1057,365 @@ function stringSetting(step: Step, key: string): string {
 }
 
 /**
+ * Formats a variable path as a raw Twig expression or wrapped template token.
+ */
+function formatToken(path: string, isExpression: boolean): string {
+  return isExpression ? path : `{{ ${path} }}`;
+}
+
+/**
+ * Returns the inline help text for a step field.
+ */
+function fieldHelpText(field: Field): string | undefined {
+  if (field.help) {
+    return field.help;
+  }
+
+  return field.plain ? undefined : "Supports Twig, e.g. {{ entry.title }} or {{ trigger.type }}.";
+}
+
+/**
+ * Returns whether a step creates or updates Craft entries.
+ */
+function isEntryWriteStep(step: Step): boolean {
+  return step.type === "createEntry" || step.type === "updateEntry";
+}
+
+/**
+ * Formats the save mode and status summary for an entry write step.
+ */
+function entrySaveSummary(step: Step): string {
+  const mode = step.settings.publish === true ? "Live" : "Draft";
+
+  if (step.settings.enabled === true) {
+    return `${mode} · Enabled`;
+  }
+
+  if (step.settings.enabled === false) {
+    return `${mode} · Disabled`;
+  }
+
+  return step.type === "createEntry" ? `${mode} · Enabled` : `${mode} · Keep status`;
+}
+
+/**
+ * Finds an option by numeric ID or string handle.
+ */
+function findOptionByRef<T extends Option>(options: T[], value: unknown): T | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  const numeric = typeof value === "number" ? value : Number(value);
+
+  if (Number.isInteger(numeric) && numeric > 0) {
+    return options.find((option) => option.id === numeric) ?? null;
+  }
+
+  return typeof value === "string"
+    ? (options.find((option) => option.handle === value) ?? null)
+    : null;
+}
+
+/**
+ * Returns the selected section option for an entry write step.
+ */
+function createEntrySection(step: Step): SectionOption | null {
+  return findOptionByRef(props.sections, step.settings.section);
+}
+
+/**
+ * Returns the entry types available for an entry write step's selected section.
+ */
+function createEntryAvailableTypes(step: Step): EntryTypeOption[] {
+  const section = createEntrySection(step);
+
+  if (!section) {
+    return [];
+  }
+
+  const allowedIds = new Set(section.entryTypeIds ?? []);
+
+  return props.entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+}
+
+/**
+ * Returns the selected entry type option for an entry write step.
+ */
+function createEntryType(step: Step): EntryTypeOption | null {
+  return findOptionByRef(createEntryAvailableTypes(step), step.settings.entryType);
+}
+
+/**
+ * Returns the selected author option for a Create entry step, or null when unset.
+ */
+function createEntryAuthor(step: Step): Option | null {
+  return findOptionByRef(props.authors, step.settings.authorId);
+}
+
+/**
+ * Returns the handles of mapped custom fields on an entry write step.
+ */
+function mappedFieldHandles(step: Step): string[] {
+  const fields = step.settings.fields;
+
+  return fields && typeof fields === "object" && !Array.isArray(fields)
+    ? Object.keys(fields as Record<string, unknown>)
+    : [];
+}
+
+/**
+ * Resolves a plural or singular option setting into a comma-separated label list.
+ */
+function findScopeSummary<T extends Option>(
+  options: T[],
+  plural: unknown,
+  singular: unknown,
+  allLabel: string,
+): string {
+  let raw: unknown[] = [];
+
+  if (Array.isArray(plural) && plural.length > 0) {
+    raw = plural;
+  } else if (singular) {
+    raw = [singular];
+  }
+
+  if (raw.length === 0) {
+    return allLabel;
+  }
+
+  return raw.map((item) => findOptionByRef(options, item)?.name ?? String(item)).join(", ");
+}
+
+/**
+ * Returns a short summary of active filters on a Find entries step.
+ */
+function findFiltersSummary(step: Step): string {
+  if (typeof step.settings.criteriaTwig === "string" && step.settings.criteriaTwig.trim() !== "") {
+    return "Twig array";
+  }
+
+  const criteria = step.settings.criteria;
+
+  if (criteria && typeof criteria === "object" && !Array.isArray(criteria)) {
+    const count = Object.keys(criteria).length;
+
+    return count > 0 ? `${count} ${count === 1 ? "filter" : "filters"}` : "None";
+  }
+
+  return "None";
+}
+
+/**
+ * Returns a short summary of the provider selected on an Agent step.
+ */
+function agentProviderSummary(step: Step): string {
+  const provider = stringSetting(step, "provider").trim();
+
+  if (provider !== "") {
+    return provider;
+  }
+
+  return props.ai.defaultProvider ? `Craft default (${props.ai.defaultProvider})` : "Craft default";
+}
+
+/**
+ * Returns a short summary of the model selected on an Agent step.
+ */
+function agentModelSummary(step: Step): string {
+  const model = stringSetting(step, "model").trim();
+
+  if (model !== "") {
+    return model;
+  }
+
+  if (stringSetting(step, "provider").trim() === "" && props.ai.defaultModel) {
+    return `Craft default (${props.ai.defaultModel})`;
+  }
+
+  return "Provider default";
+}
+
+/**
+ * Returns a short summary of the output format configured on an Agent step.
+ */
+function agentOutputSummary(step: Step): string {
+  const fieldCount = agentSchemaKeys(step.settings.schema).length;
+
+  if (fieldCount > 0) {
+    return `JSON (${fieldCount} ${fieldCount === 1 ? "field" : "fields"})`;
+  }
+
+  return step.settings.outputFormat === "json" ? "JSON (free-form)" : "Text";
+}
+
+/**
+ * Returns a short summary of authentication configured on an HTTP request step.
+ */
+function httpAuthSummary(step: Step): string {
+  const auth = step.settings.auth;
+
+  if (!auth || typeof auth !== "object" || Array.isArray(auth)) {
+    return "None";
+  }
+
+  const record = auth as Record<string, unknown>;
+
+  if (record.type === "bearer") {
+    return "Bearer token";
+  }
+
+  if (record.type === "apiKey") {
+    return `API key (${typeof record.header === "string" && record.header ? record.header : "X-API-Key"})`;
+  }
+
+  if (record.type === "basic") {
+    return "Basic auth";
+  }
+
+  return "None";
+}
+
+/**
+ * Returns a short summary of custom headers configured on an HTTP request step.
+ */
+function httpHeadersSummary(step: Step): string {
+  const headers = step.settings.headers;
+  let count = 0;
+
+  if (Array.isArray(headers)) {
+    count = headers.length;
+  } else if (headers && typeof headers === "object") {
+    count = Object.keys(headers).length;
+  }
+
+  return count > 0 ? `${count} ${count === 1 ? "header" : "headers"}` : "None";
+}
+
+/**
+ * Applies configured settings from HttpRequestModal to the selected step.
+ */
+function applyHttpRequestStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  httpModalOpen.value = false;
+}
+
+/**
+ * Applies configured settings from AgentStepModal to the selected step.
+ */
+function applyAgentStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  agentModalOpen.value = false;
+}
+
+/**
+ * Applies configured settings from FindEntriesModal to the selected step.
+ */
+function applyFindEntriesStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  findModalOpen.value = false;
+}
+
+/**
+ * Applies the configured settings from EntryStepModal to the selected step.
+ */
+function applyEntryStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  entryModalOpen.value = false;
+}
+
+/**
+ * Opens the full-size editor modal for a step field.
+ */
+function openFieldEditor(target: EditorTarget): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  editorField.value = target;
+  editorDraft.value = stringSetting(selectedStep.value, target.key);
+}
+
+/**
+ * Appends a variable token to the editor modal's draft value.
+ */
+function insertEditorToken(path: string): void {
+  if (!editorField.value) {
+    return;
+  }
+
+  editorDraft.value = `${editorDraft.value}${formatToken(path, editorField.value.editor === "expression")}`;
+}
+
+/**
+ * Saves the editor modal's draft value back to the selected step.
+ */
+function applyFieldEditor(): void {
+  if (!selectedStep.value || !editorField.value) {
+    return;
+  }
+
+  selectedStep.value.settings[editorField.value.key] = editorDraft.value;
+  editorField.value = null;
+}
+
+/**
+ * Extracts Twig step handles referenced inside any string or nested array/object value.
+ */
+function extractStepRefs(value: unknown, isExpression = false): string[] {
+  if (typeof value === "string") {
+    const sources = isExpression
+      ? [value]
+      : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
+
+    return sources.flatMap((source) =>
+      [...source.matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
+    );
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => extractStepRefs(item));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.values(value).flatMap((item) => extractStepRefs(item));
+  }
+
+  return [];
+}
+
+/**
  * Returns the steps a step's settings read from that are not earlier in the pipeline.
  */
 function brokenRefs(step: Step, index: number): string[] {
   const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
 
-  const refs = Object.values(step.settings).flatMap((value) =>
-    typeof value === "string"
-      ? [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].flatMap((tag) =>
-          [...tag[0].matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
-        )
-      : [],
-  );
+  const refs = Object.entries(step.settings).flatMap(([key, value]) => {
+    const isExpression =
+      key === "criteriaTwig" ||
+      fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
+
+    return extractStepRefs(value, isExpression);
+  });
 
   return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
-}
-
-/**
- * Appends a data token to a setting of the selected step and closes the list.
- */
-function insertToken(key: string, token: string): void {
-  if (selectedStep.value) {
-    selectedStep.value.settings[key] = `${stringSetting(selectedStep.value, key)}${token}`;
-  }
-
-  inserting.value = null;
 }
 
 /**
@@ -1139,46 +1692,51 @@ async function runDryRun(): Promise<void> {
 
 <template>
   <div ref="page" class="page">
+    <Head :title="pipeline.name.trim() || 'New pipeline'" />
     <div class="bar">
-      <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
-      <div class="controls">
-        <label class="enabled">
-          <craft-switch
-            :checked="pipeline.enabled"
-            @change="pipeline.enabled = $event.target.checked"
-          />
-          Enabled
-        </label>
-        <span v-if="attention > 0" class="attention">
+      <div class="bar-main">
+        <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
+        <div class="controls">
+          <label class="enabled">
+            <craft-switch
+              :checked="pipeline.enabled"
+              @change="pipeline.enabled = $event.target.checked"
+            />
+            Enabled
+          </label>
+          <craft-button
+            v-if="dryRunUrl"
+            type="button"
+            class="dry-run-toggle"
+            @click="dryRunOpen = !dryRunOpen"
+          >
+            Dry run
+          </craft-button>
+          <craft-button
+            v-if="deleteUrl"
+            type="button"
+            variant="danger"
+            class="delete-pipeline"
+            @click="deletePipeline"
+          >
+            Delete
+          </craft-button>
+          <craft-button :href="indexUrl">Cancel</craft-button>
+          <craft-button
+            type="button"
+            variant="primary"
+            class="save-pipeline"
+            :disabled="!canSave"
+            @click="savePipeline"
+          >
+            {{ saving ? "Saving..." : "Save" }}
+          </craft-button>
+        </div>
+      </div>
+      <div class="bar-notice">
+        <p v-if="attention > 0" class="attention">
           {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
-        </span>
-        <craft-button
-          v-if="dryRunUrl"
-          type="button"
-          class="dry-run-toggle"
-          @click="dryRunOpen = !dryRunOpen"
-        >
-          Dry run
-        </craft-button>
-        <craft-button
-          v-if="deleteUrl"
-          type="button"
-          variant="danger"
-          class="delete-pipeline"
-          @click="deletePipeline"
-        >
-          Delete
-        </craft-button>
-        <craft-button :href="indexUrl">Cancel</craft-button>
-        <craft-button
-          type="button"
-          variant="primary"
-          class="save-pipeline"
-          :disabled="!canSave"
-          @click="savePipeline"
-        >
-          {{ saving ? "Saving..." : "Save" }}
-        </craft-button>
+        </p>
       </div>
     </div>
     <div v-if="validationErrors.length > 0" class="errors" role="alert">
@@ -1256,9 +1814,14 @@ async function runDryRun(): Promise<void> {
               :title="triggerStatusLabel(trigger)"
             />
           </button>
-          <button type="button" class="add-trigger" @click="addTrigger">
+          <button
+            type="button"
+            class="add-trigger"
+            aria-label="Add trigger"
+            title="Add trigger"
+            @click="addTrigger"
+          >
             <craft-icon name="plus" />
-            Add trigger
           </button>
         </div>
         <template v-for="index in slots" :key="pipeline.steps[index]?.id ?? 'end'">
@@ -1375,28 +1938,79 @@ async function runDryRun(): Promise<void> {
                 </select>
               </craft-field>
               <template v-if="isEntryTrigger(selectedTrigger.type)">
+                <craft-field label="Sections" required>
+                  <div slot="input" class="filter-summary">
+                    <div v-if="selectedTrigger.settings.sections.length > 0" class="chips">
+                      <craft-badge
+                        v-for="section in selectedOptions(
+                          selectedTrigger.settings.sections,
+                          props.sections,
+                        )"
+                        :key="section.id"
+                      >
+                        {{ section.name }}
+                      </craft-badge>
+                    </div>
+                    <p v-else class="hint">No sections selected.</p>
+                    <craft-button
+                      type="button"
+                      class="choose-sections"
+                      @click="openFilterModal('sections')"
+                    >
+                      Select sections
+                    </craft-button>
+                  </div>
+                </craft-field>
                 <craft-field
-                  v-for="filter in entryFilters"
-                  :key="filter.key"
-                  :label="filter.label"
-                  :help-text="filter.help"
+                  label="Entry types"
+                  help-text="Leave on All to match every entry type in the selected sections."
+                >
+                  <div slot="input" class="filter-summary">
+                    <template v-if="selectedTrigger.settings.sections.length > 0">
+                      <div v-if="selectedTrigger.settings.entryTypes.length > 0" class="chips">
+                        <craft-badge
+                          v-for="entryType in selectedOptions(
+                            selectedTrigger.settings.entryTypes,
+                            props.entryTypes,
+                          )"
+                          :key="entryType.id"
+                        >
+                          {{ entryType.name }}
+                        </craft-badge>
+                      </div>
+                      <p v-else class="hint">All entry types</p>
+                      <craft-button
+                        type="button"
+                        class="choose-entry-types"
+                        @click="openFilterModal('entryTypes')"
+                      >
+                        Select entry types
+                      </craft-button>
+                    </template>
+                    <p v-else class="hint">Select a section first.</p>
+                  </div>
+                </craft-field>
+                <craft-field
+                  v-if="props.sites.length > 0"
+                  label="Sites"
+                  help-text="Leave on All to match every site."
                 >
                   <div slot="input" class="checklist">
                     <label class="choice">
                       <input
                         type="checkbox"
-                        :checked="selectedTrigger.settings[filter.key].length === 0"
-                        @change="clearFilter(selectedTrigger, filter.key, $event)"
+                        :checked="selectedTrigger.settings.sites.length === 0"
+                        @change="clearSites(selectedTrigger, $event)"
                       />
-                      {{ filter.allLabel }}
+                      All sites
                     </label>
-                    <label v-for="option in filter.options" :key="option.id" class="choice">
+                    <label v-for="site in props.sites" :key="site.id" class="choice">
                       <input
                         type="checkbox"
-                        :checked="selectedTrigger.settings[filter.key].includes(option.id)"
-                        @change="toggleFilterId(selectedTrigger, filter.key, option.id)"
+                        :checked="selectedTrigger.settings.sites.includes(site.id)"
+                        @change="toggleId(selectedTrigger.settings.sites, site.id)"
                       />
-                      {{ option.name }}
+                      {{ site.name }}
                     </label>
                   </div>
                 </craft-field>
@@ -1495,9 +2109,224 @@ async function runDryRun(): Promise<void> {
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
+              <template v-if="selectedStep.type === 'findEntries'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Limit</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'limit') !== ''">
+                        {{ stringSetting(selectedStep, "limit") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Sections</dt>
+                    <dd>
+                      {{
+                        findScopeSummary(
+                          props.sections,
+                          selectedStep.settings.sections,
+                          selectedStep.settings.section,
+                          "All sections",
+                        )
+                      }}
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Entry types</dt>
+                    <dd>
+                      {{
+                        findScopeSummary(
+                          props.entryTypes,
+                          selectedStep.settings.entryTypes,
+                          selectedStep.settings.entryType,
+                          "All entry types",
+                        )
+                      }}
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Status</dt>
+                    <dd>{{ stringSetting(selectedStep, "status") || "Live" }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Filters</dt>
+                    <dd>{{ findFiltersSummary(selectedStep) }}</dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-find-entries"
+                  @click="findModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
+              <template v-if="isEntryWriteStep(selectedStep)">
+                <dl class="entry-summary">
+                  <div v-if="selectedStep.type === 'updateEntry'" class="entry-summary-row">
+                    <dt>Entry ID</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'entry').trim() !== ''">
+                        {{ stringSetting(selectedStep, "entry") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Destination</dt>
+                    <dd>
+                      <template
+                        v-if="createEntrySection(selectedStep) && createEntryType(selectedStep)"
+                      >
+                        {{ createEntrySection(selectedStep)?.name }} →
+                        {{ createEntryType(selectedStep)?.name }}
+                      </template>
+                      <span v-else class="hint">Not configured</span>
+                    </dd>
+                  </div>
+                  <div v-if="selectedStep.type === 'createEntry'" class="entry-summary-row">
+                    <dt>Author</dt>
+                    <dd>
+                      {{ createEntryAuthor(selectedStep)?.name ?? "None" }}
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Save</dt>
+                    <dd>{{ entrySaveSummary(selectedStep) }}</dd>
+                  </div>
+                  <div v-if="stringSetting(selectedStep, 'title')" class="entry-summary-row">
+                    <dt>Title</dt>
+                    <dd>{{ stringSetting(selectedStep, "title") }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Fields</dt>
+                    <dd>
+                      <div v-if="mappedFieldHandles(selectedStep).length > 0" class="chips">
+                        <craft-badge
+                          v-for="handle in mappedFieldHandles(selectedStep)"
+                          :key="handle"
+                        >
+                          {{ handle }}
+                        </craft-badge>
+                      </div>
+                      <span v-else class="hint">None mapped</span>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-entry-step"
+                  @click="entryModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
+              <template v-if="selectedStep.type === 'agent'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Provider</dt>
+                    <dd>{{ agentProviderSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Model</dt>
+                    <dd>{{ agentModelSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Output</dt>
+                    <dd>{{ agentOutputSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Prompt</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'prompt').trim() !== ''">
+                        {{ stringSetting(selectedStep, "prompt") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-agent-step"
+                  @click="agentModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
+              <template v-if="selectedStep.type === 'httpRequest'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Method</dt>
+                    <dd>{{ stringSetting(selectedStep, "method").toUpperCase() || "GET" }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>URL</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'url').trim() !== ''">
+                        {{ stringSetting(selectedStep, "url") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Auth</dt>
+                    <dd>{{ httpAuthSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Headers</dt>
+                    <dd>{{ httpHeadersSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Response</dt>
+                    <dd>
+                      <template
+                        v-if="agentSchemaKeys(selectedStep.settings.responseSchema).length > 0"
+                      >
+                        Schema ({{ agentSchemaKeys(selectedStep.settings.responseSchema).length }}
+                        {{
+                          agentSchemaKeys(selectedStep.settings.responseSchema).length === 1
+                            ? "field"
+                            : "fields"
+                        }})
+                      </template>
+                      <template v-else>Default</template>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-http-step"
+                  @click="httpModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
-                <craft-field :label="field.label" :required="!field.optional">
+                <craft-field
+                  :label="field.label"
+                  :required="!field.optional"
+                  :help-text="fieldHelpText(field)"
+                >
+                  <craft-textarea
+                    v-if="field.editor"
+                    slot="input"
+                    monospace
+                    :rows="3"
+                    :value.prop="stringSetting(selectedStep, field.key)"
+                    @input="
+                      selectedStep.settings[field.key] = (
+                        $event.target as HTMLTextAreaElement
+                      ).value
+                    "
+                  />
                   <craft-input
+                    v-else
                     slot="input"
                     :value.prop="stringSetting(selectedStep, field.key)"
                     @input="
@@ -1505,23 +2334,19 @@ async function runDryRun(): Promise<void> {
                     "
                   />
                 </craft-field>
-                <button
-                  v-if="!field.plain"
-                  type="button"
-                  class="insert"
-                  @click="inserting = inserting === field.key ? null : field.key"
-                >
-                  Insert data
-                </button>
-                <div v-if="inserting === field.key" class="tokens">
+                <div v-if="field.editor" class="setting-actions">
                   <button
-                    v-for="token in tokens"
-                    :key="token"
                     type="button"
-                    class="token"
-                    @click="insertToken(field.key, token)"
+                    class="open-editor"
+                    @click="
+                      openFieldEditor({
+                        key: field.key,
+                        label: field.label,
+                        editor: field.editor,
+                      })
+                    "
                   >
-                    {{ token }}
+                    Open editor
                   </button>
                 </div>
               </div>
@@ -1560,6 +2385,158 @@ async function runDryRun(): Promise<void> {
         <p v-else class="hint">Select a node to edit it, or press + to add a step.</p>
       </aside>
     </div>
+    <craft-dialog
+      class="filter-modal"
+      :open.prop="filterModal !== null"
+      :label="filterModal === 'sections' ? 'Select sections' : 'Select entry types'"
+      close-on-outside-click
+      @craft-hide="filterModal = null"
+    >
+      <div v-if="filterModal" class="modal-body">
+        <input
+          v-model="filterSearch"
+          class="native-input modal-search"
+          type="search"
+          :placeholder="filterModal === 'sections' ? 'Search sections' : 'Search entry types'"
+          :aria-label="filterModal === 'sections' ? 'Search sections' : 'Search entry types'"
+        />
+        <div class="checklist modal-list">
+          <label v-if="filterModal === 'entryTypes'" class="choice">
+            <input
+              type="checkbox"
+              :checked="draftFilterIds.length === 0"
+              @change="clearDraftFilter($event)"
+            />
+            All entry types
+          </label>
+          <label v-for="option in modalOptions" :key="option.id" class="choice">
+            <input
+              type="checkbox"
+              :checked="draftFilterIds.includes(option.id)"
+              @change="toggleId(draftFilterIds, option.id)"
+            />
+            {{ option.name }}
+          </label>
+          <p v-if="modalOptions.length === 0" class="hint">No matches.</p>
+        </div>
+      </div>
+      <div slot="footer" class="modal-footer">
+        <craft-button type="button" class="modal-cancel" @click="filterModal = null">
+          Cancel
+        </craft-button>
+        <craft-button type="button" variant="primary" class="modal-apply" @click="applyFilterModal">
+          Done
+        </craft-button>
+      </div>
+    </craft-dialog>
+    <FindEntriesModal
+      v-if="selectedStep && selectedStep.type === 'findEntries'"
+      :open="findModalOpen"
+      :settings="selectedStep.settings"
+      :sections="props.sections"
+      :entry-types="props.entryTypes"
+      :sites="props.sites"
+      :authors="props.authors"
+      :data-groups="dataGroups"
+      @close="findModalOpen = false"
+      @apply="applyFindEntriesStep"
+    />
+    <EntryStepModal
+      v-if="selectedStep && isEntryWriteStep(selectedStep)"
+      :open="entryModalOpen"
+      :step-type="selectedStep.type as 'createEntry' | 'updateEntry'"
+      :settings="selectedStep.settings"
+      :sections="props.sections"
+      :entry-types="props.entryTypes"
+      :authors="props.authors"
+      :data-groups="dataGroups"
+      @close="entryModalOpen = false"
+      @apply="applyEntryStep"
+    />
+    <AgentStepModal
+      v-if="selectedStep && selectedStep.type === 'agent'"
+      :open="agentModalOpen"
+      :handle="selectedStep.handle"
+      :settings="selectedStep.settings"
+      :ai="props.ai"
+      :data-groups="dataGroups"
+      @close="agentModalOpen = false"
+      @apply="applyAgentStep"
+    />
+    <HttpRequestModal
+      v-if="selectedStep && selectedStep.type === 'httpRequest'"
+      :open="httpModalOpen"
+      :handle="selectedStep.handle"
+      :settings="selectedStep.settings"
+      :env-vars="props.envVars"
+      :test-http-url="props.testHttpUrl"
+      :data-groups="dataGroups"
+      @close="httpModalOpen = false"
+      @apply="applyHttpRequestStep"
+    />
+    <craft-dialog
+      class="editor-modal"
+      :open.prop="editorField !== null"
+      :label="editorField?.label ?? ''"
+      close-on-outside-click
+      @craft-hide="editorField = null"
+    >
+      <div v-if="editorField" class="editor-modal-body">
+        <p class="hint editor-syntax-hint">
+          <template v-if="editorField.editor === 'expression'">
+            Write a Twig expression (e.g. <code>entry.title != ''</code>) or a full Twig template
+            using
+            <code>&#123;% if ... %&#125;true&#123;% else %&#125;false&#123;% endif %&#125;</code>.
+          </template>
+          <template v-else>
+            Write a Twig template using <code>&#123;&#123; ... &#125;&#125;</code> for values or
+            <code>&#123;% ... %&#125;</code> for logic.
+          </template>
+        </p>
+        <textarea
+          v-model="editorDraft"
+          class="native-input editor-input"
+          rows="8"
+          spellcheck="false"
+        />
+        <div class="editor-data">
+          <p class="group">Available data</p>
+          <p class="hint editor-data-hint">Click a variable to insert it.</p>
+          <div v-for="group in dataGroups" :key="group.label" class="editor-data-group">
+            <p class="editor-data-label">{{ group.label }}</p>
+            <div class="tokens">
+              <button
+                v-for="path in group.paths"
+                :key="path"
+                type="button"
+                class="token editor-token"
+                @click="insertEditorToken(path)"
+              >
+                {{ formatToken(path, editorField.editor === "expression") }}
+              </button>
+            </div>
+            <p v-if="group.hint" class="hint editor-data-hint">{{ group.hint }}</p>
+          </div>
+          <p v-if="!hasEarlierStepOutputs" class="hint editor-data-hint">
+            Add steps above this one to use their outputs via
+            <code>steps.&lt;handle&gt;.&lt;key&gt;</code>.
+          </p>
+        </div>
+      </div>
+      <div slot="footer" class="modal-footer">
+        <craft-button type="button" class="editor-cancel" @click="editorField = null">
+          Cancel
+        </craft-button>
+        <craft-button
+          type="button"
+          variant="primary"
+          class="editor-apply"
+          @click="applyFieldEditor"
+        >
+          Done
+        </craft-button>
+      </div>
+    </craft-dialog>
     <craft-visually-hidden role="status" aria-live="polite">{{
       announcement
     }}</craft-visually-hidden>
@@ -1568,33 +2545,47 @@ async function runDryRun(): Promise<void> {
 
 <style scoped>
 .page {
-  padding: 1.5rem;
+  padding: 0.5rem 1.5rem 1.5rem;
 }
 
 .bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-block-end: 0.5rem;
+}
+
+.bar-main {
   display: grid;
-  grid-template-columns: 1fr 20rem;
+  grid-template-columns: 1fr 23rem;
   align-items: center;
   gap: 1rem;
-  padding-block-end: 1rem;
+}
+
+.bar-notice {
+  display: flex;
+  align-items: center;
+  min-height: 1.25rem;
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .enabled {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  white-space: nowrap;
 }
 
 .body {
   display: grid;
-  grid-template-columns: 1fr 20rem;
+  grid-template-columns: 1fr 23rem;
   gap: 1rem;
   align-items: start;
 }
@@ -1610,7 +2601,7 @@ async function runDryRun(): Promise<void> {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2rem 1rem;
+  padding: 2rem 3rem;
   border: 1px solid var(--c-color-border-quiet);
   border-radius: 8px;
   background-image: radial-gradient(var(--c-color-neutral-border-normal) 1px, transparent 1px);
@@ -1682,6 +2673,11 @@ async function runDryRun(): Promise<void> {
   background: var(--c-color-blue-fill-quiet);
 }
 
+.tone-ai {
+  color: var(--c-color-purple-on-quiet, var(--c-color-violet-on-quiet));
+  background: var(--c-color-purple-fill-quiet, var(--c-color-violet-fill-quiet));
+}
+
 .tone-connect {
   color: var(--c-color-cyan-on-quiet);
   background: var(--c-color-cyan-fill-quiet);
@@ -1733,7 +2729,8 @@ async function runDryRun(): Promise<void> {
   background: var(--c-color-neutral-border-normal);
 }
 
-.add {
+.add,
+.add-trigger {
   display: grid;
   place-items: center;
   width: 1.75rem;
@@ -1750,7 +2747,9 @@ async function runDryRun(): Promise<void> {
 }
 
 .connector:hover .add,
-.add:focus-visible {
+.add:focus-visible,
+.triggers:hover .add-trigger,
+.add-trigger:focus-visible {
   opacity: 1;
   transform: scale(1.1);
 }
@@ -1820,10 +2819,14 @@ async function runDryRun(): Promise<void> {
 }
 
 .inspector {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  height: var(--editor-height, 20rem);
+  min-height: 20rem;
   padding: 1rem;
+  overflow: hidden;
   background: var(--c-surface-raised);
   border: 1px solid var(--c-color-border-quiet);
   border-radius: var(--c-radius-lg);
@@ -1832,6 +2835,7 @@ async function runDryRun(): Promise<void> {
 
 .head {
   display: flex;
+  flex: none;
   gap: 0.75rem;
   align-items: center;
 }
@@ -1859,7 +2863,9 @@ async function runDryRun(): Promise<void> {
 }
 
 .attention {
+  margin: 0;
   font-size: 0.85rem;
+  line-height: 1.25rem;
   color: var(--c-color-warning-on-quiet);
 }
 
@@ -1898,7 +2904,13 @@ async function runDryRun(): Promise<void> {
   gap: 0.25rem;
 }
 
-.insert {
+.setting-actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.open-editor {
   align-self: flex-start;
   padding: 0;
   font-size: 0.8rem;
@@ -1931,8 +2943,42 @@ async function runDryRun(): Promise<void> {
 
 .section {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1rem;
+  min-height: 0;
+  padding: 0.25rem 0.35rem;
+  margin: -0.25rem -0.35rem;
+  overflow-y: auto;
+}
+
+.entry-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--c-surface-sunken);
+  border-radius: 6px;
+}
+
+.entry-summary-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.entry-summary-row dt {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--c-text-quiet);
+  text-transform: uppercase;
+}
+
+.entry-summary-row dd {
+  margin: 0;
+  font-size: 0.85rem;
+  word-break: break-word;
 }
 
 .hint {
@@ -1940,6 +2986,7 @@ async function runDryRun(): Promise<void> {
 }
 
 .triggers {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1948,28 +2995,107 @@ async function runDryRun(): Promise<void> {
 }
 
 .add-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.75rem 1rem;
-  color: var(--c-text-quiet);
-  background: var(--c-surface-raised);
-  border: 2px dashed var(--c-color-neutral-border-normal);
-  border-radius: var(--c-radius-lg);
-  cursor: pointer;
-}
-
-.add-trigger:hover,
-.add-trigger:focus-visible {
-  color: var(--c-text-normal);
-  border-color: var(--c-color-accent-border-loud);
+  position: absolute;
+  inset-inline-start: calc(100% + 0.5rem);
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
 }
 
 .checklist {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.filter-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.filter-summary .hint {
+  margin: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 20rem;
+}
+
+.modal-search {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.modal-list {
+  max-height: 8.5rem;
+  overflow-y: auto;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.editor-modal {
+  --c-dialog-inline-size: min(92vw, 48rem);
+  --c-dialog-max-inline-size: min(92vw, 48rem);
+}
+
+.editor-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.editor-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.editor-syntax-hint,
+.editor-data-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.editor-data {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block-start: 0.5rem;
+  border-top: 1px solid var(--c-color-border-quiet);
+}
+
+.editor-data .group {
+  margin: 0;
+}
+
+.editor-data-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.editor-data-label {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .choice {

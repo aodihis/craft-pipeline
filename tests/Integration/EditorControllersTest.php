@@ -21,7 +21,7 @@ it('creates and updates a pipeline while syncing triggers and preserving kept tr
             ['type' => 'manual', 'settings' => []],
         ],
         'steps' => [
-            ['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => 'true']],
+            ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => 'true']],
         ],
     ]);
 

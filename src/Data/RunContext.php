@@ -20,6 +20,9 @@ final class RunContext
 
     private ?int $stepTokens = null;
 
+    /** @var array<string, mixed> */
+    private array $overrides = [];
+
     public function __construct(
         public readonly TriggerType $trigger,
         public readonly ?int $entryId = null,
@@ -44,6 +47,16 @@ final class RunContext
     {
         $clone = new self($this->trigger, $entry->id, $entry, $this->triggeredAt, $this->dryRun);
         $clone->outputs = $this->outputs;
+        $clone->overrides = $this->overrides;
+
+        return $clone;
+    }
+
+    /** @param array<string, mixed> $variables */
+    public function withVariables(array $variables): self
+    {
+        $clone = clone $this;
+        $clone->overrides = [...$this->overrides, ...$variables];
 
         return $clone;
     }
@@ -81,6 +94,7 @@ final class RunContext
                 'time' => $this->triggeredAt,
             ],
             'steps' => $this->outputs,
+            ...$this->overrides,
         ];
     }
 }
