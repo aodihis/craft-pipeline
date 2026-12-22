@@ -10,6 +10,14 @@ use aodihis\craftpipeline\Http\Controllers\RunsController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Element\Enums\PropagationMethod;
+use CraftCms\Cms\Entry\Data\EntryType;
+use CraftCms\Cms\Section\Data\Section;
+use CraftCms\Cms\Section\Data\SectionSiteSettings;
+use CraftCms\Cms\Section\Enums\SectionType;
+use CraftCms\Cms\Support\Facades\EntryTypes;
+use CraftCms\Cms\Support\Facades\Sections;
+use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Support\Url;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -62,6 +70,30 @@ it('registers the control panel routes', function (): void {
 });
 
 it('renders the editor for a new and an existing pipeline, and 404s when missing', function (): void {
+    $entryType = new EntryType(['name' => 'Article', 'handle' => 'article']);
+    EntryTypes::saveEntryType($entryType);
+
+    $siteSettings = [];
+
+    foreach (Sites::getAllSites() as $site) {
+        $siteSettings[$site->id] = new SectionSiteSettings([
+            'siteId' => $site->id,
+            'enabledByDefault' => true,
+            'hasUrls' => false,
+        ]);
+    }
+
+    $section = new Section([
+        'name' => 'Blog',
+        'handle' => 'blog',
+        'type' => SectionType::Channel,
+        'propagationMethod' => PropagationMethod::All,
+        'siteSettings' => $siteSettings,
+    ]);
+
+    $section->setEntryTypes([$entryType]);
+    Sections::saveSection($section);
+
     $pipeline = Pipeline::query()->create([
         'name' => 'Existing',
         'enabled' => false,
@@ -103,14 +135,10 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBe('check')
         ->and($new['sections'])
         ->toBeArray()
-        ->and($new['entryTypes'])
-        ->toBeArray()
-        ->and($new['sites'])
-        ->toBeArray()
-        ->not
-        ->toBeEmpty()
-        ->and(array_keys($new['sites'][0]))
-        ->toBe(['id', 'name', 'handle']);
+        ->not->toBeEmpty()->and($new['sections'][0]['entryTypeIds'])->toBe([$entryType->id])->and(
+            $new['entryTypes'],
+        )->toBeArray()->and($new['sites'])->toBeArray()
+        ->not->toBeEmpty()->and(array_keys($new['sites'][0]))->toBe(['id', 'name', 'handle']);
 
     expect(static fn() => app(EditController::class)(999_999))->toThrow(HttpException::class);
 });

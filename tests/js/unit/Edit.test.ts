@@ -14,8 +14,8 @@ const props = {
   id: null,
   indexUrl: "/admin/pipeline",
   sections: [
-    { id: 1, name: "Blog", handle: "blog" },
-    { id: 2, name: "News", handle: "news" },
+    { id: 1, name: "Blog", handle: "blog", entryTypeIds: [10] },
+    { id: 2, name: "News", handle: "news", entryTypeIds: [11] },
   ],
   entryTypes: [
     { id: 10, name: "Article", handle: "article" },
@@ -627,36 +627,83 @@ describe("Edit page", () => {
     expect(wrapper.find(".hint").exists()).toBe(true);
   });
 
-  it("filters entry triggers by sections, entry types and sites, or matches all entries", async () => {
+  it("selects sections and dependent entry types via modals, and filters sites inline", async () => {
     const wrapper = mount(Edit, { props });
 
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entryCreated");
 
-    expect(wrapper.get(".trigger .about").text()).toBe("All entries");
+    expect(wrapper.get(".trigger .about").text()).toBe("Select a section");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-setup");
+    expect(wrapper.find(".choose-entry-types").exists()).toBe(false);
 
-    const checkboxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.get(".modal-search").setValue("bl");
+    expect(wrapper.findAll(".modal-list .choice").map((choice) => choice.text())).toEqual(["Blog"]);
+    await wrapper.get(".modal-search").setValue("");
 
-    await checkboxes[1].trigger("change");
-    await checkboxes[4].trigger("change");
-    await checkboxes[5].trigger("change");
-    await checkboxes[8].trigger("change");
+    const sectionBoxes = wrapper.findAll('.modal-list input[type="checkbox"]');
+    await sectionBoxes[0].trigger("change");
+    await wrapper.get(".modal-cancel").trigger("click");
+    expect(wrapper.get(".trigger .about").text()).toBe("Select a section");
 
-    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article, Video · French");
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
 
-    await checkboxes[5].trigger("change");
-    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article · French");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
 
-    await checkboxes[0].trigger("change");
-    await checkboxes[3].trigger("change");
-    await checkboxes[6].trigger("change");
+    await wrapper.get(".choose-entry-types").trigger("click");
+    expect(wrapper.findAll(".modal-list .choice").map((choice) => choice.text())).toEqual([
+      "All entry types",
+      "Article",
+    ]);
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
 
-    expect(wrapper.get(".trigger .about").text()).toBe("All entries");
-    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog · Article");
 
-    (checkboxes[0].element as HTMLInputElement).checked = false;
-    await checkboxes[0].trigger("change");
-    expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true);
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News · Article");
+
+    await wrapper.get(".choose-entry-types").trigger("click");
+    expect(wrapper.findAll(".modal-list .choice").map((choice) => choice.text())).toEqual([
+      "All entry types",
+      "Article",
+      "Video",
+    ]);
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[2].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News · Article, Video");
+
+    await wrapper.get(".choose-entry-types").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News");
+
+    await wrapper.get(".choose-entry-types").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+    expect(wrapper.get(".trigger .about").text()).toBe("Blog, News · Article");
+
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
+
+    expect(wrapper.get(".trigger .about").text()).toBe("News");
+
+    const siteBoxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await siteBoxes[2].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("News · French");
+
+    await siteBoxes[0].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("News");
+    expect((siteBoxes[0].element as HTMLInputElement).checked).toBe(true);
   });
 
   it("configures schedule triggers with a date and time, repeat interval, or custom cron", async () => {
@@ -718,7 +765,9 @@ describe("Edit page", () => {
     await enter(wrapper.get(".name"), "  Welcome flow  ");
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entrySaved");
-    await wrapper.findAll('.inspector input[type="checkbox"]')[1].trigger("change");
+    await wrapper.get(".choose-sections").trigger("click");
+    await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
+    await wrapper.get(".modal-apply").trigger("click");
     await addStep(wrapper, 0, "Transform");
     await enter(wrapper.get(".setting craft-input"), "Hello {{ entry.title }}");
 

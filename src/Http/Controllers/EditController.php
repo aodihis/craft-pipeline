@@ -63,20 +63,55 @@ final class EditController
                         ->all(),
                     'steps' => $pipeline->steps,
                 ],
-            'sections' => $this->options($this->sections->getAllSections()),
+            'sections' => $this->sectionOptions(),
             'entryTypes' => $this->options($this->entryTypes->getAllEntryTypes()),
             'sites' => $this->options($this->sites->getAllSites()),
         ]);
     }
 
     /**
-     * @param Collection<int, Section|EntryType|Site> $items
+     * @return list<array{id: int|null, name: string|null, handle: string|null, entryTypeIds: list<int>}>
+     */
+    private function sectionOptions(): array
+    {
+        return $this->sections
+            ->getAllSections()
+            ->map(fn(Section $section): array => [
+                'id' => $section->id,
+                'name' => $section->name,
+                'handle' => $section->handle,
+                'entryTypeIds' => $this->sectionEntryTypeIds($section),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function sectionEntryTypeIds(Section $section): array
+    {
+        $ids = [];
+
+        foreach ($section->getEntryTypes() as $type) {
+            if ($type->id === null) {
+                continue;
+            }
+
+            $ids[] = $type->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param Collection<int, EntryType|Site> $items
      * @return list<array{id: int|null, name: string|null, handle: string|null}>
      */
     private function options(Collection $items): array
     {
         return $items
-            ->map(static fn(Section|EntryType|Site $item): array => [
+            ->map(static fn(EntryType|Site $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
                 'handle' => $item->handle,

@@ -8,6 +8,10 @@ interface Option {
   handle: string;
 }
 
+interface SectionOption extends Option {
+  entryTypeIds?: number[];
+}
+
 type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
 
 type ScheduleFrequency = "once" | "hourly" | "daily" | "weekly" | "monthly" | "cron";
@@ -109,7 +113,7 @@ const props = withDefaults(
     dryRunUrl?: string | null;
     pipeline?: SavedPipeline | null;
     errors?: Record<string, string>;
-    sections?: Option[];
+    sections?: SectionOption[];
     entryTypes?: Option[];
     sites?: Option[];
   }>(),
@@ -311,38 +315,28 @@ const page = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLElement | null>(null);
 const search = ref("");
 const searchInput = ref<HTMLInputElement[]>([]);
+const filterModal = ref<"sections" | "entryTypes" | null>(null);
+const filterSearch = ref("");
+const draftFilterIds = ref<number[]>([]);
 
 const selectedTrigger = computed(() =>
   pipeline.triggers.find((trigger) => trigger.id === selected.value),
 );
 
-const entryFilters = computed(() => [
-  {
-    key: "sections" as const,
-    label: "Sections",
-    allLabel: "All sections",
-    help: "Leave on All to match every section.",
-    options: props.sections,
-  },
-  {
-    key: "entryTypes" as const,
-    label: "Entry types",
-    allLabel: "All entry types",
-    help: "Leave on All to match every entry type.",
-    options: props.entryTypes,
-  },
-  ...(props.sites.length > 0
-    ? [
-        {
-          key: "sites" as const,
-          label: "Sites",
-          allLabel: "All sites",
-          help: "Leave on All to match every site.",
-          options: props.sites,
-        },
-      ]
-    : []),
-]);
+const modalOptions = computed(() => {
+  if (!selectedTrigger.value || !filterModal.value) {
+    return [];
+  }
+
+  const source =
+    filterModal.value === "sections" ? props.sections : availableEntryTypes(selectedTrigger.value);
+
+  const query = filterSearch.value.trim().toLowerCase();
+
+  return query === ""
+    ? source
+    : source.filter((option) => option.name.toLowerCase().includes(query));
+});
 
 const panel = computed(() => {
   if (selectedTrigger.value) {
@@ -416,6 +410,7 @@ const tokens = computed(() => [
 
 watch(selected, () => {
   inserting.value = null;
+  filterModal.value = null;
 });
 
 const matches = computed(() => {
@@ -449,6 +444,19 @@ function isEntryTrigger(type: TriggerType): boolean {
 }
 
 /**
+ * Returns entry types belonging to the trigger's selected sections.
+ */
+function availableEntryTypes(trigger: Trigger): Option[] {
+  const allowedIds = new Set(
+    props.sections
+      .filter((section) => trigger.settings.sections.includes(section.id))
+      .flatMap((section) => section.entryTypeIds ?? []),
+  );
+
+  return props.entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+}
+
+/**
  * Returns a short human-readable summary of a trigger's settings.
  */
 function triggerSummary(trigger: Trigger): string {
@@ -457,13 +465,17 @@ function triggerSummary(trigger: Trigger): string {
   }
 
   if (isEntryTrigger(trigger.type)) {
+    if (trigger.settings.sections.length === 0) {
+      return "Select a section";
+    }
+
     const parts = [
       selectedNames(trigger.settings.sections, props.sections),
       selectedNames(trigger.settings.entryTypes, props.entryTypes),
       selectedNames(trigger.settings.sites, props.sites),
     ].filter((part) => part !== "");
 
-    return parts.length > 0 ? parts.join(" · ") : "All entries";
+    return parts.join(" · ");
   }
 
   const { frequency, runAt, time, dayOfWeek, dayOfMonth, cron } = trigger.settings;
@@ -501,20 +513,31 @@ function isValidDayOfMonth(day: number): boolean {
 }
 
 /**
+ * Resolves selected option IDs into option objects for display.
+ */
+function selectedOptions(ids: number[], options: Option[]): Option[] {
+  return ids.map(
+    (id) => options.find((option) => option.id === id) ?? { id, name: `#${id}`, handle: "" },
+  );
+}
+
+/**
  * Resolves selected option IDs into a comma-separated label list.
  */
 function selectedNames(ids: number[], options: Option[]): string {
-  if (ids.length === 0) {
-    return "";
-  }
-
-  return ids.map((id) => options.find((option) => option.id === id)?.name ?? `#${id}`).join(", ");
+  return selectedOptions(ids, options)
+    .map((option) => option.name)
+    .join(", ");
 }
 
 /**
  * Returns whether a trigger is ready or still needs setup.
  */
 function triggerStatus(trigger: Trigger): "ok" | "setup" {
+  if (isEntryTrigger(trigger.type)) {
+    return trigger.settings.sections.length > 0 ? "ok" : "setup";
+  }
+
   if (trigger.type !== "schedule") {
     return "ok";
   }
@@ -548,26 +571,9 @@ function triggerStatusLabel(trigger: Trigger): string {
 }
 
 /**
- * Clears an entry filter so it matches all items and keeps the "All" checkbox checked.
+ * Adds an ID to a list or removes it when already present.
  */
-function clearFilter(
-  trigger: Trigger,
-  key: "sections" | "entryTypes" | "sites",
-  event: Event,
-): void {
-  trigger.settings[key] = [];
-  (event.target as HTMLInputElement).checked = true;
-}
-
-/**
- * Toggles an ID inside a trigger's entry filter list.
- */
-function toggleFilterId(
-  trigger: Trigger,
-  key: "sections" | "entryTypes" | "sites",
-  id: number,
-): void {
-  const list = trigger.settings[key];
+function toggleId(list: number[], id: number): void {
   const index = list.indexOf(id);
 
   if (index === -1) {
@@ -575,6 +581,60 @@ function toggleFilterId(
   } else {
     list.splice(index, 1);
   }
+}
+
+/**
+ * Clears the site filter so it matches all sites and keeps the "All" checkbox checked.
+ */
+function clearSites(trigger: Trigger, event: Event): void {
+  trigger.settings.sites = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Opens the section or entry type picker modal with a draft copy of current selections.
+ */
+function openFilterModal(kind: "sections" | "entryTypes"): void {
+  if (!selectedTrigger.value) {
+    return;
+  }
+
+  filterModal.value = kind;
+  filterSearch.value = "";
+  draftFilterIds.value = [...selectedTrigger.value.settings[kind]];
+}
+
+/**
+ * Clears the draft entry type filter back to all and keeps the "All" checkbox checked.
+ */
+function clearDraftFilter(event: Event): void {
+  draftFilterIds.value = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Commits the modal's draft selection to the selected trigger.
+ */
+function applyFilterModal(): void {
+  if (!selectedTrigger.value || !filterModal.value) {
+    return;
+  }
+
+  if (filterModal.value === "sections") {
+    const previous = selectedTrigger.value.settings.sections;
+    const next = [...draftFilterIds.value];
+    const keptAllPrevious = previous.every((id) => next.includes(id));
+
+    selectedTrigger.value.settings.sections = next;
+
+    if (!keptAllPrevious || next.length === 0) {
+      selectedTrigger.value.settings.entryTypes = [];
+    }
+  } else {
+    selectedTrigger.value.settings.entryTypes = [...draftFilterIds.value];
+  }
+
+  filterModal.value = null;
 }
 
 /**
@@ -1380,28 +1440,79 @@ async function runDryRun(): Promise<void> {
                 </select>
               </craft-field>
               <template v-if="isEntryTrigger(selectedTrigger.type)">
+                <craft-field label="Sections" required>
+                  <div slot="input" class="filter-summary">
+                    <div v-if="selectedTrigger.settings.sections.length > 0" class="chips">
+                      <craft-badge
+                        v-for="section in selectedOptions(
+                          selectedTrigger.settings.sections,
+                          props.sections,
+                        )"
+                        :key="section.id"
+                      >
+                        {{ section.name }}
+                      </craft-badge>
+                    </div>
+                    <p v-else class="hint">No sections selected.</p>
+                    <craft-button
+                      type="button"
+                      class="choose-sections"
+                      @click="openFilterModal('sections')"
+                    >
+                      Select sections
+                    </craft-button>
+                  </div>
+                </craft-field>
                 <craft-field
-                  v-for="filter in entryFilters"
-                  :key="filter.key"
-                  :label="filter.label"
-                  :help-text="filter.help"
+                  label="Entry types"
+                  help-text="Leave on All to match every entry type in the selected sections."
+                >
+                  <div slot="input" class="filter-summary">
+                    <template v-if="selectedTrigger.settings.sections.length > 0">
+                      <div v-if="selectedTrigger.settings.entryTypes.length > 0" class="chips">
+                        <craft-badge
+                          v-for="entryType in selectedOptions(
+                            selectedTrigger.settings.entryTypes,
+                            props.entryTypes,
+                          )"
+                          :key="entryType.id"
+                        >
+                          {{ entryType.name }}
+                        </craft-badge>
+                      </div>
+                      <p v-else class="hint">All entry types</p>
+                      <craft-button
+                        type="button"
+                        class="choose-entry-types"
+                        @click="openFilterModal('entryTypes')"
+                      >
+                        Select entry types
+                      </craft-button>
+                    </template>
+                    <p v-else class="hint">Select a section first.</p>
+                  </div>
+                </craft-field>
+                <craft-field
+                  v-if="props.sites.length > 0"
+                  label="Sites"
+                  help-text="Leave on All to match every site."
                 >
                   <div slot="input" class="checklist">
                     <label class="choice">
                       <input
                         type="checkbox"
-                        :checked="selectedTrigger.settings[filter.key].length === 0"
-                        @change="clearFilter(selectedTrigger, filter.key, $event)"
+                        :checked="selectedTrigger.settings.sites.length === 0"
+                        @change="clearSites(selectedTrigger, $event)"
                       />
-                      {{ filter.allLabel }}
+                      All sites
                     </label>
-                    <label v-for="option in filter.options" :key="option.id" class="choice">
+                    <label v-for="site in props.sites" :key="site.id" class="choice">
                       <input
                         type="checkbox"
-                        :checked="selectedTrigger.settings[filter.key].includes(option.id)"
-                        @change="toggleFilterId(selectedTrigger, filter.key, option.id)"
+                        :checked="selectedTrigger.settings.sites.includes(site.id)"
+                        @change="toggleId(selectedTrigger.settings.sites, site.id)"
                       />
-                      {{ option.name }}
+                      {{ site.name }}
                     </label>
                   </div>
                 </craft-field>
@@ -1565,6 +1676,50 @@ async function runDryRun(): Promise<void> {
         <p v-else class="hint">Select a node to edit it, or press + to add a step.</p>
       </aside>
     </div>
+    <craft-dialog
+      class="filter-modal"
+      :open.prop="filterModal !== null"
+      :label="filterModal === 'sections' ? 'Select sections' : 'Select entry types'"
+      close-on-outside-click
+      @craft-hide="filterModal = null"
+    >
+      <div v-if="filterModal" class="modal-body">
+        <input
+          v-model="filterSearch"
+          class="native-input modal-search"
+          type="search"
+          :placeholder="filterModal === 'sections' ? 'Search sections' : 'Search entry types'"
+          :aria-label="filterModal === 'sections' ? 'Search sections' : 'Search entry types'"
+        />
+        <div class="checklist modal-list">
+          <label v-if="filterModal === 'entryTypes'" class="choice">
+            <input
+              type="checkbox"
+              :checked="draftFilterIds.length === 0"
+              @change="clearDraftFilter($event)"
+            />
+            All entry types
+          </label>
+          <label v-for="option in modalOptions" :key="option.id" class="choice">
+            <input
+              type="checkbox"
+              :checked="draftFilterIds.includes(option.id)"
+              @change="toggleId(draftFilterIds, option.id)"
+            />
+            {{ option.name }}
+          </label>
+          <p v-if="modalOptions.length === 0" class="hint">No matches.</p>
+        </div>
+      </div>
+      <div slot="footer" class="modal-footer">
+        <craft-button type="button" class="modal-cancel" @click="filterModal = null">
+          Cancel
+        </craft-button>
+        <craft-button type="button" variant="primary" class="modal-apply" @click="applyFilterModal">
+          Done
+        </craft-button>
+      </div>
+    </craft-dialog>
     <craft-visually-hidden role="status" aria-live="polite">{{
       announcement
     }}</craft-visually-hidden>
@@ -1968,6 +2123,46 @@ async function runDryRun(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.filter-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.filter-summary .hint {
+  margin: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 20rem;
+}
+
+.modal-search {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.modal-list {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .choice {
