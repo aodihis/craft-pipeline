@@ -410,14 +410,17 @@ describe("Edit page", () => {
     expect(wrapper.find(".attention").exists()).toBe(false);
   });
 
-  it("inserts trigger and earlier step data into a templated field", async () => {
+  it("inserts trigger and earlier step data into a templated field via the editor modal", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "HTTP request");
     await addStep(wrapper, 1, "Agent");
-    await wrapper.get(".insert").trigger("click");
+    expect(wrapper.find(".insert").exists()).toBe(false);
+    expect(wrapper.get(".setting craft-field").attributes("help-text")).toContain("Supports Twig");
 
-    const tokens = wrapper.findAll(".token").map((token) => token.text());
+    await wrapper.get(".open-editor").trigger("click");
+
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
 
     expect(tokens).toEqual([
       "{{ trigger.type }}",
@@ -426,12 +429,12 @@ describe("Edit page", () => {
       "{{ steps.http_request.body }}",
     ]);
 
-    await wrapper.findAll(".token")[3].trigger("click");
+    await wrapper.findAll(".editor-token")[3].trigger("click");
+    await wrapper.get(".editor-apply").trigger("click");
 
     expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
       "{{ steps.http_request.body }}",
     );
-    expect(wrapper.find(".tokens").exists()).toBe(false);
   });
 
   it("offers no step data for a step whose output is not defined", async () => {
@@ -439,9 +442,9 @@ describe("Edit page", () => {
 
     await addStep(wrapper, 0, "Send email");
     await addStep(wrapper, 1, "Agent");
-    await wrapper.get(".insert").trigger("click");
+    await wrapper.get(".open-editor").trigger("click");
 
-    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
       "{{ trigger.type }}",
       "{{ trigger.time }}",
     ]);
@@ -454,9 +457,9 @@ describe("Edit page", () => {
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entrySaved");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
-    await wrapper.get(".insert").trigger("click");
+    await wrapper.get(".open-editor").trigger("click");
 
-    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
       "{{ entry.id }}",
       "{{ entry.title }}",
       "{{ entry.slug }}",
@@ -504,8 +507,7 @@ describe("Edit page", () => {
 
     await addStep(wrapper, 0, "HTTP request");
     await addStep(wrapper, 1, "Agent");
-    await wrapper.get(".insert").trigger("click");
-    await wrapper.findAll(".token")[2].trigger("click");
+    await enter(wrapper.get(".setting craft-textarea"), "{{ steps.http_request.status }}");
     await wrapper.get(".move craft-button").trigger("click");
 
     expect(wrapper.get(".problem").text()).toContain("steps.http_request");
@@ -599,8 +601,6 @@ describe("Edit page", () => {
     await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
     await wrapper.get(".step-picker-apply").trigger("click");
 
-    await wrapper.get(".setting .insert").trigger("click");
-    await wrapper.findAll(".setting .token")[0].trigger("click");
     await enter(wrapper.get(".setting craft-input"), "New {{ trigger.type }}");
     await wrapper.get(".open-field-mapping").trigger("click");
     await wrapper.get(".mapping-input").setValue("Short {{ steps.missing.body }}");

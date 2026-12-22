@@ -333,7 +333,6 @@ const dryRunError = ref<string | null>(null);
 const dryRunResult = ref<DryRunResult | null>(null);
 
 const selected = ref<string | null>(null);
-const inserting = ref<string | null>(null);
 const adding = ref<number | null>(null);
 const dragging = ref<number | null>(null);
 const dropSlot = ref<number | null>(null);
@@ -511,7 +510,6 @@ const hasEarlierStepOutputs = computed(() =>
 );
 
 watch(selected, () => {
-  inserting.value = null;
   filterModal.value = null;
   stepPicker.value = null;
   fieldMappingOpen.value = false;
@@ -1010,14 +1008,14 @@ function formatToken(path: string, isExpression: boolean): string {
 }
 
 /**
- * Returns formatted data tokens for a step field.
+ * Returns the inline help text for a step field.
  */
-function tokensFor(field: Field): string[] {
-  const isExpression = field.editor === "expression";
+function fieldHelpText(field: Field): string | undefined {
+  if (field.help) {
+    return field.help;
+  }
 
-  return dataGroups.value.flatMap((group) =>
-    group.paths.map((path) => formatToken(path, isExpression)),
-  );
+  return field.plain ? undefined : "Supports Twig, e.g. {{ entry.title }} or {{ trigger.type }}.";
 }
 
 /**
@@ -1261,17 +1259,6 @@ function brokenRefs(step: Step, index: number): string[] {
   });
 
   return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
-}
-
-/**
- * Appends a data token to a setting of the selected step and closes the list.
- */
-function insertToken(key: string, token: string): void {
-  if (selectedStep.value) {
-    selectedStep.value.settings[key] = `${stringSetting(selectedStep.value, key)}${token}`;
-  }
-
-  inserting.value = null;
 }
 
 /**
@@ -2017,7 +2004,11 @@ async function runDryRun(): Promise<void> {
                     v-if="createEntryType(selectedStep)?.hasTitleField !== false"
                     class="setting"
                   >
-                    <craft-field label="Title" required>
+                    <craft-field
+                      label="Title"
+                      required
+                      help-text="Supports Twig, e.g. {{ entry.title }} or {{ trigger.type }}."
+                    >
                       <craft-input
                         slot="input"
                         :value.prop="stringSetting(selectedStep, 'title')"
@@ -2026,26 +2017,6 @@ async function runDryRun(): Promise<void> {
                         "
                       />
                     </craft-field>
-                    <div class="setting-actions">
-                      <button
-                        type="button"
-                        class="insert"
-                        @click="inserting = inserting === 'title' ? null : 'title'"
-                      >
-                        Insert data
-                      </button>
-                    </div>
-                    <div v-if="inserting === 'title'" class="tokens">
-                      <button
-                        v-for="token in tokensFor({ key: 'title', label: 'Title' })"
-                        :key="token"
-                        type="button"
-                        class="token"
-                        @click="insertToken('title', token)"
-                      >
-                        {{ token }}
-                      </button>
-                    </div>
                   </div>
                   <craft-field label="Fields">
                     <div slot="input" class="filter-summary">
@@ -2073,7 +2044,7 @@ async function runDryRun(): Promise<void> {
                 <craft-field
                   :label="field.label"
                   :required="!field.optional"
-                  :help-text="field.help"
+                  :help-text="fieldHelpText(field)"
                 >
                   <craft-textarea
                     v-if="field.editor"
@@ -2096,17 +2067,8 @@ async function runDryRun(): Promise<void> {
                     "
                   />
                 </craft-field>
-                <div v-if="!field.plain || field.editor" class="setting-actions">
+                <div v-if="field.editor" class="setting-actions">
                   <button
-                    v-if="!field.plain"
-                    type="button"
-                    class="insert"
-                    @click="inserting = inserting === field.key ? null : field.key"
-                  >
-                    Insert data
-                  </button>
-                  <button
-                    v-if="field.editor"
                     type="button"
                     class="open-editor"
                     @click="
@@ -2118,17 +2080,6 @@ async function runDryRun(): Promise<void> {
                     "
                   >
                     Open editor
-                  </button>
-                </div>
-                <div v-if="inserting === field.key" class="tokens">
-                  <button
-                    v-for="token in tokensFor(field)"
-                    :key="token"
-                    type="button"
-                    class="token"
-                    @click="insertToken(field.key, token)"
-                  >
-                    {{ token }}
                   </button>
                 </div>
               </div>
@@ -2682,7 +2633,6 @@ async function runDryRun(): Promise<void> {
   align-items: center;
 }
 
-.insert,
 .open-editor {
   align-self: flex-start;
   padding: 0;
