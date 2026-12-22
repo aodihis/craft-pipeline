@@ -26,6 +26,8 @@ it('sends an email rendered from Twig templates via Laravel mail', function (): 
                 'type' => 'sendEmail',
                 'settings' => [
                     'to' => 'alice@example.com, bob@example.com',
+                    'cc' => 'carol@example.com, dave@example.com',
+                    'bcc' => 'audit@example.com',
                     'subject' => "Pipeline {{ trigger.type }}\r\nAlert",
                     'body' => 'Triggered via {{ trigger.type }}',
                 ],
@@ -41,6 +43,8 @@ it('sends an email rendered from Twig templates via Laravel mail', function (): 
         ->and($run->steps()->first()->output)
         ->toBe([
             'to' => ['alice@example.com', 'bob@example.com'],
+            'cc' => ['carol@example.com', 'dave@example.com'],
+            'bcc' => ['audit@example.com'],
             'subject' => 'Pipeline manual Alert',
             'sent' => true,
         ]);
@@ -50,6 +54,9 @@ it('sends an email rendered from Twig templates via Laravel mail', function (): 
         static fn(PipelineMessage $mail): bool => (
             $mail->hasTo('alice@example.com')
             && $mail->hasTo('bob@example.com')
+            && $mail->hasCc('carol@example.com')
+            && $mail->hasCc('dave@example.com')
+            && $mail->hasBcc('audit@example.com')
             && $mail->envelope()->subject === 'Pipeline manual Alert'
             && $mail->body === 'Triggered via manual'
             && $mail->content()->htmlString === 'Triggered via manual'
@@ -74,6 +81,14 @@ it('rejects missing or invalid recipients and empty subjects', function (array $
 })->with([
     'missing recipients' => [['subject' => 'Hi'], 'At least one recipient email is required.'],
     'invalid recipient' => [['to' => 'not-an-email', 'subject' => 'Hi'], 'Invalid recipient email: not-an-email.'],
+    'invalid cc recipient' => [
+        ['to' => 'alice@example.com', 'cc' => 'bad-cc', 'subject' => 'Hi'],
+        'Invalid recipient email: bad-cc.',
+    ],
+    'invalid bcc recipient' => [
+        ['to' => 'alice@example.com', 'bcc' => 'bad-bcc', 'subject' => 'Hi'],
+        'Invalid recipient email: bad-bcc.',
+    ],
     'missing subject' => [['to' => 'alice@example.com', 'subject' => '   '], 'Email subject is required.'],
 ]);
 
@@ -89,6 +104,7 @@ it('previews the email without sending on dry run', function (): void {
                 'type' => 'sendEmail',
                 'settings' => [
                     'to' => ['alice@example.com'],
+                    'cc' => 'carol@example.com',
                     'subject' => 'Hello',
                     'body' => 'Preview body',
                 ],
@@ -105,6 +121,8 @@ it('previews the email without sending on dry run', function (): void {
         ->toBe([
             'dryRun' => true,
             'to' => ['alice@example.com'],
+            'cc' => ['carol@example.com'],
+            'bcc' => [],
             'subject' => 'Hello',
             'body' => 'Preview body',
             'sent' => false,

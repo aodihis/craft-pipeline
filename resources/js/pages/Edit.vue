@@ -256,7 +256,23 @@ const fieldsByType: Record<string, Field[]> = {
     { key: "body", label: "Body", optional: true, editor: "template" },
   ],
   sendEmail: [
-    { key: "to", label: "To" },
+    {
+      key: "to",
+      label: "To",
+      help: "Separate multiple addresses with commas. Supports Twig.",
+    },
+    {
+      key: "cc",
+      label: "CC",
+      optional: true,
+      help: "Separate multiple addresses with commas. Supports Twig.",
+    },
+    {
+      key: "bcc",
+      label: "BCC",
+      optional: true,
+      help: "Separate multiple addresses with commas. Supports Twig.",
+    },
     { key: "subject", label: "Subject" },
     { key: "body", label: "Body", optional: true, editor: "template" },
   ],
