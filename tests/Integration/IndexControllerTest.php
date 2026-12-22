@@ -137,7 +137,14 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBeArray()
         ->not->toBeEmpty()->and($new['sections'][0]['entryTypeIds'])->toBe([$entryType->id])->and(
             $new['entryTypes'],
-        )->toBeArray()->and($new['sites'])->toBeArray()
+        )->toBeArray()
+        ->not->toBeEmpty()->and($new['entryTypes'][0])->toHaveKeys([
+            'id',
+            'name',
+            'handle',
+            'hasTitleField',
+            'fields',
+        ])->and($new['authors'])->toBeArray()->and($new['sites'])->toBeArray()
         ->not->toBeEmpty()->and(array_keys($new['sites'][0]))->toBe(['id', 'name', 'handle']);
 
     expect(static fn() => app(EditController::class)(999_999))->toThrow(HttpException::class);

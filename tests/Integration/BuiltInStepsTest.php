@@ -176,6 +176,49 @@ it('fails when a condition expression is empty', function (): void {
     expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe('Expression cannot be empty.');
 });
 
+it('evaluates full Twig templates with if/else statements in continueIf', function (): void {
+    $passing = Pipeline::query()->create([
+        'name' => 'Complex Twig pass',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'check',
+                'type' => 'continueIf',
+                'settings' => ['expression' => '{% if 2 > 1 %}true{% else %}false{% endif %}'],
+            ],
+            ['handle' => 'out', 'type' => 'transform', 'settings' => ['value' => 'reached']],
+        ],
+    ]);
+
+    $passingTrigger = $passing->triggers()->create(['type' => TriggerType::Manual]);
+    $passingRun = app(Runner::class)->run($passingTrigger);
+
+    $stopping = Pipeline::query()->create([
+        'name' => 'Complex Twig stop',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'check',
+                'type' => 'continueIf',
+                'settings' => ['expression' => '{% if 1 > 2 %}true{% else %}false{% endif %}'],
+            ],
+            ['handle' => 'out', 'type' => 'transform', 'settings' => ['value' => 'unreachable']],
+        ],
+    ]);
+
+    $stoppingTrigger = $stopping->triggers()->create(['type' => TriggerType::Manual]);
+    $stoppingRun = app(Runner::class)->run($stoppingTrigger);
+
+    expect($passingRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($passingRun->steps()->where('handle', 'out')->first()?->output)
+        ->toBe(['value' => 'reached'])
+        ->and($stoppingRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($stoppingRun->steps()->where('handle', 'out')->exists())
+        ->toBeFalse();
+});
+
 it('never re-renders Twig syntax returned by an earlier step and blocks disallowed sandbox tags', function (): void {
     $pipeline = Pipeline::query()->create([
         'name' => 'Single pass',

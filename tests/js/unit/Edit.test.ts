@@ -18,12 +18,31 @@ const props = {
     { id: 2, name: "News", handle: "news", entryTypeIds: [11] },
   ],
   entryTypes: [
-    { id: 10, name: "Article", handle: "article" },
-    { id: 11, name: "Video", handle: "video" },
+    {
+      id: 10,
+      name: "Article",
+      handle: "article",
+      hasTitleField: true,
+      fields: [
+        { handle: "summary", name: "Summary" },
+        { handle: "body", name: "Body" },
+      ],
+    },
+    {
+      id: 11,
+      name: "Video",
+      handle: "video",
+      hasTitleField: true,
+      fields: [{ handle: "videoUrl", name: "Video URL" }],
+    },
   ],
   sites: [
     { id: 1, name: "Default", handle: "default" },
     { id: 2, name: "French", handle: "fr" },
+  ],
+  authors: [
+    { id: 5, name: "Ada Lovelace", handle: "ada" },
+    { id: 6, name: "Grace Hopper", handle: "grace" },
   ],
 };
 
@@ -535,6 +554,126 @@ describe("Edit page", () => {
     expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
       "{{ trigger.type }}",
     );
+  });
+
+  it("configures create entry via single-select modals for section, entry type, optional author, and field mapping", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await enter(wrapper.get(".name"), "Create flow");
+    await addStep(wrapper, 0, "Create entry");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.find(".choose-step-entry-type").exists()).toBe(false);
+
+    await wrapper.get(".choose-step-section").trigger("click");
+    await wrapper.get(".step-picker-modal .modal-search").setValue("bl");
+    expect(wrapper.findAll(".step-picker-modal .choice")).toHaveLength(1);
+    await wrapper.get(".step-picker-cancel").trigger("click");
+
+    await wrapper.get(".choose-step-section").trigger("click");
+    await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
+    await wrapper.get(".step-picker-apply").trigger("click");
+
+    await wrapper.get(".choose-step-entry-type").trigger("click");
+    expect(wrapper.findAll(".step-picker-modal .choice").map((choice) => choice.text())).toEqual([
+      "Article",
+    ]);
+    await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
+    await wrapper.get(".step-picker-apply").trigger("click");
+
+    await wrapper.get(".choose-step-author").trigger("click");
+    expect(wrapper.findAll(".step-picker-modal .choice").map((choice) => choice.text())).toEqual([
+      "None",
+      "Ada Lovelace",
+      "Grace Hopper",
+    ]);
+    await wrapper.findAll('.step-picker-modal input[type="radio"]')[1].trigger("change");
+    await wrapper.get(".step-picker-apply").trigger("click");
+
+    await wrapper.get(".choose-step-author").trigger("click");
+    await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
+    await wrapper.get(".step-picker-apply").trigger("click");
+
+    await wrapper.get(".setting .insert").trigger("click");
+    await wrapper.findAll(".setting .token")[0].trigger("click");
+    await enter(wrapper.get(".setting craft-input"), "New {{ trigger.type }}");
+    await wrapper.get(".open-field-mapping").trigger("click");
+    await wrapper.get(".mapping-input").setValue("Short {{ steps.missing.body }}");
+    await wrapper.get(".mapping-apply").trigger("click");
+    expect(wrapper.get(".problem").text()).toContain("steps.missing");
+
+    await wrapper.get(".open-field-mapping").trigger("click");
+    await wrapper.get(".mapping-input").setValue("Short summary");
+    await wrapper.get(".mapping-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          {
+            handle: "create_entry",
+            type: "createEntry",
+            settings: {
+              section: 1,
+              entryType: 10,
+              title: "New {{ trigger.type }}",
+              fields: { summary: "Short summary" },
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+
+    await wrapper.get(".open-field-mapping").trigger("click");
+    await wrapper.get(".clear-mapped-field").trigger("click");
+    await wrapper.get(".mapping-apply").trigger("click");
+
+    await wrapper.get(".choose-step-section").trigger("click");
+    await wrapper.findAll('.step-picker-modal input[type="radio"]')[1].trigger("change");
+    await wrapper.get(".step-picker-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+  });
+
+  it("loads createEntry steps saved with string handles and detects broken refs inside nested arrays", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 8,
+        saveUrl: "/admin/pipeline/8",
+        pipeline: {
+          id: 8,
+          name: "Handle load",
+          enabled: true,
+          triggers: [{ id: 1, type: "manual", settings: {} }],
+          steps: [
+            {
+              handle: "create_entry",
+              type: "createEntry",
+              settings: {
+                section: "blog",
+                entryType: "article",
+                title: "Hi",
+                fields: { specs: [{ val: "{{ steps.missing.body }}" }] },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    await wrapper.get(".node:not(.trigger)").trigger("click");
+    expect(wrapper.get(".problem").text()).toContain("steps.missing");
   });
 
   it("duplicates a step with its settings after the original", async () => {

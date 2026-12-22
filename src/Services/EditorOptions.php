@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace aodihis\craftpipeline\Services;
+
+use CraftCms\Cms\Entry\Data\EntryType;
+use CraftCms\Cms\Entry\EntryTypes;
+use CraftCms\Cms\Section\Data\Section;
+use CraftCms\Cms\Section\Sections;
+use CraftCms\Cms\Site\Data\Site;
+use CraftCms\Cms\Site\Sites;
+use CraftCms\Cms\User\Elements\User;
+use Illuminate\Container\Attributes\Scoped;
+
+/**
+ * Loads Craft sections, entry types, sites and authors for the pipeline editor.
+ */
+#[Scoped]
+final class EditorOptions
+{
+    public function __construct(
+        private readonly Sections $sections,
+        private readonly EntryTypes $entryTypes,
+        private readonly Sites $sites,
+        private readonly FieldSchema $fieldSchema,
+    ) {}
+
+    /**
+     * @return list<array{id: int|null, name: string|null, handle: string|null, entryTypeIds: list<int>}>
+     */
+    public function sections(): array
+    {
+        return $this->sections
+            ->getAllSections()
+            ->map(fn(Section $section): array => [
+                'id' => $section->id,
+                'name' => $section->name,
+                'handle' => $section->handle,
+                'entryTypeIds' => $this->sectionEntryTypeIds($section),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{
+     *     id: int|null,
+     *     name: string|null,
+     *     handle: string|null,
+     *     hasTitleField: bool,
+     *     fields: list<array<string, mixed>>,
+     * }>
+     */
+    public function entryTypes(): array
+    {
+        return $this->entryTypes
+            ->getAllEntryTypes()
+            ->map(fn(EntryType $entryType): array => [
+                'id' => $entryType->id,
+                'name' => $entryType->name,
+                'handle' => $entryType->handle,
+                'hasTitleField' => $entryType->hasTitleField,
+                'fields' => $this->fieldSchema->forEntryType($entryType),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{id: int|null, name: string|null, handle: string|null}>
+     */
+    public function sites(): array
+    {
+        return $this->sites
+            ->getAllSites()
+            ->map(static fn(Site $site): array => [
+                'id' => $site->id,
+                'name' => $site->name,
+                'handle' => $site->handle,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{id: int, name: string, handle: string}>
+     */
+    public function authors(): array
+    {
+        $authors = [];
+
+        foreach (User::find()->all() as $user) {
+            if ($user->id === null) {
+                continue;
+            }
+
+            $authors[] = [
+                'id' => $user->id,
+                'name' => $user->getName(),
+                'handle' => $user->username ?? $user->email ?? (string) $user->id,
+            ];
+        }
+
+        return $authors;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function sectionEntryTypeIds(Section $section): array
+    {
+        $ids = [];
+
+        foreach ($section->getEntryTypes() as $type) {
+            if ($type->id === null) {
+                continue;
+            }
+
+            $ids[] = $type->id;
+        }
+
+        return $ids;
+    }
+}

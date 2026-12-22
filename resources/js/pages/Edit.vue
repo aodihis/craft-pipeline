@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import FieldMappingModal from "../components/FieldMappingModal.vue";
+import type { DataGroup, EntryFieldOption } from "../components/FieldMappingModal.vue";
 
 interface Option {
   id: number;
@@ -10,6 +12,11 @@ interface Option {
 
 interface SectionOption extends Option {
   entryTypeIds?: number[];
+}
+
+interface EntryTypeOption extends Option {
+  hasTitleField?: boolean;
+  fields?: EntryFieldOption[];
 }
 
 type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
@@ -97,10 +104,10 @@ interface Field {
   help?: string;
 }
 
-interface DataGroup {
+interface EditorTarget {
+  key: string;
   label: string;
-  hint?: string;
-  paths: string[];
+  editor: "expression" | "template";
 }
 
 interface StepType {
@@ -122,8 +129,9 @@ const props = withDefaults(
     pipeline?: SavedPipeline | null;
     errors?: Record<string, string>;
     sections?: SectionOption[];
-    entryTypes?: Option[];
+    entryTypes?: EntryTypeOption[];
     sites?: Option[];
+    authors?: Option[];
   }>(),
   {
     saveUrl: "",
@@ -134,6 +142,7 @@ const props = withDefaults(
     sections: () => [],
     entryTypes: () => [],
     sites: () => [],
+    authors: () => [],
   },
 );
 
@@ -233,7 +242,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "expression",
       label: "Expression",
       editor: "expression",
-      help: "Twig expression without {{ }}, e.g. entry.title != ''",
+      help: "Twig expression (e.g. entry.title != '') or full Twig template returning true/1.",
     },
   ],
   transform: [
@@ -248,11 +257,7 @@ const fieldsByType: Record<string, Field[]> = {
     { key: "section", label: "Section", plain: true },
     { key: "limit", label: "Limit", plain: true },
   ],
-  createEntry: [
-    { key: "section", label: "Section", plain: true },
-    { key: "title", label: "Title" },
-    { key: "authorId", label: "Author ID", plain: true, optional: true },
-  ],
+  createEntry: [],
   updateEntry: [
     { key: "entry", label: "Entry", optional: true },
     { key: "title", label: "Title", optional: true },
@@ -340,7 +345,11 @@ const searchInput = ref<HTMLInputElement[]>([]);
 const filterModal = ref<"sections" | "entryTypes" | null>(null);
 const filterSearch = ref("");
 const draftFilterIds = ref<number[]>([]);
-const editorField = ref<Field | null>(null);
+const stepPicker = ref<"section" | "entryType" | "author" | null>(null);
+const stepPickerSearch = ref("");
+const stepPickerDraft = ref<number | null>(null);
+const fieldMappingOpen = ref(false);
+const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
 
 const selectedTrigger = computed(() =>
@@ -360,6 +369,40 @@ const modalOptions = computed(() => {
   return query === ""
     ? source
     : source.filter((option) => option.name.toLowerCase().includes(query));
+});
+
+const stepPickerOptions = computed<Option[]>(() => {
+  if (!selectedStep.value || !stepPicker.value) {
+    return [];
+  }
+
+  let source: Option[] = [];
+
+  if (stepPicker.value === "section") {
+    source = props.sections;
+  } else if (stepPicker.value === "entryType") {
+    source = createEntryAvailableTypes(selectedStep.value);
+  } else {
+    source = props.authors;
+  }
+
+  const query = stepPickerSearch.value.trim().toLowerCase();
+
+  return query === ""
+    ? source
+    : source.filter((option) => option.name.toLowerCase().includes(query));
+});
+
+const stepPickerLabel = computed(() => {
+  if (stepPicker.value === "section") {
+    return "Select section";
+  }
+
+  if (stepPicker.value === "entryType") {
+    return "Select entry type";
+  }
+
+  return "Select author";
 });
 
 const panel = computed(() => {
@@ -392,6 +435,17 @@ const statuses = computed(() =>
   pipeline.steps.map((step, index) => {
     if (handleError(step) || brokenRefs(step, index).length > 0) {
       return "error";
+    }
+
+    if (step.type === "createEntry") {
+      const section = createEntrySection(step);
+      const entryType = createEntryType(step);
+
+      if (!section || !entryType) {
+        return "setup";
+      }
+
+      return entryType.hasTitleField !== false && !hasSettingValue(step, "title") ? "setup" : "ok";
     }
 
     return fieldsFor(step).some((field) => !field.optional && !hasSettingValue(step, field.key))
@@ -459,6 +513,8 @@ const hasEarlierStepOutputs = computed(() =>
 watch(selected, () => {
   inserting.value = null;
   filterModal.value = null;
+  stepPicker.value = null;
+  fieldMappingOpen.value = false;
   editorField.value = null;
 });
 
@@ -965,15 +1021,182 @@ function tokensFor(field: Field): string[] {
 }
 
 /**
- * Opens the full-size editor modal for a step field.
+ * Finds an option by numeric ID or string handle.
  */
-function openFieldEditor(field: Field): void {
+function findOptionByRef<T extends Option>(options: T[], value: unknown): T | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  const numeric = typeof value === "number" ? value : Number(value);
+
+  if (Number.isInteger(numeric) && numeric > 0) {
+    return options.find((option) => option.id === numeric) ?? null;
+  }
+
+  return typeof value === "string"
+    ? (options.find((option) => option.handle === value) ?? null)
+    : null;
+}
+
+/**
+ * Returns the selected section option for a Create entry step.
+ */
+function createEntrySection(step: Step): SectionOption | null {
+  return findOptionByRef(props.sections, step.settings.section);
+}
+
+/**
+ * Returns the entry types available for a Create entry step's selected section.
+ */
+function createEntryAvailableTypes(step: Step): EntryTypeOption[] {
+  const section = createEntrySection(step);
+
+  if (!section) {
+    return [];
+  }
+
+  const allowedIds = new Set(section.entryTypeIds ?? []);
+
+  return props.entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+}
+
+/**
+ * Returns the selected entry type option for a Create entry step.
+ */
+function createEntryType(step: Step): EntryTypeOption | null {
+  return findOptionByRef(createEntryAvailableTypes(step), step.settings.entryType);
+}
+
+/**
+ * Returns the selected author option for a Create entry step, or null when unset.
+ */
+function createEntryAuthor(step: Step): Option | null {
+  return findOptionByRef(props.authors, step.settings.authorId);
+}
+
+/**
+ * Opens the single-select picker modal for a Create entry step's section, entry type or author.
+ */
+function openStepPicker(kind: "section" | "entryType" | "author"): void {
   if (!selectedStep.value) {
     return;
   }
 
-  editorField.value = field;
-  editorDraft.value = stringSetting(selectedStep.value, field.key);
+  stepPicker.value = kind;
+  stepPickerSearch.value = "";
+
+  if (kind === "section") {
+    stepPickerDraft.value = createEntrySection(selectedStep.value)?.id ?? null;
+  } else if (kind === "entryType") {
+    stepPickerDraft.value = createEntryType(selectedStep.value)?.id ?? null;
+  } else {
+    stepPickerDraft.value = createEntryAuthor(selectedStep.value)?.id ?? null;
+  }
+}
+
+/**
+ * Commits the single-select picker modal choice to the selected Create entry step.
+ */
+function applyStepPicker(): void {
+  if (!selectedStep.value || !stepPicker.value) {
+    return;
+  }
+
+  const step = selectedStep.value;
+
+  if (stepPicker.value === "section") {
+    const previousId = createEntrySection(step)?.id ?? null;
+
+    step.settings.section = stepPickerDraft.value;
+
+    if (stepPickerDraft.value !== previousId) {
+      const allowed = new Set(createEntrySection(step)?.entryTypeIds ?? []);
+      const currentTypeId = createEntryType(step)?.id ?? null;
+
+      if (currentTypeId === null || !allowed.has(currentTypeId)) {
+        delete step.settings.entryType;
+        delete step.settings.fields;
+      }
+    }
+  } else if (stepPicker.value === "entryType") {
+    step.settings.entryType = stepPickerDraft.value;
+
+    const validHandles = new Set(
+      (createEntryType(step)?.fields ?? []).map((field) => field.handle),
+    );
+
+    const existing = step.settings.fields;
+
+    if (existing && typeof existing === "object" && !Array.isArray(existing)) {
+      const nextFields: Record<string, unknown> = {};
+
+      for (const [handle, value] of Object.entries(existing)) {
+        if (validHandles.has(handle)) {
+          nextFields[handle] = value;
+        }
+      }
+
+      if (Object.keys(nextFields).length > 0) {
+        step.settings.fields = nextFields;
+      } else {
+        delete step.settings.fields;
+      }
+    }
+  } else if (stepPickerDraft.value === null) {
+    delete step.settings.authorId;
+  } else {
+    step.settings.authorId = stepPickerDraft.value;
+  }
+
+  stepPicker.value = null;
+}
+
+/**
+ * Returns the mapped custom fields object on a step.
+ */
+function stepFieldsMap(step: Step): Record<string, unknown> {
+  const fields = step.settings.fields;
+
+  return fields && typeof fields === "object" && !Array.isArray(fields)
+    ? (fields as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * Returns the handles of mapped custom fields on a Create entry step.
+ */
+function mappedFieldHandles(step: Step): string[] {
+  return Object.keys(stepFieldsMap(step));
+}
+
+/**
+ * Applies mapped fields from the FieldMappingModal to the selected step.
+ */
+function applyFieldMapping(fields: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  if (Object.keys(fields).length > 0) {
+    selectedStep.value.settings.fields = fields;
+  } else {
+    delete selectedStep.value.settings.fields;
+  }
+
+  fieldMappingOpen.value = false;
+}
+
+/**
+ * Opens the full-size editor modal for a step field.
+ */
+function openFieldEditor(target: EditorTarget): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  editorField.value = target;
+  editorDraft.value = stringSetting(selectedStep.value, target.key);
 }
 
 /**
@@ -1000,19 +1223,10 @@ function applyFieldEditor(): void {
 }
 
 /**
- * Returns the steps a step's settings read from that are not earlier in the pipeline.
+ * Extracts Twig step handles referenced inside any string or nested array/object value.
  */
-function brokenRefs(step: Step, index: number): string[] {
-  const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
-
-  const refs = Object.entries(step.settings).flatMap(([key, value]) => {
-    if (typeof value !== "string") {
-      return [];
-    }
-
-    const isExpression =
-      fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
-
+function extractStepRefs(value: unknown, isExpression = false): string[] {
+  if (typeof value === "string") {
     const sources = isExpression
       ? [value]
       : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
@@ -1020,6 +1234,30 @@ function brokenRefs(step: Step, index: number): string[] {
     return sources.flatMap((source) =>
       [...source.matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
     );
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => extractStepRefs(item));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.values(value).flatMap((item) => extractStepRefs(item));
+  }
+
+  return [];
+}
+
+/**
+ * Returns the steps a step's settings read from that are not earlier in the pipeline.
+ */
+function brokenRefs(step: Step, index: number): string[] {
+  const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
+
+  const refs = Object.entries(step.settings).flatMap(([key, value]) => {
+    const isExpression =
+      fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
+
+    return extractStepRefs(value, isExpression);
   });
 
   return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
@@ -1722,6 +1960,115 @@ async function runDryRun(): Promise<void> {
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
+              <template v-if="selectedStep.type === 'createEntry'">
+                <craft-field label="Section" required>
+                  <div slot="input" class="filter-summary">
+                    <craft-badge v-if="createEntrySection(selectedStep)">
+                      {{ createEntrySection(selectedStep)?.name }}
+                    </craft-badge>
+                    <p v-else class="hint">No section selected.</p>
+                    <craft-button
+                      type="button"
+                      class="choose-step-section"
+                      @click="openStepPicker('section')"
+                    >
+                      Select section
+                    </craft-button>
+                  </div>
+                </craft-field>
+                <craft-field label="Entry type" required>
+                  <div slot="input" class="filter-summary">
+                    <template v-if="createEntrySection(selectedStep)">
+                      <craft-badge v-if="createEntryType(selectedStep)">
+                        {{ createEntryType(selectedStep)?.name }}
+                      </craft-badge>
+                      <p v-else class="hint">No entry type selected.</p>
+                      <craft-button
+                        type="button"
+                        class="choose-step-entry-type"
+                        @click="openStepPicker('entryType')"
+                      >
+                        Select entry type
+                      </craft-button>
+                    </template>
+                    <p v-else class="hint">Select a section first.</p>
+                  </div>
+                </craft-field>
+                <craft-field
+                  label="Author"
+                  help-text="Optional. Leave empty to use the triggering entry's author."
+                >
+                  <div slot="input" class="filter-summary">
+                    <craft-badge v-if="createEntryAuthor(selectedStep)">
+                      {{ createEntryAuthor(selectedStep)?.name }}
+                    </craft-badge>
+                    <p v-else class="hint">None</p>
+                    <craft-button
+                      type="button"
+                      class="choose-step-author"
+                      @click="openStepPicker('author')"
+                    >
+                      Select author
+                    </craft-button>
+                  </div>
+                </craft-field>
+                <template v-if="createEntryType(selectedStep)">
+                  <div
+                    v-if="createEntryType(selectedStep)?.hasTitleField !== false"
+                    class="setting"
+                  >
+                    <craft-field label="Title" required>
+                      <craft-input
+                        slot="input"
+                        :value.prop="stringSetting(selectedStep, 'title')"
+                        @input="
+                          selectedStep.settings.title = ($event.target as HTMLInputElement).value
+                        "
+                      />
+                    </craft-field>
+                    <div class="setting-actions">
+                      <button
+                        type="button"
+                        class="insert"
+                        @click="inserting = inserting === 'title' ? null : 'title'"
+                      >
+                        Insert data
+                      </button>
+                    </div>
+                    <div v-if="inserting === 'title'" class="tokens">
+                      <button
+                        v-for="token in tokensFor({ key: 'title', label: 'Title' })"
+                        :key="token"
+                        type="button"
+                        class="token"
+                        @click="insertToken('title', token)"
+                      >
+                        {{ token }}
+                      </button>
+                    </div>
+                  </div>
+                  <craft-field label="Fields">
+                    <div slot="input" class="filter-summary">
+                      <div v-if="mappedFieldHandles(selectedStep).length > 0" class="chips">
+                        <craft-badge
+                          v-for="handle in mappedFieldHandles(selectedStep)"
+                          :key="handle"
+                        >
+                          {{ handle }}
+                        </craft-badge>
+                      </div>
+                      <p v-else class="hint">No fields mapped.</p>
+                      <craft-button
+                        type="button"
+                        class="open-field-mapping"
+                        @click="fieldMappingOpen = true"
+                      >
+                        Map fields
+                      </craft-button>
+                    </div>
+                  </craft-field>
+                </template>
+              </template>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
                 <craft-field
                   :label="field.label"
@@ -1762,7 +2109,13 @@ async function runDryRun(): Promise<void> {
                     v-if="field.editor"
                     type="button"
                     class="open-editor"
-                    @click="openFieldEditor(field)"
+                    @click="
+                      openFieldEditor({
+                        key: field.key,
+                        label: field.label,
+                        editor: field.editor,
+                      })
+                    "
                   >
                     Open editor
                   </button>
@@ -1859,6 +2212,67 @@ async function runDryRun(): Promise<void> {
       </div>
     </craft-dialog>
     <craft-dialog
+      class="step-picker-modal"
+      :open.prop="stepPicker !== null"
+      :label="stepPickerLabel"
+      close-on-outside-click
+      @craft-hide="stepPicker = null"
+    >
+      <div v-if="stepPicker" class="modal-body">
+        <input
+          v-model="stepPickerSearch"
+          class="native-input modal-search"
+          type="search"
+          placeholder="Search"
+          aria-label="Search"
+        />
+        <div class="checklist modal-list">
+          <label v-if="stepPicker === 'author'" class="choice">
+            <input
+              type="radio"
+              name="step-picker-choice"
+              :checked="stepPickerDraft === null"
+              @change="stepPickerDraft = null"
+            />
+            None
+          </label>
+          <label v-for="option in stepPickerOptions" :key="option.id" class="choice">
+            <input
+              type="radio"
+              name="step-picker-choice"
+              :checked="stepPickerDraft === option.id"
+              @change="stepPickerDraft = option.id"
+            />
+            {{ option.name }}
+          </label>
+          <p v-if="stepPickerOptions.length === 0" class="hint">No matches.</p>
+        </div>
+      </div>
+      <div slot="footer" class="modal-footer">
+        <craft-button type="button" class="step-picker-cancel" @click="stepPicker = null">
+          Cancel
+        </craft-button>
+        <craft-button
+          type="button"
+          variant="primary"
+          class="step-picker-apply"
+          @click="applyStepPicker"
+        >
+          Done
+        </craft-button>
+      </div>
+    </craft-dialog>
+    <FieldMappingModal
+      v-if="selectedStep && createEntryType(selectedStep)"
+      :open="fieldMappingOpen"
+      :entry-type-name="createEntryType(selectedStep)!.name"
+      :fields="createEntryType(selectedStep)!.fields ?? []"
+      :model-value="stepFieldsMap(selectedStep)"
+      :data-groups="dataGroups"
+      @close="fieldMappingOpen = false"
+      @apply="applyFieldMapping"
+    />
+    <craft-dialog
       class="editor-modal"
       :open.prop="editorField !== null"
       :label="editorField?.label ?? ''"
@@ -1868,8 +2282,9 @@ async function runDryRun(): Promise<void> {
       <div v-if="editorField" class="editor-modal-body">
         <p class="hint editor-syntax-hint">
           <template v-if="editorField.editor === 'expression'">
-            Write a Twig expression (no <code>&#123;&#123; &#125;&#125;</code> needed). Example:
-            <code>entry.title != ''</code>
+            Write a Twig expression (e.g. <code>entry.title != ''</code>) or a full Twig template
+            using
+            <code>&#123;% if ... %&#125;true&#123;% else %&#125;false&#123;% endif %&#125;</code>.
           </template>
           <template v-else>
             Write a Twig template using <code>&#123;&#123; ... &#125;&#125;</code> for values or

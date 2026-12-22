@@ -19,6 +19,7 @@ final class EntryWriter
 {
     public function __construct(
         private readonly Twig $twig,
+        private readonly FieldNormalizer $normalizer,
     ) {}
 
     /**
@@ -45,7 +46,7 @@ final class EntryWriter
         }
 
         if ($rendered['fields'] !== []) {
-            $entry->setFieldValues($rendered['fields']);
+            $entry->setFieldValues($this->normalizer->forEntry($entry, $rendered['fields']));
         }
     }
 

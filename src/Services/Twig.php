@@ -29,23 +29,33 @@ final class Twig
             throw new InvalidArgumentException('Expression cannot be empty.');
         }
 
+        if (str_contains($trimmed, '{%') || str_contains($trimmed, '{{')) {
+            $result = trim($this->render($trimmed, $context));
+
+            return $result !== '' && !in_array(strtolower($result), ['0', 'false', 'no', 'off', 'null'], strict: true);
+        }
+
         $result = $this->render("{% if ({$trimmed}) %}1{% endif %}", $context);
 
         return trim($result) === '1';
     }
 
     /**
-     * Renders string values in a map once against the run context.
+     * Renders string values in a map recursively once against the run context.
      *
-     * @param array<string, mixed> $values
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
      */
     public function renderValues(array $values, RunContext $context): array
     {
         $rendered = [];
 
         foreach ($values as $key => $value) {
-            $rendered[$key] = is_string($value) ? $this->render($value, $context) : $value;
+            $rendered[$key] = match (true) {
+                is_string($value) => $this->render($value, $context),
+                is_array($value) => $this->renderValues($value, $context),
+                default => $value,
+            };
         }
 
         return $rendered;
