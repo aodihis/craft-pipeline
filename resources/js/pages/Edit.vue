@@ -1256,9 +1256,14 @@ async function runDryRun(): Promise<void> {
               :title="triggerStatusLabel(trigger)"
             />
           </button>
-          <button type="button" class="add-trigger" @click="addTrigger">
+          <button
+            type="button"
+            class="add-trigger"
+            aria-label="Add trigger"
+            title="Add trigger"
+            @click="addTrigger"
+          >
             <craft-icon name="plus" />
-            Add trigger
           </button>
         </div>
         <template v-for="index in slots" :key="pipeline.steps[index]?.id ?? 'end'">
@@ -1610,7 +1615,7 @@ async function runDryRun(): Promise<void> {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2rem 1rem;
+  padding: 2rem 3rem;
   border: 1px solid var(--c-color-border-quiet);
   border-radius: 8px;
   background-image: radial-gradient(var(--c-color-neutral-border-normal) 1px, transparent 1px);
@@ -1733,7 +1738,8 @@ async function runDryRun(): Promise<void> {
   background: var(--c-color-neutral-border-normal);
 }
 
-.add {
+.add,
+.add-trigger {
   display: grid;
   place-items: center;
   width: 1.75rem;
@@ -1750,7 +1756,9 @@ async function runDryRun(): Promise<void> {
 }
 
 .connector:hover .add,
-.add:focus-visible {
+.add:focus-visible,
+.triggers:hover .add-trigger,
+.add-trigger:focus-visible {
   opacity: 1;
   transform: scale(1.1);
 }
@@ -1940,6 +1948,7 @@ async function runDryRun(): Promise<void> {
 }
 
 .triggers {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1948,22 +1957,11 @@ async function runDryRun(): Promise<void> {
 }
 
 .add-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.75rem 1rem;
-  color: var(--c-text-quiet);
-  background: var(--c-surface-raised);
-  border: 2px dashed var(--c-color-neutral-border-normal);
-  border-radius: var(--c-radius-lg);
-  cursor: pointer;
-}
-
-.add-trigger:hover,
-.add-trigger:focus-visible {
-  color: var(--c-text-normal);
-  border-color: var(--c-color-accent-border-loud);
+  position: absolute;
+  inset-inline-start: calc(100% + 0.5rem);
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
 }
 
 .checklist {
