@@ -397,7 +397,7 @@ describe("Edit page", () => {
   it("flags steps that still need setup and clears the flag once filled in", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Transform");
 
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
     expect(wrapper.get(".attention").text()).toBe("1 step needs attention");
@@ -414,9 +414,9 @@ describe("Edit page", () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "HTTP request");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "Transform");
     expect(wrapper.find(".insert").exists()).toBe(false);
-    expect(wrapper.get(".setting craft-field").attributes("help-text")).toContain("Supports Twig");
+    expect(wrapper.get(".setting craft-field").attributes("help-text")).toContain("Twig");
 
     await wrapper.get(".open-editor").trigger("click");
 
@@ -441,7 +441,7 @@ describe("Edit page", () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Send email");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "Transform");
     await wrapper.get(".open-editor").trigger("click");
 
     expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
@@ -453,7 +453,7 @@ describe("Edit page", () => {
   it("offers entry data only for entry triggers", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Transform");
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("entrySaved");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
@@ -506,7 +506,7 @@ describe("Edit page", () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "HTTP request");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "Transform");
     await enter(wrapper.get(".setting craft-textarea"), "{{ steps.http_request.status }}");
     await wrapper.get(".move craft-button").trigger("click");
 
@@ -727,20 +727,20 @@ describe("Edit page", () => {
   it("duplicates a step with its settings after the original", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "Transform");
 
-    const prompt = wrapper.get(".setting craft-textarea");
+    const value = wrapper.get(".setting craft-textarea");
 
-    await enter(prompt, "Hello");
+    await enter(value, "Hello");
     await wrapper
       .findAll(".inspector craft-button")
       .find((b) => b.text().includes("Duplicate"))
       ?.trigger("click");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Agent"]);
+    expect(labels(wrapper)).toEqual(["Transform", "Transform"]);
     expect(wrapper.findAll(".node:not(.trigger) .kind").map((n) => n.text())).toEqual([
-      "agent",
-      "agent_2",
+      "transform",
+      "transform_2",
     ]);
     expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
       "Hello",
@@ -1191,5 +1191,86 @@ describe("Edit page", () => {
 
     await enter(wrapper.get(".name"), "  Notify editors  ");
     expect(wrapper.getComponent(Head).props("title")).toBe("Notify editors");
+  });
+
+  it("configures Agent steps via modal and exposes dynamic text, json, and schema outputs to later steps", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        ai: {
+          defaultProvider: "openai",
+          defaultModel: "gpt-4o",
+          providers: [
+            {
+              handle: "openai",
+              driver: "openai",
+              missingKey: false,
+              models: [{ value: "gpt-4o", hint: "Default" }],
+            },
+            {
+              handle: "anthropic",
+              driver: "anthropic",
+              missingKey: false,
+              models: [{ value: "claude-sonnet", hint: "Default" }],
+            },
+          ],
+        },
+      },
+    });
+
+    await addStep(wrapper, 0, "Agent");
+    expect(wrapper.get(".entry-summary").text()).toContain("Craft default (openai)");
+    expect(wrapper.get(".entry-summary").text()).toContain("Craft default (gpt-4o)");
+    expect(wrapper.get(".entry-summary").text()).toContain("Text");
+
+    await wrapper.get(".configure-agent-step").trigger("click");
+    await wrapper.get(".agent-prompt-input").setValue("Extract summary");
+
+    const tabs = wrapper.findAll(".agent-step-modal .modal-tab");
+
+    await tabs[1].trigger("click");
+    await wrapper.get(".agent-provider-select").setValue("anthropic");
+    await wrapper.get(".agent-model-input").trigger("focus");
+    await wrapper.get(".model-suggestion").trigger("click");
+
+    await tabs[2].trigger("click");
+    await wrapper.get(".format-json-btn").trigger("click");
+    await wrapper.get(".agent-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("anthropic");
+    expect(wrapper.get(".entry-summary").text()).toContain("claude-sonnet");
+    expect(wrapper.get(".entry-summary").text()).toContain("JSON (free-form)");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ steps.agent.text }}",
+    );
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ steps.agent.json }}",
+    );
+
+    await wrapper.get(".editor-cancel").trigger("click");
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
+    await wrapper.get(".configure-agent-step").trigger("click");
+    await wrapper.findAll(".agent-step-modal .modal-tab")[2].trigger("click");
+    await wrapper
+      .get(".agent-schema-input")
+      .setValue('{"type":"object","properties":{"summary":{"type":"string"}}}');
+    await wrapper.get(".agent-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("JSON (1 field)");
+
+    await wrapper.findAll(".node:not(.trigger)")[1].trigger("click");
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ steps.agent.summary }}",
+    );
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).not.toContain(
+      "{{ steps.agent.json }}",
+    );
   });
 });

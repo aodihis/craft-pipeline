@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Data;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\JsonSchema\Types\ArrayType;
-use Illuminate\JsonSchema\Types\NumberType;
-use Illuminate\JsonSchema\Types\StringType;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
@@ -21,6 +18,7 @@ final readonly class AgentSchema
     /** @param array<string, AgentField> $fields */
     private function __construct(
         private array $fields,
+        private ?AgentJsonSchema $jsonSchema = null,
     ) {}
 
     public static function parse(mixed $raw): self
@@ -33,11 +31,16 @@ final readonly class AgentSchema
             throw new InvalidArgumentException('Agent schema must be an array of field definitions.');
         }
 
+        $jsonSchema = AgentJsonSchema::tryFrom($raw);
+
+        if ($jsonSchema !== null) {
+            return new self([], $jsonSchema);
+        }
+
         $fields = [];
 
         foreach ($raw as $name => $definition) {
-            $field = AgentField::from($name, $definition);
-            $fields[(string) $name] = $field;
+            $fields[(string) $name] = AgentField::from($name, $definition);
         }
 
         return new self($fields);
@@ -45,13 +48,37 @@ final readonly class AgentSchema
 
     public function isEmpty(): bool
     {
-        return $this->fields === [];
+        return $this->jsonSchema !== null ? $this->jsonSchema->isEmpty() : $this->fields === [];
     }
 
     /** @return array<string, Type> */
     public function toJsonSchema(JsonSchema $jsonSchema): array
     {
-        return array_map(fn(AgentField $field): Type => $this->buildJsonType($field, $jsonSchema), $this->fields);
+        if ($this->jsonSchema !== null) {
+            return $this->jsonSchema->toJsonSchema();
+        }
+
+        return array_map(fn(AgentField $field): Type => $this->applyBounds(
+            AgentJsonSchema::buildFieldType($field, $jsonSchema),
+            $field,
+        ), $this->fields);
+    }
+
+    private function applyBounds(Type $type, AgentField $field): Type
+    {
+        if (!method_exists($type, 'min')) {
+            return $type;
+        }
+
+        if ($field->min() !== null) {
+            $type->min($field->min());
+        }
+
+        if ($field->max() !== null) {
+            $type->max($field->max());
+        }
+
+        return $type;
     }
 
     /**
@@ -62,12 +89,7 @@ final readonly class AgentSchema
      */
     public function validate(array $data): array
     {
-        $rules = [];
-
-        foreach ($this->fields as $name => $field) {
-            $rules = [...$rules, ...$field->validationRules($name)];
-        }
-
+        $rules = $this->jsonSchema !== null ? $this->jsonSchema->rules() : $this->fieldValidationRules();
         $validator = Validator::make($data, $rules);
 
         if ($validator->fails()) {
@@ -77,53 +99,15 @@ final readonly class AgentSchema
         return $validator->validated();
     }
 
-    private function buildJsonType(AgentField $field, JsonSchema $jsonSchema): Type
+    /** @return array<string, list<mixed>> */
+    private function fieldValidationRules(): array
     {
-        /** @var Type $type */
-        $type = $jsonSchema->{$field->type}();
+        $rules = [];
 
-        $this->applyTypeOptions($type, $field, $jsonSchema);
-
-        $description = $field->description();
-
-        if ($description !== null) {
-            $type->description($description);
+        foreach ($this->fields as $name => $field) {
+            $rules = [...$rules, ...$field->validationRules($name)];
         }
 
-        $enum = $field->enum();
-
-        if ($enum !== []) {
-            $type->enum($enum);
-        }
-
-        if ($field->required()) {
-            $type->required();
-        }
-
-        return $type;
-    }
-
-    private function applyTypeOptions(Type $type, AgentField $field, JsonSchema $jsonSchema): void
-    {
-        if ($type instanceof ArrayType) {
-            /** @var Type $itemSchema */
-            $itemSchema = $jsonSchema->{$field->itemType()}();
-            $type->items($itemSchema);
-        }
-
-        if (!$type instanceof StringType && !$type instanceof NumberType && !$type instanceof ArrayType) {
-            return;
-        }
-
-        $min = $field->min();
-        $max = $field->max();
-
-        if ($min !== null) {
-            $type->min($min);
-        }
-
-        if ($max !== null) {
-            $type->max($max);
-        }
+        return $rules;
     }
 }

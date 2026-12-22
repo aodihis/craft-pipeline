@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Models\Trigger;
+use aodihis\craftpipeline\Services\AiOptions;
 use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Support\Url;
@@ -19,6 +20,7 @@ final class EditController
     public function __construct(
         private readonly Pipelines $pipelines,
         private readonly EditorOptions $options,
+        private readonly AiOptions $aiOptions,
     ) {}
 
     public function __invoke(?int $id = null): Response
@@ -59,6 +61,7 @@ final class EditController
             'entryTypes' => $this->options->entryTypes(),
             'sites' => $this->options->sites(),
             'authors' => $this->options->authors(),
+            'ai' => $this->aiOptions->forEditor(),
         ]);
     }
 }

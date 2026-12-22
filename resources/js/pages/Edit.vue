@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import AgentStepModal from "../components/AgentStepModal.vue";
 import EntryStepModal from "../components/EntryStepModal.vue";
 import FindEntriesModal from "../components/FindEntriesModal.vue";
+import type { AiConfigOptions } from "../components/AgentStepModal.vue";
 import type {
   DataGroup,
   EntryTypeOption,
@@ -123,6 +125,7 @@ const props = withDefaults(
     entryTypes?: EntryTypeOption[];
     sites?: Option[];
     authors?: Option[];
+    ai?: AiConfigOptions;
   }>(),
   {
     saveUrl: "",
@@ -134,6 +137,7 @@ const props = withDefaults(
     entryTypes: () => [],
     sites: () => [],
     authors: () => [],
+    ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
   },
 );
 
@@ -247,10 +251,7 @@ const fieldsByType: Record<string, Field[]> = {
   findEntries: [],
   createEntry: [],
   updateEntry: [],
-  agent: [
-    { key: "prompt", label: "Prompt", editor: "template" },
-    { key: "instructions", label: "Instructions", optional: true, editor: "template" },
-  ],
+  agent: [],
   httpRequest: [
     { key: "url", label: "URL" },
     { key: "body", label: "Body", optional: true, editor: "template" },
@@ -347,6 +348,7 @@ const filterSearch = ref("");
 const draftFilterIds = ref<number[]>([]);
 const entryModalOpen = ref(false);
 const findModalOpen = ref(false);
+const agentModalOpen = ref(false);
 const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
 
@@ -411,6 +413,10 @@ const statuses = computed(() =>
       return hasSettingValue(step, "entry") ? "ok" : "setup";
     }
 
+    if (step.type === "agent") {
+      return hasSettingValue(step, "prompt") ? "ok" : "setup";
+    }
+
     if (step.type === "createEntry") {
       const section = createEntrySection(step);
       const entryType = createEntryType(step);
@@ -448,12 +454,45 @@ const selectedBroken = computed(() =>
   selectedStep.value ? brokenRefs(selectedStep.value, selectedIndex.value) : [],
 );
 
+/**
+ * Extracts top-level property names from either a standard JSON Schema object or shorthand field map.
+ */
+function agentSchemaKeys(schema: unknown): string[] {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    return [];
+  }
+
+  const record = schema as Record<string, unknown>;
+  const properties = record.properties;
+
+  if (properties && typeof properties === "object" && !Array.isArray(properties)) {
+    return Object.keys(properties);
+  }
+
+  return Object.keys(record);
+}
+
+/**
+ * Returns the output keys a step exposes to later steps.
+ */
+function stepOutputs(step: Step): string[] {
+  if (step.type !== "agent") {
+    return outputsByType[step.type] ?? [];
+  }
+
+  const keys = agentSchemaKeys(step.settings.schema);
+
+  if (keys.length > 0) {
+    return ["text", ...keys];
+  }
+
+  return step.settings.outputFormat === "json" ? ["text", "json"] : ["text"];
+}
+
 const dataGroups = computed<DataGroup[]>(() => {
   const stepPaths = pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .flatMap((step) =>
-      (outputsByType[step.type] ?? []).map((key) => `steps.${step.handle}.${key}`),
-    );
+    .flatMap((step) => stepOutputs(step).map((key) => `steps.${step.handle}.${key}`));
 
   return [
     ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
@@ -488,6 +527,7 @@ watch(selected, () => {
   filterModal.value = null;
   entryModalOpen.value = false;
   findModalOpen.value = false;
+  agentModalOpen.value = false;
   editorField.value = null;
 });
 
@@ -1125,6 +1165,61 @@ function findFiltersSummary(step: Step): string {
   }
 
   return "None";
+}
+
+/**
+ * Returns a short summary of the provider selected on an Agent step.
+ */
+function agentProviderSummary(step: Step): string {
+  const provider = stringSetting(step, "provider").trim();
+
+  if (provider !== "") {
+    return provider;
+  }
+
+  return props.ai.defaultProvider ? `Craft default (${props.ai.defaultProvider})` : "Craft default";
+}
+
+/**
+ * Returns a short summary of the model selected on an Agent step.
+ */
+function agentModelSummary(step: Step): string {
+  const model = stringSetting(step, "model").trim();
+
+  if (model !== "") {
+    return model;
+  }
+
+  if (stringSetting(step, "provider").trim() === "" && props.ai.defaultModel) {
+    return `Craft default (${props.ai.defaultModel})`;
+  }
+
+  return "Provider default";
+}
+
+/**
+ * Returns a short summary of the output format configured on an Agent step.
+ */
+function agentOutputSummary(step: Step): string {
+  const fieldCount = agentSchemaKeys(step.settings.schema).length;
+
+  if (fieldCount > 0) {
+    return `JSON (${fieldCount} ${fieldCount === 1 ? "field" : "fields"})`;
+  }
+
+  return step.settings.outputFormat === "json" ? "JSON (free-form)" : "Text";
+}
+
+/**
+ * Applies configured settings from AgentStepModal to the selected step.
+ */
+function applyAgentStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  agentModalOpen.value = false;
 }
 
 /**
@@ -2035,6 +2130,39 @@ async function runDryRun(): Promise<void> {
                   Configure
                 </craft-button>
               </template>
+              <template v-if="selectedStep.type === 'agent'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Provider</dt>
+                    <dd>{{ agentProviderSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Model</dt>
+                    <dd>{{ agentModelSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Output</dt>
+                    <dd>{{ agentOutputSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Prompt</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'prompt').trim() !== ''">
+                        {{ stringSetting(selectedStep, "prompt") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-agent-step"
+                  @click="agentModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
                 <craft-field
                   :label="field.label"
@@ -2180,6 +2308,16 @@ async function runDryRun(): Promise<void> {
       :data-groups="dataGroups"
       @close="entryModalOpen = false"
       @apply="applyEntryStep"
+    />
+    <AgentStepModal
+      v-if="selectedStep && selectedStep.type === 'agent'"
+      :open="agentModalOpen"
+      :handle="selectedStep.handle"
+      :settings="selectedStep.settings"
+      :ai="props.ai"
+      :data-groups="dataGroups"
+      @close="agentModalOpen = false"
+      @apply="applyAgentStep"
     />
     <craft-dialog
       class="editor-modal"
