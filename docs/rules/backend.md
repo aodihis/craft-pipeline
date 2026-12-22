@@ -7,7 +7,7 @@
 - Table names come from `Database\Table` and start with `pline_`. Columns are camelCase, with `dateCreated`, `dateUpdated` and `uid`.
 - Controllers are single-action and `final`: `__invoke()` returns an Inertia, redirect, or JSON response. Keep logic out of them.
 - Alias Laravel's `Pipeline` where it meets ours.
-- Entry writes save drafts unless the step says to publish. A queued run has no user, so set the author. See [product 0003](../product/0003-entry-writes-save-drafts.md).
+- Entry writes save drafts unless the step says to publish. Author is optional on create steps; when omitted, no author is set. See [product 0003](../product/0003-entry-writes-save-drafts.md).
 - Twig is rendered only from the pipeline definition, once, in the sandbox. Never render step output as a template. See [../security.md](../security.md).
 - Docblocks are short: 50 words, 15 for a class or type. No line comments and no comments on variables. Describe code with a docblock or by naming it well.
 - No global or static mutable state.
