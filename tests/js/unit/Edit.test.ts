@@ -88,10 +88,10 @@ describe("Edit page", () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Continue if");
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Continue if"]);
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
     expect(wrapper.find(".menu").exists()).toBe(false);
   });
 
@@ -100,7 +100,7 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".add").text()).toContain("Add your first step");
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
     expect(wrapper.get(".add").text()).toBe("");
   });
@@ -113,6 +113,7 @@ describe("Edit page", () => {
     expect(wrapper.findAll(".menu .group").map((group) => group.text())).toEqual([
       "Logic",
       "Entries",
+      "AI",
       "Connect",
     ]);
 
@@ -162,7 +163,7 @@ describe("Edit page", () => {
   it("edits the handle of the selected step", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
     const inputs = wrapper.findAll(".inspector craft-input");
     const input = inputs[inputs.length - 1];
@@ -175,7 +176,7 @@ describe("Edit page", () => {
   it("rejects a handle that starts with a number or is already used", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await addStep(wrapper, 1, "HTTP request");
 
     const inputs = wrapper.findAll(".inspector craft-input");
@@ -188,7 +189,7 @@ describe("Edit page", () => {
       "Invalid handle",
     );
 
-    await enter(input, "agent");
+    await enter(input, "ai_text");
     expect(wrapper.get(".problem").text()).toContain("already uses");
 
     await enter(input, "summary");
@@ -206,7 +207,7 @@ describe("Edit page", () => {
   it("pans the canvas by dragging empty space and keeps the selection afterwards", async () => {
     const wrapper = mount(Edit, { props, attachTo: document.body });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
     const canvas = wrapper.get<HTMLElement>(".canvas");
 
@@ -228,7 +229,7 @@ describe("Edit page", () => {
   it("does not pan when a drag starts on a node", async () => {
     const wrapper = mount(Edit, { props, attachTo: document.body });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get(".node:not(.trigger)").trigger("mousedown", { button: 0 });
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0, clientY: 40 }));
 
@@ -289,7 +290,7 @@ describe("Edit page", () => {
   it("removes the selected step", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get('.inspector craft-button[variant="danger"]').trigger("click");
 
     expect(labels(wrapper)).toEqual([]);
@@ -313,16 +314,16 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".inspector h2").text()).toBe("Manual");
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
 
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
-    expect(wrapper.get(".inspector .about").text()).toBe("Ask an AI model");
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
+    expect(wrapper.get(".inspector .about").text()).toBe("Generate text or JSON with AI");
   });
 
   it("closes the drawer with the close button and with Escape", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get(".close").trigger("click");
 
     expect(wrapper.find(".inspector h2").exists()).toBe(false);
@@ -345,18 +346,18 @@ describe("Edit page", () => {
   it("selects a step when it is clicked", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await addStep(wrapper, 1, "Continue if");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
 
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
   });
 
   it("reorders steps by dragging a node to a connector", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Continue if");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "AI text");
     await addStep(wrapper, 2, "Transform");
 
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("dragstart");
@@ -367,21 +368,21 @@ describe("Edit page", () => {
 
     await wrapper.findAll(".connector")[3].trigger("drop");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Transform", "Continue if"]);
+    expect(labels(wrapper)).toEqual(["AI text", "Transform", "Continue if"]);
     expect(wrapper.find(".dragging").exists()).toBe(false);
     expect(wrapper.find(".connector.drop").exists()).toBe(false);
 
     await wrapper.findAll(".node:not(.trigger)")[2].trigger("dragstart");
     await wrapper.findAll(".connector")[0].trigger("drop");
 
-    expect(labels(wrapper)).toEqual(["Continue if", "Agent", "Transform"]);
+    expect(labels(wrapper)).toEqual(["Continue if", "AI text", "Transform"]);
   });
 
   it("does not highlight the slots on either side of the dragged step", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Continue if");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "AI text");
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("dragstart");
 
     await wrapper.findAll(".connector")[0].trigger("dragover");
@@ -479,7 +480,7 @@ describe("Edit page", () => {
 
     expect(document.activeElement).toBe(wrapper.get(".add").element);
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await nextTick();
 
     expect(document.activeElement).toBe(wrapper.get(".node:not(.trigger)").element);
@@ -752,7 +753,7 @@ describe("Edit page", () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Continue if");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "AI text");
 
     const [up, down] = wrapper.findAll(".move craft-button");
 
@@ -760,29 +761,29 @@ describe("Edit page", () => {
 
     await up.trigger("click");
 
-    expect(labels(wrapper)).toEqual(["Agent", "Continue if"]);
-    expect(wrapper.get(".inspector h2").text()).toBe("Agent");
-    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
+    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("AI text moved to position 1 of 2");
     expect(up.attributes("disabled")).toBeDefined();
 
     await down.trigger("click");
 
-    expect(labels(wrapper)).toEqual(["Continue if", "Agent"]);
+    expect(labels(wrapper)).toEqual(["Continue if", "AI text"]);
   });
 
   it("moves a focused step with Alt and the arrow keys", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Continue if");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "AI text");
 
     await wrapper.findAll(".node:not(.trigger)")[1].trigger("keydown", {
       key: "ArrowUp",
       altKey: true,
     });
 
-    expect(labels(wrapper)).toEqual(["Agent", "Continue if"]);
-    expect(wrapper.get("craft-visually-hidden").text()).toBe("Agent moved to position 1 of 2");
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
+    expect(wrapper.get("craft-visually-hidden").text()).toBe("AI text moved to position 1 of 2");
 
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", {
       key: "ArrowUp",
@@ -790,17 +791,17 @@ describe("Edit page", () => {
     });
     await wrapper.findAll(".node:not(.trigger)")[0].trigger("keydown", { key: "ArrowDown" });
 
-    expect(labels(wrapper)).toEqual(["Agent", "Continue if"]);
+    expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
   });
 
   it("ignores a drop that did not start from a node", async () => {
     const wrapper = mount(Edit, { props });
 
     await addStep(wrapper, 0, "Continue if");
-    await addStep(wrapper, 1, "Agent");
+    await addStep(wrapper, 1, "AI text");
     await wrapper.findAll(".connector")[0].trigger("drop");
 
-    expect(labels(wrapper)).toEqual(["Continue if", "Agent"]);
+    expect(labels(wrapper)).toEqual(["Continue if", "AI text"]);
   });
 
   it("clears the drop highlight when the drag leaves a connector", async () => {
@@ -815,7 +816,7 @@ describe("Edit page", () => {
   it("clears the drag state when a drag ends without a drop", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     await wrapper.get(".node:not(.trigger)").trigger("dragstart");
 
     expect(wrapper.get(".node:not(.trigger)").classes()).toContain("dragging");
@@ -1219,7 +1220,7 @@ describe("Edit page", () => {
       },
     });
 
-    await addStep(wrapper, 0, "Agent");
+    await addStep(wrapper, 0, "AI text");
     expect(wrapper.get(".entry-summary").text()).toContain("Craft default (openai)");
     expect(wrapper.get(".entry-summary").text()).toContain("Craft default (gpt-4o)");
     expect(wrapper.get(".entry-summary").text()).toContain("Text");
@@ -1247,10 +1248,10 @@ describe("Edit page", () => {
     await wrapper.get(".open-editor").trigger("click");
 
     expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
-      "{{ steps.agent.text }}",
+      "{{ steps.ai_text.text }}",
     );
     expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
-      "{{ steps.agent.json }}",
+      "{{ steps.ai_text.json }}",
     );
 
     await wrapper.get(".editor-cancel").trigger("click");
@@ -1268,10 +1269,10 @@ describe("Edit page", () => {
     await wrapper.get(".open-editor").trigger("click");
 
     expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
-      "{{ steps.agent.summary }}",
+      "{{ steps.ai_text.summary }}",
     );
     expect(wrapper.findAll(".editor-token").map((token) => token.text())).not.toContain(
-      "{{ steps.agent.json }}",
+      "{{ steps.ai_text.json }}",
     );
   });
 

@@ -35,7 +35,7 @@ final class AgentStep implements Step
 
     public static function label(): string
     {
-        return 'Agent';
+        return 'AI text';
     }
 
     public function run(RunContext $context, array $settings): array

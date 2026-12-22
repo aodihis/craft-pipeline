@@ -204,10 +204,10 @@ const stepTypes: StepType[] = [
   },
   {
     type: "agent",
-    label: "Agent",
+    label: "AI text",
     icon: "robot",
-    group: "Connect",
-    about: "Ask an AI model",
+    group: "AI",
+    about: "Generate text or JSON with AI",
   },
   {
     type: "httpRequest",
@@ -225,7 +225,7 @@ const stepTypes: StepType[] = [
   },
 ];
 
-const groups = ["Logic", "Entries", "Connect"];
+const groups = ["Logic", "Entries", "AI", "Connect"];
 
 const outputsByType: Record<string, string[]> = {
   continueIf: ["passed"],
@@ -2671,6 +2671,11 @@ async function runDryRun(): Promise<void> {
 .tone-entries {
   color: var(--c-color-blue-on-quiet);
   background: var(--c-color-blue-fill-quiet);
+}
+
+.tone-ai {
+  color: var(--c-color-purple-on-quiet, var(--c-color-violet-on-quiet));
+  background: var(--c-color-purple-fill-quiet, var(--c-color-violet-fill-quiet));
 }
 
 .tone-connect {

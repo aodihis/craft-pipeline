@@ -278,7 +278,7 @@ function apply(): void {
   <craft-dialog
     class="agent-step-modal"
     :open.prop="open"
-    label="Configure Agent"
+    label="Configure AI text"
     close-on-outside-click
     @craft-hide="emit('close')"
   >
