@@ -10,7 +10,10 @@
     "fmt:check": "oxfmt --check",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:craft": "playwright test --config playwright.craft.config.ts",
+    "test:e2e:craft:setup": "node tests/e2e-craft/setup.ts",
+    "test:e2e:craft:cleanup": "node tests/e2e-craft/setup.ts --cleanup"
   },
   "devDependencies": {
     "@oxlint/plugins": "^1.98.0",

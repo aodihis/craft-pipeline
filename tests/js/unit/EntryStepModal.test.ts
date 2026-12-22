@@ -287,4 +287,36 @@ describe("EntryStepModal", () => {
     await wrapper.get(".entry-step-modal").trigger("craft-hide");
     expect(wrapper.emitted("close")).toHaveLength(2);
   });
+
+  it("allows clearing the author to None and omits authorId on Create entry", async () => {
+    const wrapper = mount(EntryStepModal, {
+      props: {
+        open: false,
+        stepType: "createEntry",
+        settings: { section: 1, entryType: 10, authorId: 5, title: "Hello" },
+        sections,
+        entryTypes,
+        authors,
+        dataGroups,
+      },
+    });
+
+    await wrapper.setProps({ open: true });
+    expect(wrapper.get(".author-trigger").text()).toBe("Ada Lovelace");
+
+    await wrapper.get(".author-trigger").trigger("click");
+    await wrapper.findAll(".dropdown-option")[0].trigger("click");
+
+    expect(wrapper.get(".author-trigger").text()).toBe("None");
+
+    await wrapper.get(".entry-modal-apply").trigger("click");
+
+    const emitted = wrapper.emitted("apply")?.[0]?.[0] as Record<string, unknown>;
+    expect(emitted).toEqual({
+      section: 1,
+      entryType: 10,
+      title: "Hello",
+    });
+    expect(emitted).not.toHaveProperty("authorId");
+  });
 });

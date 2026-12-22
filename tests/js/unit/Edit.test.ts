@@ -1327,4 +1327,53 @@ describe("Edit page", () => {
     expect(tokens).toContain("{{ steps.http_request.body.id }}");
     expect(tokens).toContain("{{ steps.http_request.body.author.name }}");
   });
+
+  it("configures Send email with comma-separated To, CC, BCC, Subject and Body", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await addStep(wrapper, 0, "Send email");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    const fields = wrapper.findAll(".setting craft-input");
+    await enter(fields[0], "a@example.com, b@example.com");
+    await enter(fields[1], "cc1@example.com, cc2@example.com");
+    await enter(fields[2], "bcc@example.com");
+    await enter(fields[3], "Alert for {{ entry.title }}");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".open-editor").trigger("click");
+    await wrapper.get(".editor-input").setValue("Hello {{ entry.title }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await enter(wrapper.get(".name"), "Email pipeline");
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        name: "Email pipeline",
+        steps: [
+          {
+            handle: "send_email",
+            type: "sendEmail",
+            settings: {
+              to: "a@example.com, b@example.com",
+              cc: "cc1@example.com, cc2@example.com",
+              bcc: "bcc@example.com",
+              subject: "Alert for {{ entry.title }}",
+              body: "Hello {{ entry.title }}",
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
 });

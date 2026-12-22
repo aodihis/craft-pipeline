@@ -1,0 +1,76 @@
+{
+  "section": {
+    "name": "Pipeline E2E",
+    "handle": "pipelineE2e"
+  },
+  "entryType": {
+    "name": "Pipeline E2E Article",
+    "handle": "pipelineE2eArticle"
+  },
+  "fields": [
+    { "name": "Pipeline E2E Summary", "handle": "pipelineE2eSummary", "type": "plainText" },
+    { "name": "Pipeline E2E Body", "handle": "pipelineE2eBody", "type": "multiline" },
+    { "name": "Pipeline E2E Featured", "handle": "pipelineE2eFeatured", "type": "lightswitch" },
+    { "name": "Pipeline E2E Rating", "handle": "pipelineE2eRating", "type": "number" },
+    { "name": "Pipeline E2E Publish Date", "handle": "pipelineE2ePublishDate", "type": "date" },
+    { "name": "Pipeline E2E Publish Time", "handle": "pipelineE2ePublishTime", "type": "time" },
+    { "name": "Pipeline E2E Accent", "handle": "pipelineE2eAccent", "type": "color" },
+    {
+      "name": "Pipeline E2E Category",
+      "handle": "pipelineE2eCategory",
+      "type": "dropdown",
+      "options": [
+        { "label": "News", "value": "news" },
+        { "label": "Guide", "value": "guide" }
+      ]
+    },
+    {
+      "name": "Pipeline E2E Tags",
+      "handle": "pipelineE2eTags",
+      "type": "checkboxes",
+      "options": [
+        { "label": "Craft", "value": "craft" },
+        { "label": "Vue", "value": "vue" }
+      ]
+    },
+    { "name": "Pipeline E2E Related", "handle": "pipelineE2eRelated", "type": "entries" },
+    { "name": "Pipeline E2E Link", "handle": "pipelineE2eLink", "type": "link" },
+    {
+      "name": "Pipeline E2E Specs",
+      "handle": "pipelineE2eSpecs",
+      "type": "table",
+      "columns": {
+        "col1": { "heading": "Key", "handle": "key", "type": "singleline" },
+        "col2": { "heading": "Value", "handle": "val", "type": "singleline" }
+      }
+    },
+    {
+      "name": "Pipeline E2E Blocks",
+      "handle": "pipelineE2eBlocks",
+      "type": "matrix",
+      "blockType": {
+        "name": "Pipeline E2E Text Block",
+        "handle": "pipelineE2eTextBlock",
+        "fields": [
+          {
+            "name": "Pipeline E2E Block Body",
+            "handle": "pipelineE2eBlockBody",
+            "type": "multiline"
+          },
+          {
+            "name": "Pipeline E2E Block Highlight",
+            "handle": "pipelineE2eBlockHighlight",
+            "type": "lightswitch"
+          }
+        ]
+      }
+    },
+    { "name": "Pipeline E2E Meta", "handle": "pipelineE2eMeta", "type": "json" },
+    {
+      "name": "Pipeline E2E Rich Text",
+      "handle": "pipelineE2eRichText",
+      "type": "ckeditor",
+      "optional": true
+    }
+  ]
+}
