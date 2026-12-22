@@ -383,7 +383,7 @@ describe("Edit page", () => {
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
     expect(wrapper.get(".attention").text()).toBe("1 step needs attention");
 
-    const prompt = wrapper.get(".setting craft-input");
+    const prompt = wrapper.get(".setting craft-textarea");
 
     await enter(prompt, "Summarise");
 
@@ -402,13 +402,14 @@ describe("Edit page", () => {
 
     expect(tokens).toEqual([
       "{{ trigger.type }}",
+      "{{ trigger.time }}",
       "{{ steps.http_request.status }}",
       "{{ steps.http_request.body }}",
     ]);
 
-    await wrapper.findAll(".token")[2].trigger("click");
+    await wrapper.findAll(".token")[3].trigger("click");
 
-    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe(
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
       "{{ steps.http_request.body }}",
     );
     expect(wrapper.find(".tokens").exists()).toBe(false);
@@ -421,7 +422,10 @@ describe("Edit page", () => {
     await addStep(wrapper, 1, "Agent");
     await wrapper.get(".insert").trigger("click");
 
-    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual(["{{ trigger.type }}"]);
+    expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
+      "{{ trigger.type }}",
+      "{{ trigger.time }}",
+    ]);
   });
 
   it("offers entry data only for entry triggers", async () => {
@@ -436,7 +440,11 @@ describe("Edit page", () => {
     expect(wrapper.findAll(".token").map((token) => token.text())).toEqual([
       "{{ entry.id }}",
       "{{ entry.title }}",
+      "{{ entry.slug }}",
+      "{{ entry.url }}",
+      "{{ entry.status }}",
       "{{ trigger.type }}",
+      "{{ trigger.time }}",
     ]);
   });
 
@@ -478,11 +486,55 @@ describe("Edit page", () => {
     await addStep(wrapper, 0, "HTTP request");
     await addStep(wrapper, 1, "Agent");
     await wrapper.get(".insert").trigger("click");
-    await wrapper.findAll(".token")[1].trigger("click");
+    await wrapper.findAll(".token")[2].trigger("click");
     await wrapper.get(".move craft-button").trigger("click");
 
     expect(wrapper.get(".problem").text()).toContain("steps.http_request");
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-error");
+  });
+
+  it("edits condition expressions and transform templates in the editor modal with available data hints", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "HTTP request");
+    await addStep(wrapper, 1, "Condition");
+
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.get(".editor-syntax-hint").text()).toContain("Twig expression");
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toEqual([
+      "trigger.type",
+      "trigger.time",
+      "steps.http_request.status",
+      "steps.http_request.body",
+    ]);
+
+    await wrapper.findAll(".editor-token")[2].trigger("click");
+    await wrapper.get(".editor-cancel").trigger("click");
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe("");
+
+    await wrapper.get(".open-editor").trigger("click");
+    await wrapper.findAll(".editor-token")[2].trigger("click");
+    await enter(wrapper.get(".editor-input"), "steps.http_request.status == 200");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
+      "steps.http_request.status == 200",
+    );
+
+    await wrapper.get(".move craft-button").trigger("click");
+    expect(wrapper.get(".problem").text()).toContain("steps.http_request");
+
+    await addStep(wrapper, 2, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    expect(wrapper.get(".editor-syntax-hint").text()).toContain("Twig template");
+    await wrapper.findAll(".editor-token")[0].trigger("click");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
+      "{{ trigger.type }}",
+    );
   });
 
   it("duplicates a step with its settings after the original", async () => {
@@ -490,7 +542,7 @@ describe("Edit page", () => {
 
     await addStep(wrapper, 0, "Agent");
 
-    const prompt = wrapper.get(".setting craft-input");
+    const prompt = wrapper.get(".setting craft-textarea");
 
     await enter(prompt, "Hello");
     await wrapper
@@ -503,7 +555,9 @@ describe("Edit page", () => {
       "agent",
       "agent_2",
     ]);
-    expect((wrapper.get(".setting craft-input").element as HTMLInputElement).value).toBe("Hello");
+    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
+      "Hello",
+    );
   });
 
   it("moves the selected step up and down from the drawer", async () => {
@@ -769,7 +823,7 @@ describe("Edit page", () => {
     await wrapper.findAll('.modal-list input[type="checkbox"]')[0].trigger("change");
     await wrapper.get(".modal-apply").trigger("click");
     await addStep(wrapper, 0, "Transform");
-    await enter(wrapper.get(".setting craft-input"), "Hello {{ entry.title }}");
+    await enter(wrapper.get(".setting craft-textarea"), "Hello {{ entry.title }}");
 
     expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("false");
 

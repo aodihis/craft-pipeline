@@ -93,6 +93,14 @@ interface Field {
   label: string;
   plain?: boolean;
   optional?: boolean;
+  editor?: "expression" | "template";
+  help?: string;
+}
+
+interface DataGroup {
+  label: string;
+  hint?: string;
+  paths: string[];
 }
 
 interface StepType {
@@ -220,8 +228,22 @@ const outputsByType: Record<string, string[]> = {
 };
 
 const fieldsByType: Record<string, Field[]> = {
-  condition: [{ key: "expression", label: "Continue when" }],
-  transform: [{ key: "value", label: "Value" }],
+  condition: [
+    {
+      key: "expression",
+      label: "Continue when",
+      editor: "expression",
+      help: "Twig expression without {{ }}, e.g. entry.title != ''",
+    },
+  ],
+  transform: [
+    {
+      key: "value",
+      label: "Value",
+      editor: "template",
+      help: "Twig template, e.g. {{ entry.title|upper }}",
+    },
+  ],
   findEntries: [
     { key: "section", label: "Section", plain: true },
     { key: "limit", label: "Limit", plain: true },
@@ -236,17 +258,17 @@ const fieldsByType: Record<string, Field[]> = {
     { key: "title", label: "Title", optional: true },
   ],
   agent: [
-    { key: "prompt", label: "Prompt" },
-    { key: "instructions", label: "Instructions", optional: true },
+    { key: "prompt", label: "Prompt", editor: "template" },
+    { key: "instructions", label: "Instructions", optional: true, editor: "template" },
   ],
   httpRequest: [
     { key: "url", label: "URL" },
-    { key: "body", label: "Body", optional: true },
+    { key: "body", label: "Body", optional: true, editor: "template" },
   ],
   sendEmail: [
     { key: "to", label: "To" },
     { key: "subject", label: "Subject" },
-    { key: "body", label: "Body", optional: true },
+    { key: "body", label: "Body", optional: true, editor: "template" },
   ],
 };
 
@@ -318,6 +340,8 @@ const searchInput = ref<HTMLInputElement[]>([]);
 const filterModal = ref<"sections" | "entryTypes" | null>(null);
 const filterSearch = ref("");
 const draftFilterIds = ref<number[]>([]);
+const editorField = ref<Field | null>(null);
+const editorDraft = ref("");
 
 const selectedTrigger = computed(() =>
   pipeline.triggers.find((trigger) => trigger.id === selected.value),
@@ -396,21 +420,46 @@ const selectedBroken = computed(() =>
   selectedStep.value ? brokenRefs(selectedStep.value, selectedIndex.value) : [],
 );
 
-const tokens = computed(() => [
-  ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
-    ? ["{{ entry.id }}", "{{ entry.title }}"]
-    : []),
-  "{{ trigger.type }}",
-  ...pipeline.steps
+const dataGroups = computed<DataGroup[]>(() => {
+  const stepPaths = pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
     .flatMap((step) =>
-      (outputsByType[step.type] ?? []).map((key) => `{{ steps.${step.handle}.${key} }}`),
-    ),
-]);
+      (outputsByType[step.type] ?? []).map((key) => `steps.${step.handle}.${key}`),
+    );
+
+  return [
+    ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
+      ? [
+          {
+            label: "Entry",
+            hint: "Custom fields on the entry are also available as entry.<fieldHandle>.",
+            paths: ["entry.id", "entry.title", "entry.slug", "entry.url", "entry.status"],
+          },
+        ]
+      : []),
+    {
+      label: "Trigger",
+      paths: ["trigger.type", "trigger.time"],
+    },
+    ...(stepPaths.length > 0
+      ? [
+          {
+            label: "Earlier steps",
+            paths: stepPaths,
+          },
+        ]
+      : []),
+  ];
+});
+
+const hasEarlierStepOutputs = computed(() =>
+  dataGroups.value.some((group) => group.label === "Earlier steps"),
+);
 
 watch(selected, () => {
   inserting.value = null;
   filterModal.value = null;
+  editorField.value = null;
 });
 
 const matches = computed(() => {
@@ -898,18 +947,80 @@ function stringSetting(step: Step, key: string): string {
 }
 
 /**
+ * Formats a variable path as a raw Twig expression or wrapped template token.
+ */
+function formatToken(path: string, isExpression: boolean): string {
+  return isExpression ? path : `{{ ${path} }}`;
+}
+
+/**
+ * Returns formatted data tokens for a step field.
+ */
+function tokensFor(field: Field): string[] {
+  const isExpression = field.editor === "expression";
+
+  return dataGroups.value.flatMap((group) =>
+    group.paths.map((path) => formatToken(path, isExpression)),
+  );
+}
+
+/**
+ * Opens the full-size editor modal for a step field.
+ */
+function openFieldEditor(field: Field): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  editorField.value = field;
+  editorDraft.value = stringSetting(selectedStep.value, field.key);
+}
+
+/**
+ * Appends a variable token to the editor modal's draft value.
+ */
+function insertEditorToken(path: string): void {
+  if (!editorField.value) {
+    return;
+  }
+
+  editorDraft.value = `${editorDraft.value}${formatToken(path, editorField.value.editor === "expression")}`;
+}
+
+/**
+ * Saves the editor modal's draft value back to the selected step.
+ */
+function applyFieldEditor(): void {
+  if (!selectedStep.value || !editorField.value) {
+    return;
+  }
+
+  selectedStep.value.settings[editorField.value.key] = editorDraft.value;
+  editorField.value = null;
+}
+
+/**
  * Returns the steps a step's settings read from that are not earlier in the pipeline.
  */
 function brokenRefs(step: Step, index: number): string[] {
   const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
 
-  const refs = Object.values(step.settings).flatMap((value) =>
-    typeof value === "string"
-      ? [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].flatMap((tag) =>
-          [...tag[0].matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
-        )
-      : [],
-  );
+  const refs = Object.entries(step.settings).flatMap(([key, value]) => {
+    if (typeof value !== "string") {
+      return [];
+    }
+
+    const isExpression =
+      fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
+
+    const sources = isExpression
+      ? [value]
+      : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
+
+    return sources.flatMap((source) =>
+      [...source.matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
+    );
+  });
 
   return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
 }
@@ -1612,8 +1723,25 @@ async function runDryRun(): Promise<void> {
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
-                <craft-field :label="field.label" :required="!field.optional">
+                <craft-field
+                  :label="field.label"
+                  :required="!field.optional"
+                  :help-text="field.help"
+                >
+                  <craft-textarea
+                    v-if="field.editor"
+                    slot="input"
+                    monospace
+                    :rows="3"
+                    :value.prop="stringSetting(selectedStep, field.key)"
+                    @input="
+                      selectedStep.settings[field.key] = (
+                        $event.target as HTMLTextAreaElement
+                      ).value
+                    "
+                  />
                   <craft-input
+                    v-else
                     slot="input"
                     :value.prop="stringSetting(selectedStep, field.key)"
                     @input="
@@ -1621,17 +1749,27 @@ async function runDryRun(): Promise<void> {
                     "
                   />
                 </craft-field>
-                <button
-                  v-if="!field.plain"
-                  type="button"
-                  class="insert"
-                  @click="inserting = inserting === field.key ? null : field.key"
-                >
-                  Insert data
-                </button>
+                <div v-if="!field.plain || field.editor" class="setting-actions">
+                  <button
+                    v-if="!field.plain"
+                    type="button"
+                    class="insert"
+                    @click="inserting = inserting === field.key ? null : field.key"
+                  >
+                    Insert data
+                  </button>
+                  <button
+                    v-if="field.editor"
+                    type="button"
+                    class="open-editor"
+                    @click="openFieldEditor(field)"
+                  >
+                    Open editor
+                  </button>
+                </div>
                 <div v-if="inserting === field.key" class="tokens">
                   <button
-                    v-for="token in tokens"
+                    v-for="token in tokensFor(field)"
                     :key="token"
                     type="button"
                     class="token"
@@ -1716,6 +1854,68 @@ async function runDryRun(): Promise<void> {
           Cancel
         </craft-button>
         <craft-button type="button" variant="primary" class="modal-apply" @click="applyFilterModal">
+          Done
+        </craft-button>
+      </div>
+    </craft-dialog>
+    <craft-dialog
+      class="editor-modal"
+      :open.prop="editorField !== null"
+      :label="editorField?.label ?? ''"
+      close-on-outside-click
+      @craft-hide="editorField = null"
+    >
+      <div v-if="editorField" class="editor-modal-body">
+        <p class="hint editor-syntax-hint">
+          <template v-if="editorField.editor === 'expression'">
+            Write a Twig expression (no <code>&#123;&#123; &#125;&#125;</code> needed). Example:
+            <code>entry.title != ''</code>
+          </template>
+          <template v-else>
+            Write a Twig template using <code>&#123;&#123; ... &#125;&#125;</code> for values or
+            <code>&#123;% ... %&#125;</code> for logic.
+          </template>
+        </p>
+        <textarea
+          v-model="editorDraft"
+          class="native-input editor-input"
+          rows="8"
+          spellcheck="false"
+        />
+        <div class="editor-data">
+          <p class="group">Available data</p>
+          <p class="hint editor-data-hint">Click a variable to insert it.</p>
+          <div v-for="group in dataGroups" :key="group.label" class="editor-data-group">
+            <p class="editor-data-label">{{ group.label }}</p>
+            <div class="tokens">
+              <button
+                v-for="path in group.paths"
+                :key="path"
+                type="button"
+                class="token editor-token"
+                @click="insertEditorToken(path)"
+              >
+                {{ formatToken(path, editorField.editor === "expression") }}
+              </button>
+            </div>
+            <p v-if="group.hint" class="hint editor-data-hint">{{ group.hint }}</p>
+          </div>
+          <p v-if="!hasEarlierStepOutputs" class="hint editor-data-hint">
+            Add steps above this one to use their outputs via
+            <code>steps.&lt;handle&gt;.&lt;key&gt;</code>.
+          </p>
+        </div>
+      </div>
+      <div slot="footer" class="modal-footer">
+        <craft-button type="button" class="editor-cancel" @click="editorField = null">
+          Cancel
+        </craft-button>
+        <craft-button
+          type="button"
+          variant="primary"
+          class="editor-apply"
+          @click="applyFieldEditor"
+        >
           Done
         </craft-button>
       </div>
@@ -2061,7 +2261,14 @@ async function runDryRun(): Promise<void> {
   gap: 0.25rem;
 }
 
-.insert {
+.setting-actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.insert,
+.open-editor {
   align-self: flex-start;
   padding: 0;
   font-size: 0.8rem;
@@ -2163,6 +2370,56 @@ async function runDryRun(): Promise<void> {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+.editor-modal {
+  --c-dialog-inline-size: min(92vw, 48rem);
+  --c-dialog-max-inline-size: min(92vw, 48rem);
+}
+
+.editor-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.editor-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.editor-syntax-hint,
+.editor-data-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.editor-data {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block-start: 0.5rem;
+  border-top: 1px solid var(--c-color-border-quiet);
+}
+
+.editor-data .group {
+  margin: 0;
+}
+
+.editor-data-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.editor-data-label {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .choice {
