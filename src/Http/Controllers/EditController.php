@@ -30,7 +30,7 @@ final class EditController
         }
 
         return Inertia::render('pipeline/Edit', [
-            'title' => $pipeline === null ? 'New pipeline' : $pipeline->name,
+            'title' => null,
             'id' => $pipeline?->id,
             'indexUrl' => Url::cpUrl('pipeline'),
             'saveUrl' => $pipeline === null ? Url::cpUrl('pipeline') : Url::cpUrl('pipeline/' . $pipeline->id),

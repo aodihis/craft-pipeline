@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from "@inertiajs/vue3";
+import { Head, router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import EntryStepModal from "../components/EntryStepModal.vue";
 import FindEntriesModal from "../components/FindEntriesModal.vue";
@@ -111,7 +111,7 @@ interface StepType {
 
 const props = withDefaults(
   defineProps<{
-    title: string;
+    title?: string | null;
     id: number | null;
     indexUrl: string;
     saveUrl?: string;
@@ -1486,46 +1486,51 @@ async function runDryRun(): Promise<void> {
 
 <template>
   <div ref="page" class="page">
+    <Head :title="pipeline.name.trim() || 'New pipeline'" />
     <div class="bar">
-      <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
-      <div class="controls">
-        <label class="enabled">
-          <craft-switch
-            :checked="pipeline.enabled"
-            @change="pipeline.enabled = $event.target.checked"
-          />
-          Enabled
-        </label>
-        <span v-if="attention > 0" class="attention">
+      <div class="bar-main">
+        <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
+        <div class="controls">
+          <label class="enabled">
+            <craft-switch
+              :checked="pipeline.enabled"
+              @change="pipeline.enabled = $event.target.checked"
+            />
+            Enabled
+          </label>
+          <craft-button
+            v-if="dryRunUrl"
+            type="button"
+            class="dry-run-toggle"
+            @click="dryRunOpen = !dryRunOpen"
+          >
+            Dry run
+          </craft-button>
+          <craft-button
+            v-if="deleteUrl"
+            type="button"
+            variant="danger"
+            class="delete-pipeline"
+            @click="deletePipeline"
+          >
+            Delete
+          </craft-button>
+          <craft-button :href="indexUrl">Cancel</craft-button>
+          <craft-button
+            type="button"
+            variant="primary"
+            class="save-pipeline"
+            :disabled="!canSave"
+            @click="savePipeline"
+          >
+            {{ saving ? "Saving..." : "Save" }}
+          </craft-button>
+        </div>
+      </div>
+      <div class="bar-notice">
+        <p v-if="attention > 0" class="attention">
           {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
-        </span>
-        <craft-button
-          v-if="dryRunUrl"
-          type="button"
-          class="dry-run-toggle"
-          @click="dryRunOpen = !dryRunOpen"
-        >
-          Dry run
-        </craft-button>
-        <craft-button
-          v-if="deleteUrl"
-          type="button"
-          variant="danger"
-          class="delete-pipeline"
-          @click="deletePipeline"
-        >
-          Delete
-        </craft-button>
-        <craft-button :href="indexUrl">Cancel</craft-button>
-        <craft-button
-          type="button"
-          variant="primary"
-          class="save-pipeline"
-          :disabled="!canSave"
-          @click="savePipeline"
-        >
-          {{ saving ? "Saving..." : "Save" }}
-        </craft-button>
+        </p>
       </div>
     </div>
     <div v-if="validationErrors.length > 0" class="errors" role="alert">
@@ -2231,28 +2236,42 @@ async function runDryRun(): Promise<void> {
 
 <style scoped>
 .page {
-  padding: 1.5rem;
+  padding: 0.5rem 1.5rem 1.5rem;
 }
 
 .bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-block-end: 0.5rem;
+}
+
+.bar-main {
   display: grid;
   grid-template-columns: 1fr 23rem;
   align-items: center;
   gap: 1rem;
-  padding-block-end: 1rem;
+}
+
+.bar-notice {
+  display: flex;
+  align-items: center;
+  min-height: 1.25rem;
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .enabled {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  white-space: nowrap;
 }
 
 .body {
@@ -2530,7 +2549,9 @@ async function runDryRun(): Promise<void> {
 }
 
 .attention {
+  margin: 0;
   font-size: 0.85rem;
+  line-height: 1.25rem;
   color: var(--c-color-warning-on-quiet);
 }
 

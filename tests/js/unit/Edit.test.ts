@@ -1,4 +1,4 @@
-import { router } from "@inertiajs/vue3";
+import { Head, router } from "@inertiajs/vue3";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { DOMWrapper, VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1182,5 +1182,14 @@ describe("Edit page", () => {
     await wrapper.get(".run-dry-run").trigger("click");
     await flushPromises();
     expect(wrapper.get(".dry-run .problem").text()).toContain("Could not reach the server");
+  });
+
+  it("sets the browser title via Inertia Head from the pipeline name or falls back to New pipeline", async () => {
+    const wrapper = mount(Edit, { props: { ...props, title: null } });
+
+    expect(wrapper.getComponent(Head).props("title")).toBe("New pipeline");
+
+    await enter(wrapper.get(".name"), "  Notify editors  ");
+    expect(wrapper.getComponent(Head).props("title")).toBe("Notify editors");
   });
 });
