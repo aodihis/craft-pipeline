@@ -4,7 +4,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import AgentStepModal from "../components/AgentStepModal.vue";
 import EntryStepModal from "../components/EntryStepModal.vue";
 import FindEntriesModal from "../components/FindEntriesModal.vue";
+import HttpRequestModal from "../components/HttpRequestModal.vue";
 import type { AiConfigOptions } from "../components/AgentStepModal.vue";
+import type { EnvVarOption } from "../components/HttpRequestModal.vue";
 import type {
   DataGroup,
   EntryTypeOption,
@@ -119,24 +121,28 @@ const props = withDefaults(
     saveUrl?: string;
     deleteUrl?: string | null;
     dryRunUrl?: string | null;
+    testHttpUrl?: string;
     pipeline?: SavedPipeline | null;
     errors?: Record<string, string>;
     sections?: SectionOption[];
     entryTypes?: EntryTypeOption[];
     sites?: Option[];
     authors?: Option[];
+    envVars?: EnvVarOption[];
     ai?: AiConfigOptions;
   }>(),
   {
     saveUrl: "",
     deleteUrl: null,
     dryRunUrl: null,
+    testHttpUrl: "",
     pipeline: null,
     errors: () => ({}),
     sections: () => [],
     entryTypes: () => [],
     sites: () => [],
     authors: () => [],
+    envVars: () => [],
     ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
   },
 );
@@ -252,10 +258,7 @@ const fieldsByType: Record<string, Field[]> = {
   createEntry: [],
   updateEntry: [],
   agent: [],
-  httpRequest: [
-    { key: "url", label: "URL" },
-    { key: "body", label: "Body", optional: true, editor: "template" },
-  ],
+  httpRequest: [],
   sendEmail: [
     {
       key: "to",
@@ -349,6 +352,7 @@ const draftFilterIds = ref<number[]>([]);
 const entryModalOpen = ref(false);
 const findModalOpen = ref(false);
 const agentModalOpen = ref(false);
+const httpModalOpen = ref(false);
 const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
 
@@ -417,6 +421,10 @@ const statuses = computed(() =>
       return hasSettingValue(step, "prompt") ? "ok" : "setup";
     }
 
+    if (step.type === "httpRequest") {
+      return hasSettingValue(step, "url") ? "ok" : "setup";
+    }
+
     if (step.type === "createEntry") {
       const section = createEntrySection(step);
       const entryType = createEntryType(step);
@@ -473,20 +481,51 @@ function agentSchemaKeys(schema: unknown): string[] {
 }
 
 /**
+ * Recursively collects nested dot-paths from a JSON Schema object under a prefix.
+ */
+function schemaPropertyPaths(schema: unknown, prefix: string, depth = 0): string[] {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema) || depth > 4) {
+    return [];
+  }
+
+  const record = schema as Record<string, unknown>;
+  const properties = record.properties;
+
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) {
+    return [];
+  }
+
+  const paths: string[] = [];
+
+  for (const [key, def] of Object.entries(properties as Record<string, unknown>)) {
+    const path = `${prefix}.${key}`;
+
+    paths.push(path);
+    paths.push(...schemaPropertyPaths(def, path, depth + 1));
+  }
+
+  return paths;
+}
+
+/**
  * Returns the output keys a step exposes to later steps.
  */
 function stepOutputs(step: Step): string[] {
-  if (step.type !== "agent") {
-    return outputsByType[step.type] ?? [];
+  if (step.type === "agent") {
+    const keys = agentSchemaKeys(step.settings.schema);
+
+    if (keys.length > 0) {
+      return ["text", ...keys];
+    }
+
+    return step.settings.outputFormat === "json" ? ["text", "json"] : ["text"];
   }
 
-  const keys = agentSchemaKeys(step.settings.schema);
-
-  if (keys.length > 0) {
-    return ["text", ...keys];
+  if (step.type === "httpRequest") {
+    return ["status", "body", ...schemaPropertyPaths(step.settings.responseSchema, "body")];
   }
 
-  return step.settings.outputFormat === "json" ? ["text", "json"] : ["text"];
+  return outputsByType[step.type] ?? [];
 }
 
 const dataGroups = computed<DataGroup[]>(() => {
@@ -528,6 +567,7 @@ watch(selected, () => {
   entryModalOpen.value = false;
   findModalOpen.value = false;
   agentModalOpen.value = false;
+  httpModalOpen.value = false;
   editorField.value = null;
 });
 
@@ -1208,6 +1248,61 @@ function agentOutputSummary(step: Step): string {
   }
 
   return step.settings.outputFormat === "json" ? "JSON (free-form)" : "Text";
+}
+
+/**
+ * Returns a short summary of authentication configured on an HTTP request step.
+ */
+function httpAuthSummary(step: Step): string {
+  const auth = step.settings.auth;
+
+  if (!auth || typeof auth !== "object" || Array.isArray(auth)) {
+    return "None";
+  }
+
+  const record = auth as Record<string, unknown>;
+
+  if (record.type === "bearer") {
+    return "Bearer token";
+  }
+
+  if (record.type === "apiKey") {
+    return `API key (${typeof record.header === "string" && record.header ? record.header : "X-API-Key"})`;
+  }
+
+  if (record.type === "basic") {
+    return "Basic auth";
+  }
+
+  return "None";
+}
+
+/**
+ * Returns a short summary of custom headers configured on an HTTP request step.
+ */
+function httpHeadersSummary(step: Step): string {
+  const headers = step.settings.headers;
+  let count = 0;
+
+  if (Array.isArray(headers)) {
+    count = headers.length;
+  } else if (headers && typeof headers === "object") {
+    count = Object.keys(headers).length;
+  }
+
+  return count > 0 ? `${count} ${count === 1 ? "header" : "headers"}` : "None";
+}
+
+/**
+ * Applies configured settings from HttpRequestModal to the selected step.
+ */
+function applyHttpRequestStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  httpModalOpen.value = false;
 }
 
 /**
@@ -2163,6 +2258,55 @@ async function runDryRun(): Promise<void> {
                   Configure
                 </craft-button>
               </template>
+              <template v-if="selectedStep.type === 'httpRequest'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Method</dt>
+                    <dd>{{ stringSetting(selectedStep, "method").toUpperCase() || "GET" }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>URL</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'url').trim() !== ''">
+                        {{ stringSetting(selectedStep, "url") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Auth</dt>
+                    <dd>{{ httpAuthSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Headers</dt>
+                    <dd>{{ httpHeadersSummary(selectedStep) }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Response</dt>
+                    <dd>
+                      <template
+                        v-if="agentSchemaKeys(selectedStep.settings.responseSchema).length > 0"
+                      >
+                        Schema ({{ agentSchemaKeys(selectedStep.settings.responseSchema).length }}
+                        {{
+                          agentSchemaKeys(selectedStep.settings.responseSchema).length === 1
+                            ? "field"
+                            : "fields"
+                        }})
+                      </template>
+                      <template v-else>Default</template>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-http-step"
+                  @click="httpModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
                 <craft-field
                   :label="field.label"
@@ -2318,6 +2462,17 @@ async function runDryRun(): Promise<void> {
       :data-groups="dataGroups"
       @close="agentModalOpen = false"
       @apply="applyAgentStep"
+    />
+    <HttpRequestModal
+      v-if="selectedStep && selectedStep.type === 'httpRequest'"
+      :open="httpModalOpen"
+      :handle="selectedStep.handle"
+      :settings="selectedStep.settings"
+      :env-vars="props.envVars"
+      :test-http-url="props.testHttpUrl"
+      :data-groups="dataGroups"
+      @close="httpModalOpen = false"
+      @apply="applyHttpRequestStep"
     />
     <craft-dialog
       class="editor-modal"

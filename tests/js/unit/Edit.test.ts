@@ -495,8 +495,9 @@ describe("Edit page", () => {
   it("only reads steps references inside Twig tags", async () => {
     const wrapper = mount(Edit, { props });
 
-    await addStep(wrapper, 0, "HTTP request");
-    await enter(wrapper.get(".setting craft-input"), "https://steps.acme.io/hook");
+    await addStep(wrapper, 0, "Send email");
+    await enter(wrapper.findAll(".setting craft-input")[0], "hello@steps.acme.io");
+    await enter(wrapper.findAll(".setting craft-input")[3], "Subject");
 
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
     expect(wrapper.find(".problem").exists()).toBe(false);
@@ -1272,5 +1273,57 @@ describe("Edit page", () => {
     expect(wrapper.findAll(".editor-token").map((token) => token.text())).not.toContain(
       "{{ steps.agent.json }}",
     );
+  });
+
+  it("configures HTTP request via modal and exposes responseSchema paths to later steps", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        testHttpUrl: "/admin/pipeline/test-http",
+        envVars: [{ name: "$API_KEY", hint: "••••••" }],
+      },
+    });
+
+    await addStep(wrapper, 0, "HTTP request");
+    expect(wrapper.get(".entry-summary").text()).toContain("GET");
+    expect(wrapper.get(".entry-summary").text()).toContain("Not set");
+
+    await wrapper.get(".configure-http-step").trigger("click");
+    await wrapper.get(".http-method-select").setValue("POST");
+    await wrapper.get(".http-url-input").setValue("https://api.example.com/items");
+
+    const tabs = wrapper.findAll(".http-request-modal .modal-tab");
+
+    await tabs[1].trigger("click");
+    await wrapper.get(".http-auth-type").setValue("bearer");
+    await wrapper.get(".auth-env-btn").trigger("click");
+    await wrapper.get(".env-option").trigger("click");
+
+    await tabs[2].trigger("click");
+    await wrapper.get(".http-schema-input").setValue(
+      JSON.stringify({
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          author: { type: "object", properties: { name: { type: "string" } } },
+        },
+      }),
+    );
+    await wrapper.get(".http-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("POST");
+    expect(wrapper.get(".entry-summary").text()).toContain("Bearer token");
+    expect(wrapper.get(".entry-summary").text()).toContain("Schema (2 fields)");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ steps.http_request.status }}");
+    expect(tokens).toContain("{{ steps.http_request.body }}");
+    expect(tokens).toContain("{{ steps.http_request.body.id }}");
+    expect(tokens).toContain("{{ steps.http_request.body.author.name }}");
   });
 });

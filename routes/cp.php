@@ -9,6 +9,7 @@ use aodihis\craftpipeline\Http\Controllers\IndexController;
 use aodihis\craftpipeline\Http\Controllers\RunsController;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
 use aodihis\craftpipeline\Http\Controllers\SettingsController;
+use aodihis\craftpipeline\Http\Controllers\TestHttpRequestController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('pipeline', IndexController::class)->name('pipeline.index');
@@ -28,3 +29,5 @@ Route::put('pipeline/{id}', SavePipelineController::class)->whereNumber('id')->n
 Route::delete('pipeline/{id}', DeletePipelineController::class)->whereNumber('id')->name('pipeline.delete');
 
 Route::post('pipeline/{id}/dry-run', DryRunController::class)->whereNumber('id')->name('pipeline.dryRun');
+
+Route::post('pipeline/test-http', TestHttpRequestController::class)->name('pipeline.testHttp');

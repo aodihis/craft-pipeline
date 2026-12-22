@@ -38,6 +38,7 @@ final class EditController
             'saveUrl' => $pipeline === null ? Url::cpUrl('pipeline') : Url::cpUrl('pipeline/' . $pipeline->id),
             'deleteUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id),
             'dryRunUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/dry-run'),
+            'testHttpUrl' => Url::cpUrl('pipeline/test-http'),
             'pipeline' => $pipeline === null
                 ? null
                 : [
@@ -61,6 +62,7 @@ final class EditController
             'entryTypes' => $this->options->entryTypes(),
             'sites' => $this->options->sites(),
             'authors' => $this->options->authors(),
+            'envVars' => $this->options->envVars(),
             'ai' => $this->aiOptions->forEditor(),
         ]);
     }

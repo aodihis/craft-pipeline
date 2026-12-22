@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Http\Controllers\TestHttpRequestController;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Runner;
 use aodihis\craftpipeline\Services\Steps;
-use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
 it('registers the httpRequest step on plugin boot', function (): void {
@@ -59,7 +62,7 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
             ->toBe(['value' => '201:remote-42']);
 
         Http::assertSent(
-            static fn(Request $request): bool => (
+            static fn(HttpClientRequest $request): bool => (
                 $request->method() === 'POST'
                 && $request->url() === 'https://api.example.com/items/manual'
                 && $request->hasHeader('Authorization', 'Bearer secret-xyz')
@@ -102,7 +105,7 @@ it('supports raw Twig request bodies and returns plain text responses', function
         ->toBe(['status' => 202, 'body' => 'accepted']);
 
     Http::assertSent(
-        static fn(Request $request): bool => (
+        static fn(HttpClientRequest $request): bool => (
             $request->method() === 'PUT'
             && $request->body() === '{"trigger":"manual"}'
         ),
@@ -203,4 +206,147 @@ it('does not send requests or leak secret header values on dry run', function ()
     } finally {
         putenv('PLINE_SECRET_HEADER');
     }
+});
+
+it('supports env-backed bearer, apiKey and basic auth plus env URLs without leaking secrets on dry run', function (): void {
+    $tokenRef = '$PLINE_API_KEY';
+    $passRef = '$PLINE_BASIC_PASS';
+
+    putenv('PLINE_BASE_URL=https://api.example.com');
+    putenv('PLINE_API_KEY=key-123');
+    putenv('PLINE_BASIC_USER=ada');
+    putenv('PLINE_BASIC_PASS=secret-pass');
+
+    try {
+        Http::fake([
+            'https://api.example.com/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $pipeline = Pipeline::query()->create([
+            'name' => 'Auth requests',
+            'enabled' => true,
+            'steps' => [
+                [
+                    'handle' => 'bearer',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'url' => '${PLINE_BASE_URL}/bearer',
+                        'auth' => ['type' => 'bearer', 'token' => $tokenRef],
+                    ],
+                ],
+                [
+                    'handle' => 'api_key',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'url' => '${PLINE_BASE_URL}/key',
+                        'auth' => ['type' => 'apiKey', 'header' => 'X-Custom-Key', 'value' => '$PLINE_API_KEY'],
+                    ],
+                ],
+                [
+                    'handle' => 'basic',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'url' => '${PLINE_BASE_URL}/basic',
+                        'auth' => [
+                            'type' => 'basic',
+                            'username' => '$PLINE_BASIC_USER',
+                            'password' => $passRef,
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+        $run = app(Runner::class)->run($trigger);
+
+        expect($run->status)->toBe(RunStatus::Succeeded);
+
+        Http::assertSent(
+            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/bearer'
+            && $request->hasHeader('Authorization', 'Bearer key-123'),
+        );
+        Http::assertSent(
+            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/key'
+            && $request->hasHeader('X-Custom-Key', 'key-123'),
+        );
+        Http::assertSent(
+            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/basic'
+            && $request->hasHeader('Authorization', 'Basic ' . base64_encode('ada:secret-pass')),
+        );
+
+        $dryRun = app(Runner::class)->dryRun($trigger);
+        $dryJson = json_encode($dryRun->steps()->get()->pluck('output')->all());
+
+        expect($dryJson)->not->toContain('key-123')->not->toContain('secret-pass');
+    } finally {
+        putenv('PLINE_BASE_URL');
+        putenv('PLINE_API_KEY');
+        putenv('PLINE_BASIC_USER');
+        putenv('PLINE_BASIC_PASS');
+    }
+});
+
+it('runs a single test HTTP request with sample data, infers nested JSON schema, and reports failures', function (): void {
+    Http::fake([
+        'https://api.example.com/entries/42' => Http::response([
+            'id' => 42,
+            'title' => 'Sample',
+            'published' => true,
+            'score' => 4.5,
+            'tags' => ['news'],
+            'author' => ['name' => 'Ada'],
+        ], 200),
+        'https://api.example.com/error' => Http::response('boom', 500),
+    ]);
+
+    $okRequest = Request::create('/pipeline/test-http', 'POST', [
+        'method' => 'GET',
+        'url' => 'https://api.example.com/entries/{{ entry.id }}',
+        'sampleData' => ['entry' => ['id' => 42]],
+    ]);
+
+    $okResponse = app(TestHttpRequestController::class)($okRequest);
+    $okData = $okResponse->getData(assoc: true);
+
+    expect($okResponse->getStatusCode())
+        ->toBe(200)
+        ->and($okData['ok'])
+        ->toBeTrue()
+        ->and($okData['status'])
+        ->toBe(200)
+        ->and($okData['schema'])
+        ->toBe([
+            'type' => 'object',
+            'properties' => [
+                'id' => ['type' => 'integer'],
+                'title' => ['type' => 'string'],
+                'published' => ['type' => 'boolean'],
+                'score' => ['type' => 'number'],
+                'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'author' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'name' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+        ]);
+
+    $failRequest = Request::create('/pipeline/test-http', 'POST', [
+        'method' => 'GET',
+        'url' => 'https://api.example.com/error',
+    ]);
+
+    $failResponse = app(TestHttpRequestController::class)($failRequest);
+    $failData = $failResponse->getData(assoc: true);
+
+    expect($failResponse->getStatusCode())
+        ->toBe(422)
+        ->and($failData['ok'])
+        ->toBeFalse()
+        ->and($failData['error'])
+        ->toBe('HTTP request failed with status 500.');
+
+    expect(app(EditorOptions::class)->envVars())->toBeArray();
 });

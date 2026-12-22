@@ -25,10 +25,15 @@ final readonly class HttpRequestSpec
     /** @param array<string, mixed> $settings */
     public static function fromSettings(array $settings, RunContext $context, Twig $twig): self
     {
+        $headers = [
+            ...HttpRequestAuth::headers($settings),
+            ...self::resolveHeaders($settings['headers'] ?? null),
+        ];
+
         return new self(
             method: self::resolveMethod($settings['method'] ?? 'GET'),
             url: self::resolveUrl($settings['url'] ?? null, $context, $twig),
-            headers: self::resolveHeaders($settings['headers'] ?? null),
+            headers: $headers,
         );
     }
 
@@ -46,7 +51,8 @@ final readonly class HttpRequestSpec
 
     private static function resolveUrl(mixed $value, RunContext $context, Twig $twig): string
     {
-        $url = is_string($value) ? trim($twig->render($value, $context)) : '';
+        $expanded = is_string($value) ? (string) Env::parse($value) : '';
+        $url = trim($twig->render($expanded, $context));
         $scheme = parse_url($url, PHP_URL_SCHEME);
 
         if (filter_var($url, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], strict: true)) {

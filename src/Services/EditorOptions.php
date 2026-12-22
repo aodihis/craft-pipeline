@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Services;
 
+use CraftCms\Cms\Cp\SelectOptions;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\EntryTypes;
 use CraftCms\Cms\Section\Data\Section;
@@ -103,6 +104,22 @@ final class EditorOptions
         }
 
         return $authors;
+    }
+
+    /**
+     * Returns Craft's redacted environment variable suggestions for secret and config fields.
+     *
+     * @return list<array{name: string, hint: string}>
+     */
+    public function envVars(): array
+    {
+        $groups = SelectOptions::getEnvSuggestions();
+        $options = $groups[0]['options'] ?? [];
+
+        return array_map(static fn(array $option): array => [
+            'name' => (string) $option['value'],
+            'hint' => is_scalar($option['data']['hint'] ?? null) ? (string) $option['data']['hint'] : '',
+        ], $options);
     }
 
     /**
