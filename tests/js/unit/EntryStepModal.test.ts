@@ -116,7 +116,9 @@ describe("EntryStepModal", () => {
     expect(wrapper.findAll('input[name="entry-step-type"]')).toHaveLength(1);
     await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
 
-    await wrapper.get(".author-select").setValue("5");
+    await wrapper.get(".author-trigger").trigger("click");
+    await wrapper.get(".author-search").setValue("ada");
+    await wrapper.findAll(".dropdown-option")[1].trigger("click");
     await wrapper.get(".entry-save-mode").setValue("live");
     await wrapper.get(".entry-status-mode").setValue("disabled");
 

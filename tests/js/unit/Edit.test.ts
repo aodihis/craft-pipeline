@@ -695,6 +695,35 @@ describe("Edit page", () => {
     );
   });
 
+  it("configures find entries via the tabbed modal with scope, filters, and Twig array mode", async () => {
+    const wrapper = mount(Edit, { props });
+
+    await addStep(wrapper, 0, "Find entries");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".entry-summary").text()).toContain("All sections");
+
+    await wrapper.get(".configure-find-entries").trigger("click");
+    await wrapper.get(".find-limit-input").setValue("5");
+    await wrapper.findAll(".picker-list")[0].findAll("input")[0].trigger("change");
+    await wrapper.get(".tab-filters").trigger("click");
+    await wrapper.get(".filter-search-input").setValue("hello");
+    await wrapper.get(".find-modal-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".entry-summary").text()).toContain("Blog");
+    expect(wrapper.get(".entry-summary").text()).toContain("1 filter");
+
+    await wrapper.get(".configure-find-entries").trigger("click");
+    await wrapper.get(".tab-filters").trigger("click");
+    await wrapper.get(".mode-twig").trigger("click");
+    await wrapper.get(".twig-criteria-input").setValue("{ search: steps.missing.body }");
+    await wrapper.get(".find-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("Twig array");
+    expect(wrapper.get(".problem").text()).toContain("steps.missing");
+  });
+
   it("duplicates a step with its settings after the original", async () => {
     const wrapper = mount(Edit, { props });
 

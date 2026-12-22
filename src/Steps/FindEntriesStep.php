@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Steps;
 
 use aodihis\craftpipeline\Contracts\Step;
-use aodihis\craftpipeline\Data\EntryTargets;
+use aodihis\craftpipeline\Data\EntryQueryCriteria;
+use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\EntryWriter;
 use aodihis\craftpipeline\Services\Twig;
 use CraftCms\Cms\Element\Queries\EntryQuery;
 use CraftCms\Cms\Entry\Elements\Entry;
-use CraftCms\Cms\Support\Facades\Fields;
 use InvalidArgumentException;
 
 /**
@@ -19,8 +19,6 @@ use InvalidArgumentException;
  */
 final class FindEntriesStep implements Step
 {
-    private const array ALLOWED_CRITERIA = ['search', 'slug', 'title', 'authorId'];
-
     public function __construct(
         private readonly Twig $twig,
         private readonly EntryWriter $writer,
@@ -47,7 +45,13 @@ final class FindEntriesStep implements Step
         $query = Entry::find()->limit($limit);
 
         $this->applyScope($query, $settings);
-        $this->applyCriteria($query, $settings['criteria'] ?? null, $context);
+
+        foreach (EntryQueryCriteria::resolve($settings, $this->twig, $context) as $key => $value) {
+            $arg =
+                $key === 'relatedTo' && (is_string($value) || is_int($value)) ? FieldValueCast::toIds($value) : $value;
+
+            $query->{$key}($arg);
+        }
 
         /** @var list<Entry> $entries */
         $entries = $query->all();
@@ -72,18 +76,16 @@ final class FindEntriesStep implements Step
      */
     private function applyScope(EntryQuery $query, array $settings): void
     {
-        if ($this->hasSetting($settings, 'section')) {
-            $query->sectionId(EntryTargets::sectionId(
-                $settings['section'],
-                $this->writer->positiveInt($settings['section']),
-            ));
+        $sectionIds = EntryQueryCriteria::sectionIds($settings, $this->writer);
+
+        if ($sectionIds !== []) {
+            $query->sectionId($sectionIds);
         }
 
-        if ($this->hasSetting($settings, 'entryType')) {
-            $query->typeId(EntryTargets::entryTypeId(
-                $settings['entryType'],
-                $this->writer->positiveInt($settings['entryType']),
-            ));
+        $typeIds = EntryQueryCriteria::entryTypeIds($settings, $this->writer);
+
+        if ($typeIds !== []) {
+            $query->typeId($typeIds);
         }
 
         $siteId = $this->writer->positiveInt($settings['siteId'] ?? null);
@@ -92,33 +94,10 @@ final class FindEntriesStep implements Step
             $query->siteId($siteId);
         }
 
-        if ($this->hasSetting($settings, 'status')) {
-            $query->status($settings['status'] === 'any' ? null : $settings['status']);
+        $status = $settings['status'] ?? null;
+
+        if ($status !== null && $status !== '') {
+            $query->status($status === 'any' ? null : $status);
         }
-    }
-
-    /** @param array<string, mixed> $settings */
-    private function hasSetting(array $settings, string $key): bool
-    {
-        return array_key_exists($key, $settings) && !in_array($settings[$key], [null, ''], strict: true);
-    }
-
-    /** @param EntryQuery<Entry> $query */
-    private function applyCriteria(EntryQuery $query, mixed $criteria, RunContext $context): void
-    {
-        $values = is_array($criteria) ? $this->twig->renderValues($criteria, $context) : [];
-
-        foreach ($values as $key => $value) {
-            if (!$this->isAllowedCriterion((string) $key)) {
-                throw new InvalidArgumentException("Unsupported entry query criterion: {$key}.");
-            }
-
-            $query->{$key}($value);
-        }
-    }
-
-    private function isAllowedCriterion(string $key): bool
-    {
-        return in_array($key, self::ALLOWED_CRITERIA, strict: true) || Fields::getFieldByHandle($key) !== null;
     }
 }

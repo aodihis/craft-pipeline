@@ -103,6 +103,8 @@ const twigToggleKinds = new Set<FieldKind>([
 const tab = ref<"setup" | "fields">("setup");
 const sectionSearch = ref("");
 const entryTypeSearch = ref("");
+const authorSearch = ref("");
+const authorOpen = ref(false);
 const fieldSearch = ref("");
 const activeHandle = ref<string | null>(null);
 const matrixBlockType = ref("");
@@ -174,6 +176,18 @@ const filteredEntryTypes = computed(() => {
     : availableEntryTypes.value.filter((type) => type.name.toLowerCase().includes(query));
 });
 
+const filteredAuthors = computed(() => {
+  const query = authorSearch.value.trim().toLowerCase();
+
+  return query === ""
+    ? props.authors
+    : props.authors.filter((author) => author.name.toLowerCase().includes(query));
+});
+
+const selectedAuthorName = computed(
+  () => props.authors.find((author) => author.id === draftAuthorId.value)?.name ?? "None",
+);
+
 const filteredFields = computed(() => {
   const query = fieldSearch.value.trim().toLowerCase();
 
@@ -228,6 +242,8 @@ watch(
     tab.value = "setup";
     sectionSearch.value = "";
     entryTypeSearch.value = "";
+    authorSearch.value = "";
+    authorOpen.value = false;
     fieldSearch.value = "";
     draftEntryId.value =
       typeof props.settings.entry === "string" || typeof props.settings.entry === "number"
@@ -283,6 +299,15 @@ function initTwigHandles(): void {
       twigHandles.value[field.handle] = true;
     }
   }
+}
+
+/**
+ * Selects an author ID (or null for none) and closes the author dropdown.
+ */
+function selectAuthor(id: number | null): void {
+  draftAuthorId.value = id;
+  authorOpen.value = false;
+  authorSearch.value = "";
 }
 
 /**
@@ -787,24 +812,48 @@ function apply(): void {
         </div>
 
         <div class="setup-col">
-          <div v-if="stepType === 'createEntry'" class="setup-group">
-            <label class="mapping-sublabel">
-              Author
-              <select
-                class="native mapping-select author-select"
-                :value="draftAuthorId ?? ''"
-                @change="
-                  draftAuthorId = ($event.target as HTMLSelectElement).value
-                    ? Number(($event.target as HTMLSelectElement).value)
-                    : null
-                "
-              >
-                <option value="">None</option>
-                <option v-for="author in authors" :key="author.id" :value="author.id">
+          <div v-if="stepType === 'createEntry'" class="setup-group author-dropdown">
+            <p class="setup-label">Author (optional)</p>
+            <button
+              type="button"
+              class="native mapping-select dropdown-trigger author-trigger"
+              :aria-expanded="authorOpen"
+              @click="authorOpen = !authorOpen"
+            >
+              {{ selectedAuthorName }}
+            </button>
+            <div v-if="authorOpen" class="dropdown-panel" @keydown.esc.stop="authorOpen = false">
+              <input
+                v-model="authorSearch"
+                class="native-input mapping-search author-search"
+                type="search"
+                placeholder="Search authors"
+                aria-label="Search authors"
+              />
+              <div class="dropdown-options">
+                <button
+                  type="button"
+                  class="dropdown-option"
+                  :class="{ selected: draftAuthorId === null }"
+                  @click="selectAuthor(null)"
+                >
+                  None
+                </button>
+                <button
+                  v-for="author in filteredAuthors"
+                  :key="author.id"
+                  type="button"
+                  class="dropdown-option"
+                  :class="{ selected: draftAuthorId === author.id }"
+                  @click="selectAuthor(author.id)"
+                >
                   {{ author.name }}
-                </option>
-              </select>
-            </label>
+                </button>
+                <p v-if="filteredAuthors.length === 0" class="hint mapping-hint">
+                  No authors match.
+                </p>
+              </div>
+            </div>
           </div>
 
           <div class="setup-group">
@@ -1375,6 +1424,55 @@ function apply(): void {
 .picker-row {
   padding: 0.2rem 0.3rem;
   line-height: 1.4;
+}
+
+.author-dropdown {
+  position: relative;
+}
+
+.dropdown-trigger {
+  text-align: start;
+  cursor: pointer;
+}
+
+.dropdown-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  padding: 0.45rem;
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-border-quiet);
+  border-radius: 6px;
+  box-shadow: var(--c-shadow-lg);
+}
+
+.dropdown-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: 8.25rem;
+  overflow-y: auto;
+}
+
+.dropdown-option {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.dropdown-option:hover,
+.dropdown-option.selected {
+  background: var(--c-surface-sunken);
 }
 
 .fields-tab {

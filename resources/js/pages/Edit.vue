@@ -2,6 +2,7 @@
 import { router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import EntryStepModal from "../components/EntryStepModal.vue";
+import FindEntriesModal from "../components/FindEntriesModal.vue";
 import type {
   DataGroup,
   EntryTypeOption,
@@ -243,10 +244,7 @@ const fieldsByType: Record<string, Field[]> = {
       help: "Twig template, e.g. {{ entry.title|upper }}",
     },
   ],
-  findEntries: [
-    { key: "section", label: "Section", plain: true },
-    { key: "limit", label: "Limit", plain: true },
-  ],
+  findEntries: [],
   createEntry: [],
   updateEntry: [],
   agent: [
@@ -332,6 +330,7 @@ const filterModal = ref<"sections" | "entryTypes" | null>(null);
 const filterSearch = ref("");
 const draftFilterIds = ref<number[]>([]);
 const entryModalOpen = ref(false);
+const findModalOpen = ref(false);
 const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
 
@@ -384,6 +383,12 @@ const statuses = computed(() =>
   pipeline.steps.map((step, index) => {
     if (handleError(step) || brokenRefs(step, index).length > 0) {
       return "error";
+    }
+
+    if (step.type === "findEntries") {
+      const limit = Number(step.settings.limit);
+
+      return Number.isInteger(limit) && limit > 0 ? "ok" : "setup";
     }
 
     if (step.type === "updateEntry") {
@@ -466,6 +471,7 @@ const hasEarlierStepOutputs = computed(() =>
 watch(selected, () => {
   filterModal.value = null;
   entryModalOpen.value = false;
+  findModalOpen.value = false;
   editorField.value = null;
 });
 
@@ -1063,6 +1069,61 @@ function mappedFieldHandles(step: Step): string[] {
 }
 
 /**
+ * Resolves a plural or singular option setting into a comma-separated label list.
+ */
+function findScopeSummary<T extends Option>(
+  options: T[],
+  plural: unknown,
+  singular: unknown,
+  allLabel: string,
+): string {
+  let raw: unknown[] = [];
+
+  if (Array.isArray(plural) && plural.length > 0) {
+    raw = plural;
+  } else if (singular) {
+    raw = [singular];
+  }
+
+  if (raw.length === 0) {
+    return allLabel;
+  }
+
+  return raw.map((item) => findOptionByRef(options, item)?.name ?? String(item)).join(", ");
+}
+
+/**
+ * Returns a short summary of active filters on a Find entries step.
+ */
+function findFiltersSummary(step: Step): string {
+  if (typeof step.settings.criteriaTwig === "string" && step.settings.criteriaTwig.trim() !== "") {
+    return "Twig array";
+  }
+
+  const criteria = step.settings.criteria;
+
+  if (criteria && typeof criteria === "object" && !Array.isArray(criteria)) {
+    const count = Object.keys(criteria).length;
+
+    return count > 0 ? `${count} ${count === 1 ? "filter" : "filters"}` : "None";
+  }
+
+  return "None";
+}
+
+/**
+ * Applies configured settings from FindEntriesModal to the selected step.
+ */
+function applyFindEntriesStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  findModalOpen.value = false;
+}
+
+/**
  * Applies the configured settings from EntryStepModal to the selected step.
  */
 function applyEntryStep(settings: Record<string, unknown>): void {
@@ -1142,6 +1203,7 @@ function brokenRefs(step: Step, index: number): string[] {
 
   const refs = Object.entries(step.settings).flatMap(([key, value]) => {
     const isExpression =
+      key === "criteriaTwig" ||
       fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
 
     return extractStepRefs(value, isExpression);
@@ -1836,6 +1898,61 @@ async function runDryRun(): Promise<void> {
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
+              <template v-if="selectedStep.type === 'findEntries'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Limit</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'limit') !== ''">
+                        {{ stringSetting(selectedStep, "limit") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Sections</dt>
+                    <dd>
+                      {{
+                        findScopeSummary(
+                          props.sections,
+                          selectedStep.settings.sections,
+                          selectedStep.settings.section,
+                          "All sections",
+                        )
+                      }}
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Entry types</dt>
+                    <dd>
+                      {{
+                        findScopeSummary(
+                          props.entryTypes,
+                          selectedStep.settings.entryTypes,
+                          selectedStep.settings.entryType,
+                          "All entry types",
+                        )
+                      }}
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Status</dt>
+                    <dd>{{ stringSetting(selectedStep, "status") || "Live" }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Filters</dt>
+                    <dd>{{ findFiltersSummary(selectedStep) }}</dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-find-entries"
+                  @click="findModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
               <template v-if="isEntryWriteStep(selectedStep)">
                 <dl class="entry-summary">
                   <div v-if="selectedStep.type === 'updateEntry'" class="entry-summary-row">
@@ -2019,6 +2136,18 @@ async function runDryRun(): Promise<void> {
         </craft-button>
       </div>
     </craft-dialog>
+    <FindEntriesModal
+      v-if="selectedStep && selectedStep.type === 'findEntries'"
+      :open="findModalOpen"
+      :settings="selectedStep.settings"
+      :sections="props.sections"
+      :entry-types="props.entryTypes"
+      :sites="props.sites"
+      :authors="props.authors"
+      :data-groups="dataGroups"
+      @close="findModalOpen = false"
+      @apply="applyFindEntriesStep"
+    />
     <EntryStepModal
       v-if="selectedStep && isEntryWriteStep(selectedStep)"
       :open="entryModalOpen"
@@ -2107,7 +2236,7 @@ async function runDryRun(): Promise<void> {
 
 .bar {
   display: grid;
-  grid-template-columns: 1fr 20rem;
+  grid-template-columns: 1fr 23rem;
   align-items: center;
   gap: 1rem;
   padding-block-end: 1rem;
@@ -2128,7 +2257,7 @@ async function runDryRun(): Promise<void> {
 
 .body {
   display: grid;
-  grid-template-columns: 1fr 20rem;
+  grid-template-columns: 1fr 23rem;
   gap: 1rem;
   align-items: start;
 }
@@ -2483,6 +2612,8 @@ async function runDryRun(): Promise<void> {
   flex-direction: column;
   gap: 1rem;
   min-height: 0;
+  padding: 0.25rem 0.35rem;
+  margin: -0.25rem -0.35rem;
   overflow-y: auto;
 }
 
