@@ -26,7 +26,7 @@ final class Twig
         $trimmed = trim($expression);
 
         if ($trimmed === '') {
-            throw new InvalidArgumentException('Condition expression cannot be empty.');
+            throw new InvalidArgumentException('Expression cannot be empty.');
         }
 
         $result = $this->render("{% if ({$trimmed}) %}1{% endif %}", $context);

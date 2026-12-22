@@ -87,7 +87,7 @@ it('registers the built-in steps on plugin boot', function (): void {
     $labels = app(Steps::class)->labels();
 
     expect($labels)
-        ->toHaveKey('condition', 'Condition')
+        ->toHaveKey('continueIf', 'Continue if')
         ->toHaveKey('transform', 'Transform')
         ->toHaveKey('createEntry', 'Create entry')
         ->toHaveKey('updateEntry', 'Update entry')
@@ -110,7 +110,7 @@ it('continues when a condition is true and transforms values using entry and ste
         'steps' => [
             [
                 'handle' => 'check',
-                'type' => 'condition',
+                'type' => 'continueIf',
                 'settings' => ['expression' => "entry.title == 'Hello World'"],
             ],
             [
@@ -143,7 +143,7 @@ it('stops the run cleanly when a condition is false without tripping the breaker
         'name' => 'Gate',
         'enabled' => true,
         'steps' => [
-            ['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => '1 == 2']],
+            ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => '1 == 2']],
             ['handle' => 'never', 'type' => 'transform', 'settings' => ['value' => 'unreachable']],
         ],
         'limits' => ['maxFailures' => 1],
@@ -167,13 +167,13 @@ it('fails when a condition expression is empty', function (): void {
     $pipeline = Pipeline::query()->create([
         'name' => 'Empty condition',
         'enabled' => true,
-        'steps' => [['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => '   ']]],
+        'steps' => [['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => '   ']]],
     ]);
 
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
     $run = app(Runner::class)->run($trigger);
 
-    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe('Condition expression cannot be empty.');
+    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe('Expression cannot be empty.');
 });
 
 it('never re-renders Twig syntax returned by an earlier step and blocks disallowed sandbox tags', function (): void {

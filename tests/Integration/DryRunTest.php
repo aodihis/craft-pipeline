@@ -165,7 +165,7 @@ it('does not trip the circuit breaker or run cap on dry runs', function (): void
         'enabled' => true,
         'limits' => ['maxFailures' => 1, 'runsPerHour' => 1],
         'steps' => [
-            ['handle' => 'bad', 'type' => 'condition', 'settings' => ['expression' => '']],
+            ['handle' => 'bad', 'type' => 'continueIf', 'settings' => ['expression' => '']],
         ],
     ]);
 

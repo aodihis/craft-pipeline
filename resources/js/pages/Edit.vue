@@ -158,8 +158,8 @@ const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 const stepTypes: StepType[] = [
   {
-    type: "condition",
-    label: "Condition",
+    type: "continueIf",
+    label: "Continue if",
     icon: "code-branch",
     group: "Logic",
     about: "Stop unless a check passes",
@@ -218,7 +218,7 @@ const stepTypes: StepType[] = [
 const groups = ["Logic", "Entries", "Connect"];
 
 const outputsByType: Record<string, string[]> = {
-  condition: ["passed"],
+  continueIf: ["passed"],
   transform: ["value"],
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
@@ -228,10 +228,10 @@ const outputsByType: Record<string, string[]> = {
 };
 
 const fieldsByType: Record<string, Field[]> = {
-  condition: [
+  continueIf: [
     {
       key: "expression",
-      label: "Continue when",
+      label: "Expression",
       editor: "expression",
       help: "Twig expression without {{ }}, e.g. entry.title != ''",
     },

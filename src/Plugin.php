@@ -9,7 +9,7 @@ use aodihis\craftpipeline\Listeners\HandleEntrySaved;
 use aodihis\craftpipeline\Services\Scheduler;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
-use aodihis\craftpipeline\Steps\ConditionStep;
+use aodihis\craftpipeline\Steps\ContinueIfStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
 use aodihis\craftpipeline\Steps\HttpRequestStep;
@@ -40,7 +40,7 @@ class Plugin extends BasePlugin
     public function boot(): void
     {
         $steps = $this->app->make(Steps::class);
-        $steps->register(ConditionStep::class);
+        $steps->register(ContinueIfStep::class);
         $steps->register(TransformStep::class);
         $steps->register(FindEntriesStep::class);
         $steps->register(CreateEntryStep::class);

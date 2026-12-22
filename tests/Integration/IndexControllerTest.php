@@ -97,7 +97,7 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
     $pipeline = Pipeline::query()->create([
         'name' => 'Existing',
         'enabled' => false,
-        'steps' => [['handle' => 'check', 'type' => 'condition', 'settings' => ['expression' => 'true']]],
+        'steps' => [['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => 'true']]],
     ]);
 
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual, 'settings' => []]);
