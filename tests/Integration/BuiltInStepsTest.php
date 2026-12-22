@@ -576,3 +576,53 @@ it('passes built-in entry writes through loop-safety guards', function (): void 
 
     expect($runs->pluck('depth')->all())->toBe([1, 2])->and(Chain::fromContext())->toBeNull();
 });
+
+it('sets enabled or disabled status when creating and updating entries', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = step_fixture('status_test');
+
+    $createPipeline = Pipeline::query()->create([
+        'name' => 'Create disabled',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'create',
+                'type' => 'createEntry',
+                'settings' => [
+                    'section' => $section->id,
+                    'entryType' => $type->id,
+                    'authorId' => $author->id,
+                    'publish' => true,
+                    'enabled' => false,
+                    'title' => 'Born disabled',
+                ],
+            ],
+        ],
+    ]);
+
+    $createRun = app(Runner::class)->run($createPipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $entryId = $createRun->steps()->where('handle', 'create')->firstOrFail()->output['entryId'];
+    $created = Entry::find()->id($entryId)->status(null)->one();
+
+    expect($createRun->status)->toBe(RunStatus::Succeeded)->and($created->enabled)->toBeFalse();
+
+    $updatePipeline = Pipeline::query()->create([
+        'name' => 'Enable existing',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'update',
+                'type' => 'updateEntry',
+                'settings' => [
+                    'entry' => (string) $entryId,
+                    'publish' => true,
+                    'enabled' => true,
+                ],
+            ],
+        ],
+    ]);
+
+    $updateRun = app(Runner::class)->run($updatePipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $updated = Entry::find()->id($entryId)->status(null)->one();
+
+    expect($updateRun->status)->toBe(RunStatus::Succeeded)->and($updated->enabled)->toBeTrue();
+});

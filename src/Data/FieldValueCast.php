@@ -25,6 +25,17 @@ final class FieldValueCast
         };
     }
 
+    public static function positiveInt(mixed $value): ?int
+    {
+        if (is_bool($value)) {
+            return null;
+        }
+
+        $parsed = filter_var($value, FILTER_VALIDATE_INT);
+
+        return is_int($parsed) && $parsed > 0 ? $parsed : null;
+    }
+
     /**
      * @return list<int>
      */
@@ -33,9 +44,9 @@ final class FieldValueCast
         $ids = [];
 
         foreach (self::unpackList($value) as $item) {
-            $parsed = filter_var($item, FILTER_VALIDATE_INT);
+            $parsed = self::positiveInt($item);
 
-            if (is_int($parsed) && $parsed > 0) {
+            if ($parsed !== null) {
                 $ids[] = $parsed;
             }
         }

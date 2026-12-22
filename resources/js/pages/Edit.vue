@@ -1,23 +1,13 @@
 <script setup lang="ts">
 import { router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import FieldMappingModal from "../components/FieldMappingModal.vue";
-import type { DataGroup, EntryFieldOption } from "../components/FieldMappingModal.vue";
-
-interface Option {
-  id: number;
-  name: string;
-  handle: string;
-}
-
-interface SectionOption extends Option {
-  entryTypeIds?: number[];
-}
-
-interface EntryTypeOption extends Option {
-  hasTitleField?: boolean;
-  fields?: EntryFieldOption[];
-}
+import EntryStepModal from "../components/EntryStepModal.vue";
+import type {
+  DataGroup,
+  EntryTypeOption,
+  Option,
+  SectionOption,
+} from "../components/EntryStepModal.vue";
 
 type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
 
@@ -258,10 +248,7 @@ const fieldsByType: Record<string, Field[]> = {
     { key: "limit", label: "Limit", plain: true },
   ],
   createEntry: [],
-  updateEntry: [
-    { key: "entry", label: "Entry", optional: true },
-    { key: "title", label: "Title", optional: true },
-  ],
+  updateEntry: [],
   agent: [
     { key: "prompt", label: "Prompt", editor: "template" },
     { key: "instructions", label: "Instructions", optional: true, editor: "template" },
@@ -344,10 +331,7 @@ const searchInput = ref<HTMLInputElement[]>([]);
 const filterModal = ref<"sections" | "entryTypes" | null>(null);
 const filterSearch = ref("");
 const draftFilterIds = ref<number[]>([]);
-const stepPicker = ref<"section" | "entryType" | "author" | null>(null);
-const stepPickerSearch = ref("");
-const stepPickerDraft = ref<number | null>(null);
-const fieldMappingOpen = ref(false);
+const entryModalOpen = ref(false);
 const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
 
@@ -368,40 +352,6 @@ const modalOptions = computed(() => {
   return query === ""
     ? source
     : source.filter((option) => option.name.toLowerCase().includes(query));
-});
-
-const stepPickerOptions = computed<Option[]>(() => {
-  if (!selectedStep.value || !stepPicker.value) {
-    return [];
-  }
-
-  let source: Option[] = [];
-
-  if (stepPicker.value === "section") {
-    source = props.sections;
-  } else if (stepPicker.value === "entryType") {
-    source = createEntryAvailableTypes(selectedStep.value);
-  } else {
-    source = props.authors;
-  }
-
-  const query = stepPickerSearch.value.trim().toLowerCase();
-
-  return query === ""
-    ? source
-    : source.filter((option) => option.name.toLowerCase().includes(query));
-});
-
-const stepPickerLabel = computed(() => {
-  if (stepPicker.value === "section") {
-    return "Select section";
-  }
-
-  if (stepPicker.value === "entryType") {
-    return "Select entry type";
-  }
-
-  return "Select author";
 });
 
 const panel = computed(() => {
@@ -434,6 +384,10 @@ const statuses = computed(() =>
   pipeline.steps.map((step, index) => {
     if (handleError(step) || brokenRefs(step, index).length > 0) {
       return "error";
+    }
+
+    if (step.type === "updateEntry") {
+      return hasSettingValue(step, "entry") ? "ok" : "setup";
     }
 
     if (step.type === "createEntry") {
@@ -511,8 +465,7 @@ const hasEarlierStepOutputs = computed(() =>
 
 watch(selected, () => {
   filterModal.value = null;
-  stepPicker.value = null;
-  fieldMappingOpen.value = false;
+  entryModalOpen.value = false;
   editorField.value = null;
 });
 
@@ -885,6 +838,7 @@ function fitCanvas(): void {
   }
 
   fit.height = element.style.height;
+  element.parentElement?.style.setProperty("--editor-height", element.style.height);
 }
 
 /**
@@ -1019,6 +973,30 @@ function fieldHelpText(field: Field): string | undefined {
 }
 
 /**
+ * Returns whether a step creates or updates Craft entries.
+ */
+function isEntryWriteStep(step: Step): boolean {
+  return step.type === "createEntry" || step.type === "updateEntry";
+}
+
+/**
+ * Formats the save mode and status summary for an entry write step.
+ */
+function entrySaveSummary(step: Step): string {
+  const mode = step.settings.publish === true ? "Live" : "Draft";
+
+  if (step.settings.enabled === true) {
+    return `${mode} · Enabled`;
+  }
+
+  if (step.settings.enabled === false) {
+    return `${mode} · Disabled`;
+  }
+
+  return step.type === "createEntry" ? `${mode} · Enabled` : `${mode} · Keep status`;
+}
+
+/**
  * Finds an option by numeric ID or string handle.
  */
 function findOptionByRef<T extends Option>(options: T[], value: unknown): T | null {
@@ -1038,14 +1016,14 @@ function findOptionByRef<T extends Option>(options: T[], value: unknown): T | nu
 }
 
 /**
- * Returns the selected section option for a Create entry step.
+ * Returns the selected section option for an entry write step.
  */
 function createEntrySection(step: Step): SectionOption | null {
   return findOptionByRef(props.sections, step.settings.section);
 }
 
 /**
- * Returns the entry types available for a Create entry step's selected section.
+ * Returns the entry types available for an entry write step's selected section.
  */
 function createEntryAvailableTypes(step: Step): EntryTypeOption[] {
   const section = createEntrySection(step);
@@ -1060,7 +1038,7 @@ function createEntryAvailableTypes(step: Step): EntryTypeOption[] {
 }
 
 /**
- * Returns the selected entry type option for a Create entry step.
+ * Returns the selected entry type option for an entry write step.
  */
 function createEntryType(step: Step): EntryTypeOption | null {
   return findOptionByRef(createEntryAvailableTypes(step), step.settings.entryType);
@@ -1074,115 +1052,26 @@ function createEntryAuthor(step: Step): Option | null {
 }
 
 /**
- * Opens the single-select picker modal for a Create entry step's section, entry type or author.
+ * Returns the handles of mapped custom fields on an entry write step.
  */
-function openStepPicker(kind: "section" | "entryType" | "author"): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  stepPicker.value = kind;
-  stepPickerSearch.value = "";
-
-  if (kind === "section") {
-    stepPickerDraft.value = createEntrySection(selectedStep.value)?.id ?? null;
-  } else if (kind === "entryType") {
-    stepPickerDraft.value = createEntryType(selectedStep.value)?.id ?? null;
-  } else {
-    stepPickerDraft.value = createEntryAuthor(selectedStep.value)?.id ?? null;
-  }
-}
-
-/**
- * Commits the single-select picker modal choice to the selected Create entry step.
- */
-function applyStepPicker(): void {
-  if (!selectedStep.value || !stepPicker.value) {
-    return;
-  }
-
-  const step = selectedStep.value;
-
-  if (stepPicker.value === "section") {
-    const previousId = createEntrySection(step)?.id ?? null;
-
-    step.settings.section = stepPickerDraft.value;
-
-    if (stepPickerDraft.value !== previousId) {
-      const allowed = new Set(createEntrySection(step)?.entryTypeIds ?? []);
-      const currentTypeId = createEntryType(step)?.id ?? null;
-
-      if (currentTypeId === null || !allowed.has(currentTypeId)) {
-        delete step.settings.entryType;
-        delete step.settings.fields;
-      }
-    }
-  } else if (stepPicker.value === "entryType") {
-    step.settings.entryType = stepPickerDraft.value;
-
-    const validHandles = new Set(
-      (createEntryType(step)?.fields ?? []).map((field) => field.handle),
-    );
-
-    const existing = step.settings.fields;
-
-    if (existing && typeof existing === "object" && !Array.isArray(existing)) {
-      const nextFields: Record<string, unknown> = {};
-
-      for (const [handle, value] of Object.entries(existing)) {
-        if (validHandles.has(handle)) {
-          nextFields[handle] = value;
-        }
-      }
-
-      if (Object.keys(nextFields).length > 0) {
-        step.settings.fields = nextFields;
-      } else {
-        delete step.settings.fields;
-      }
-    }
-  } else if (stepPickerDraft.value === null) {
-    delete step.settings.authorId;
-  } else {
-    step.settings.authorId = stepPickerDraft.value;
-  }
-
-  stepPicker.value = null;
-}
-
-/**
- * Returns the mapped custom fields object on a step.
- */
-function stepFieldsMap(step: Step): Record<string, unknown> {
+function mappedFieldHandles(step: Step): string[] {
   const fields = step.settings.fields;
 
   return fields && typeof fields === "object" && !Array.isArray(fields)
-    ? (fields as Record<string, unknown>)
-    : {};
+    ? Object.keys(fields as Record<string, unknown>)
+    : [];
 }
 
 /**
- * Returns the handles of mapped custom fields on a Create entry step.
+ * Applies the configured settings from EntryStepModal to the selected step.
  */
-function mappedFieldHandles(step: Step): string[] {
-  return Object.keys(stepFieldsMap(step));
-}
-
-/**
- * Applies mapped fields from the FieldMappingModal to the selected step.
- */
-function applyFieldMapping(fields: Record<string, unknown>): void {
+function applyEntryStep(settings: Record<string, unknown>): void {
   if (!selectedStep.value) {
     return;
   }
 
-  if (Object.keys(fields).length > 0) {
-    selectedStep.value.settings.fields = fields;
-  } else {
-    delete selectedStep.value.settings.fields;
-  }
-
-  fieldMappingOpen.value = false;
+  selectedStep.value.settings = settings;
+  entryModalOpen.value = false;
 }
 
 /**
@@ -1947,79 +1836,46 @@ async function runDryRun(): Promise<void> {
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
-              <template v-if="selectedStep.type === 'createEntry'">
-                <craft-field label="Section" required>
-                  <div slot="input" class="filter-summary">
-                    <craft-badge v-if="createEntrySection(selectedStep)">
-                      {{ createEntrySection(selectedStep)?.name }}
-                    </craft-badge>
-                    <p v-else class="hint">No section selected.</p>
-                    <craft-button
-                      type="button"
-                      class="choose-step-section"
-                      @click="openStepPicker('section')"
-                    >
-                      Select section
-                    </craft-button>
+              <template v-if="isEntryWriteStep(selectedStep)">
+                <dl class="entry-summary">
+                  <div v-if="selectedStep.type === 'updateEntry'" class="entry-summary-row">
+                    <dt>Entry ID</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'entry').trim() !== ''">
+                        {{ stringSetting(selectedStep, "entry") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
                   </div>
-                </craft-field>
-                <craft-field label="Entry type" required>
-                  <div slot="input" class="filter-summary">
-                    <template v-if="createEntrySection(selectedStep)">
-                      <craft-badge v-if="createEntryType(selectedStep)">
-                        {{ createEntryType(selectedStep)?.name }}
-                      </craft-badge>
-                      <p v-else class="hint">No entry type selected.</p>
-                      <craft-button
-                        type="button"
-                        class="choose-step-entry-type"
-                        @click="openStepPicker('entryType')"
+                  <div class="entry-summary-row">
+                    <dt>Destination</dt>
+                    <dd>
+                      <template
+                        v-if="createEntrySection(selectedStep) && createEntryType(selectedStep)"
                       >
-                        Select entry type
-                      </craft-button>
-                    </template>
-                    <p v-else class="hint">Select a section first.</p>
+                        {{ createEntrySection(selectedStep)?.name }} →
+                        {{ createEntryType(selectedStep)?.name }}
+                      </template>
+                      <span v-else class="hint">Not configured</span>
+                    </dd>
                   </div>
-                </craft-field>
-                <craft-field
-                  label="Author"
-                  help-text="Optional. Leave empty to use the triggering entry's author."
-                >
-                  <div slot="input" class="filter-summary">
-                    <craft-badge v-if="createEntryAuthor(selectedStep)">
-                      {{ createEntryAuthor(selectedStep)?.name }}
-                    </craft-badge>
-                    <p v-else class="hint">None</p>
-                    <craft-button
-                      type="button"
-                      class="choose-step-author"
-                      @click="openStepPicker('author')"
-                    >
-                      Select author
-                    </craft-button>
+                  <div v-if="selectedStep.type === 'createEntry'" class="entry-summary-row">
+                    <dt>Author</dt>
+                    <dd>
+                      {{ createEntryAuthor(selectedStep)?.name ?? "Triggering entry's author" }}
+                    </dd>
                   </div>
-                </craft-field>
-                <template v-if="createEntryType(selectedStep)">
-                  <div
-                    v-if="createEntryType(selectedStep)?.hasTitleField !== false"
-                    class="setting"
-                  >
-                    <craft-field
-                      label="Title"
-                      required
-                      help-text="Supports Twig, e.g. {{ entry.title }} or {{ trigger.type }}."
-                    >
-                      <craft-input
-                        slot="input"
-                        :value.prop="stringSetting(selectedStep, 'title')"
-                        @input="
-                          selectedStep.settings.title = ($event.target as HTMLInputElement).value
-                        "
-                      />
-                    </craft-field>
+                  <div class="entry-summary-row">
+                    <dt>Save</dt>
+                    <dd>{{ entrySaveSummary(selectedStep) }}</dd>
                   </div>
-                  <craft-field label="Fields">
-                    <div slot="input" class="filter-summary">
+                  <div v-if="stringSetting(selectedStep, 'title')" class="entry-summary-row">
+                    <dt>Title</dt>
+                    <dd>{{ stringSetting(selectedStep, "title") }}</dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Fields</dt>
+                    <dd>
                       <div v-if="mappedFieldHandles(selectedStep).length > 0" class="chips">
                         <craft-badge
                           v-for="handle in mappedFieldHandles(selectedStep)"
@@ -2028,17 +1884,18 @@ async function runDryRun(): Promise<void> {
                           {{ handle }}
                         </craft-badge>
                       </div>
-                      <p v-else class="hint">No fields mapped.</p>
-                      <craft-button
-                        type="button"
-                        class="open-field-mapping"
-                        @click="fieldMappingOpen = true"
-                      >
-                        Map fields
-                      </craft-button>
-                    </div>
-                  </craft-field>
-                </template>
+                      <span v-else class="hint">None mapped</span>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-entry-step"
+                  @click="entryModalOpen = true"
+                >
+                  Configure
+                </craft-button>
               </template>
               <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
                 <craft-field
@@ -2162,66 +2019,17 @@ async function runDryRun(): Promise<void> {
         </craft-button>
       </div>
     </craft-dialog>
-    <craft-dialog
-      class="step-picker-modal"
-      :open.prop="stepPicker !== null"
-      :label="stepPickerLabel"
-      close-on-outside-click
-      @craft-hide="stepPicker = null"
-    >
-      <div v-if="stepPicker" class="modal-body">
-        <input
-          v-model="stepPickerSearch"
-          class="native-input modal-search"
-          type="search"
-          placeholder="Search"
-          aria-label="Search"
-        />
-        <div class="checklist modal-list">
-          <label v-if="stepPicker === 'author'" class="choice">
-            <input
-              type="radio"
-              name="step-picker-choice"
-              :checked="stepPickerDraft === null"
-              @change="stepPickerDraft = null"
-            />
-            None
-          </label>
-          <label v-for="option in stepPickerOptions" :key="option.id" class="choice">
-            <input
-              type="radio"
-              name="step-picker-choice"
-              :checked="stepPickerDraft === option.id"
-              @change="stepPickerDraft = option.id"
-            />
-            {{ option.name }}
-          </label>
-          <p v-if="stepPickerOptions.length === 0" class="hint">No matches.</p>
-        </div>
-      </div>
-      <div slot="footer" class="modal-footer">
-        <craft-button type="button" class="step-picker-cancel" @click="stepPicker = null">
-          Cancel
-        </craft-button>
-        <craft-button
-          type="button"
-          variant="primary"
-          class="step-picker-apply"
-          @click="applyStepPicker"
-        >
-          Done
-        </craft-button>
-      </div>
-    </craft-dialog>
-    <FieldMappingModal
-      v-if="selectedStep && createEntryType(selectedStep)"
-      :open="fieldMappingOpen"
-      :entry-type-name="createEntryType(selectedStep)!.name"
-      :fields="createEntryType(selectedStep)!.fields ?? []"
-      :model-value="stepFieldsMap(selectedStep)"
+    <EntryStepModal
+      v-if="selectedStep && isEntryWriteStep(selectedStep)"
+      :open="entryModalOpen"
+      :step-type="selectedStep.type as 'createEntry' | 'updateEntry'"
+      :settings="selectedStep.settings"
+      :sections="props.sections"
+      :entry-types="props.entryTypes"
+      :authors="props.authors"
       :data-groups="dataGroups"
-      @close="fieldMappingOpen = false"
-      @apply="applyFieldMapping"
+      @close="entryModalOpen = false"
+      @apply="applyEntryStep"
     />
     <craft-dialog
       class="editor-modal"
@@ -2549,10 +2357,14 @@ async function runDryRun(): Promise<void> {
 }
 
 .inspector {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  height: var(--editor-height, 20rem);
+  min-height: 20rem;
   padding: 1rem;
+  overflow: hidden;
   background: var(--c-surface-raised);
   border: 1px solid var(--c-color-border-quiet);
   border-radius: var(--c-radius-lg);
@@ -2561,6 +2373,7 @@ async function runDryRun(): Promise<void> {
 
 .head {
   display: flex;
+  flex: none;
   gap: 0.75rem;
   align-items: center;
 }
@@ -2666,8 +2479,40 @@ async function runDryRun(): Promise<void> {
 
 .section {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.entry-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--c-surface-sunken);
+  border-radius: 6px;
+}
+
+.entry-summary-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.entry-summary-row dt {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--c-text-quiet);
+  text-transform: uppercase;
+}
+
+.entry-summary-row dd {
+  margin: 0;
+  font-size: 0.85rem;
+  word-break: break-word;
 }
 
 .hint {
@@ -2727,7 +2572,7 @@ async function runDryRun(): Promise<void> {
 }
 
 .modal-list {
-  max-height: 20rem;
+  max-height: 8.5rem;
   overflow-y: auto;
 }
 

@@ -558,7 +558,7 @@ describe("Edit page", () => {
     );
   });
 
-  it("configures create entry via single-select modals for section, entry type, optional author, and field mapping", async () => {
+  it("configures create entry via the tabbed modal and shows a concise summary in the inspector", async () => {
     const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
       options?.onStart?.();
       options?.onFinish?.();
@@ -570,48 +570,21 @@ describe("Edit page", () => {
     await addStep(wrapper, 0, "Create entry");
 
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
-    expect(wrapper.find(".choose-step-entry-type").exists()).toBe(false);
+    expect(wrapper.get(".entry-summary").text()).toContain("Not configured");
 
-    await wrapper.get(".choose-step-section").trigger("click");
-    await wrapper.get(".step-picker-modal .modal-search").setValue("bl");
-    expect(wrapper.findAll(".step-picker-modal .choice")).toHaveLength(1);
-    await wrapper.get(".step-picker-cancel").trigger("click");
-
-    await wrapper.get(".choose-step-section").trigger("click");
-    await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
-    await wrapper.get(".step-picker-apply").trigger("click");
-
-    await wrapper.get(".choose-step-entry-type").trigger("click");
-    expect(wrapper.findAll(".step-picker-modal .choice").map((choice) => choice.text())).toEqual([
-      "Article",
-    ]);
-    await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
-    await wrapper.get(".step-picker-apply").trigger("click");
-
-    await wrapper.get(".choose-step-author").trigger("click");
-    expect(wrapper.findAll(".step-picker-modal .choice").map((choice) => choice.text())).toEqual([
-      "None",
-      "Ada Lovelace",
-      "Grace Hopper",
-    ]);
-    await wrapper.findAll('.step-picker-modal input[type="radio"]')[1].trigger("change");
-    await wrapper.get(".step-picker-apply").trigger("click");
-
-    await wrapper.get(".choose-step-author").trigger("click");
-    await wrapper.findAll('.step-picker-modal input[type="radio"]')[0].trigger("change");
-    await wrapper.get(".step-picker-apply").trigger("click");
-
-    await enter(wrapper.get(".setting craft-input"), "New {{ trigger.type }}");
-    await wrapper.get(".open-field-mapping").trigger("click");
-    await wrapper.get(".mapping-input").setValue("Short {{ steps.missing.body }}");
-    await wrapper.get(".mapping-apply").trigger("click");
-    expect(wrapper.get(".problem").text()).toContain("steps.missing");
-
-    await wrapper.get(".open-field-mapping").trigger("click");
-    await wrapper.get(".mapping-input").setValue("Short summary");
-    await wrapper.get(".mapping-apply").trigger("click");
+    await wrapper.get(".configure-entry-step").trigger("click");
+    await wrapper.findAll('input[name="entry-step-section"]')[0].trigger("change");
+    await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
+    await wrapper.get(".entry-save-mode").setValue("live");
+    await wrapper.get(".entry-status-mode").setValue("disabled");
+    await wrapper.get(".tab-fields").trigger("click");
+    await wrapper.get(".entry-title-input").setValue("New {{ trigger.type }}");
+    await wrapper.get(".mapping-control .mapping-input").setValue("Short summary");
+    await wrapper.get(".entry-modal-apply").trigger("click");
 
     expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".entry-summary").text()).toContain("Blog → Article");
+    expect(wrapper.get(".entry-summary").text()).toContain("Live · Disabled");
 
     await wrapper.get(".save-pipeline").trigger("click");
 
@@ -625,6 +598,8 @@ describe("Edit page", () => {
             settings: {
               section: 1,
               entryType: 10,
+              publish: true,
+              enabled: false,
               title: "New {{ trigger.type }}",
               fields: { summary: "Short summary" },
             },
@@ -633,16 +608,6 @@ describe("Edit page", () => {
       }),
       expect.any(Object),
     );
-
-    await wrapper.get(".open-field-mapping").trigger("click");
-    await wrapper.get(".clear-mapped-field").trigger("click");
-    await wrapper.get(".mapping-apply").trigger("click");
-
-    await wrapper.get(".choose-step-section").trigger("click");
-    await wrapper.findAll('.step-picker-modal input[type="radio"]')[1].trigger("change");
-    await wrapper.get(".step-picker-apply").trigger("click");
-
-    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
   });
 
   it("loads createEntry steps saved with string handles and detects broken refs inside nested arrays", async () => {
@@ -674,6 +639,60 @@ describe("Edit page", () => {
 
     await wrapper.get(".node:not(.trigger)").trigger("click");
     expect(wrapper.get(".problem").text()).toContain("steps.missing");
+  });
+
+  it("configures update entry with entry ID filter, section/type, status, and field mapping via the modal", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await enter(wrapper.get(".name"), "Update flow");
+    await addStep(wrapper, 0, "Update entry");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".entry-summary").text()).toContain("Not set");
+    expect(wrapper.get(".entry-summary").text()).toContain("Draft · Keep status");
+
+    await wrapper.get(".configure-entry-step").trigger("click");
+    await wrapper.get(".entry-id-input").setValue("{{ entry.id }}");
+    await wrapper.findAll('input[name="entry-step-section"]')[0].trigger("change");
+    await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
+    await wrapper.get(".entry-save-mode").setValue("live");
+    await wrapper.get(".entry-status-mode").setValue("enabled");
+    await wrapper.get(".tab-fields").trigger("click");
+    await wrapper.get(".entry-title-input").setValue("Updated title");
+    await wrapper.get(".mapping-control .mapping-input").setValue("Updated summary");
+    await wrapper.get(".entry-modal-apply").trigger("click");
+
+    expect(wrapper.get(".entry-summary").text()).toContain("{{ entry.id }}");
+    expect(wrapper.get(".entry-summary").text()).toContain("Live · Enabled");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          {
+            handle: "update_entry",
+            type: "updateEntry",
+            settings: {
+              entry: "{{ entry.id }}",
+              section: 1,
+              entryType: 10,
+              publish: true,
+              enabled: true,
+              title: "Updated title",
+              fields: { summary: "Updated summary" },
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
   });
 
   it("duplicates a step with its settings after the original", async () => {

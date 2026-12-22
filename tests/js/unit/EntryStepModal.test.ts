@@ -1,0 +1,288 @@
+import { mount } from "@vue/test-utils";
+import { describe, expect, it } from "vitest";
+import EntryStepModal from "../../../resources/js/components/EntryStepModal.vue";
+import type {
+  DataGroup,
+  EntryTypeOption,
+  Option,
+  SectionOption,
+} from "../../../resources/js/components/EntryStepModal.vue";
+
+const sections: SectionOption[] = [
+  { id: 1, name: "Blog", handle: "blog", entryTypeIds: [10] },
+  { id: 2, name: "News", handle: "news", entryTypeIds: [11] },
+];
+
+const entryTypes: EntryTypeOption[] = [
+  {
+    id: 10,
+    name: "Rich Article",
+    handle: "richArticle",
+    hasTitleField: true,
+    fields: [
+      { handle: "summary", name: "Summary", type: "Plain Text", kind: "text" },
+      { handle: "rating", name: "Rating", type: "Number", kind: "number" },
+      { handle: "body", name: "Body", type: "CKEditor", kind: "richtext" },
+      { handle: "featured", name: "Featured", type: "Lightswitch", kind: "lightswitch" },
+      {
+        handle: "category",
+        name: "Category",
+        type: "Dropdown",
+        kind: "select",
+        options: [
+          { label: "News", value: "news" },
+          { label: "Guide", value: "guide" },
+        ],
+      },
+      {
+        handle: "tags",
+        name: "Tags",
+        type: "Checkboxes",
+        kind: "multiSelect",
+        options: [
+          { label: "Craft", value: "craft" },
+          { label: "Vue", value: "vue" },
+        ],
+      },
+      { handle: "hero", name: "Hero", type: "Assets", kind: "relation", relationType: "assets" },
+      { handle: "cta", name: "CTA", type: "Link", kind: "link" },
+      {
+        handle: "specs",
+        name: "Specs",
+        type: "Table",
+        kind: "table",
+        columns: [
+          { handle: "key", heading: "Key" },
+          { handle: "val", heading: "Value" },
+        ],
+      },
+      {
+        handle: "blocks",
+        name: "Blocks",
+        type: "Matrix",
+        kind: "matrix",
+        entryTypes: [
+          {
+            handle: "textBlock",
+            name: "Text Block",
+            hasTitleField: true,
+            fields: [
+              { handle: "copy", name: "Copy", type: "Plain Text", kind: "multiline" },
+              { handle: "highlight", name: "Highlight", type: "Lightswitch", kind: "lightswitch" },
+              {
+                handle: "tone",
+                name: "Tone",
+                type: "Dropdown",
+                kind: "select",
+                options: [{ label: "Warm", value: "warm" }],
+              },
+              { handle: "caption", name: "Caption", type: "Plain Text", kind: "text" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  { id: 11, name: "Empty", handle: "empty", hasTitleField: false, fields: [] },
+];
+
+const authors: Option[] = [{ id: 5, name: "Ada Lovelace", handle: "ada" }];
+const dataGroups: DataGroup[] = [{ label: "Trigger", paths: ["trigger.type"] }];
+
+describe("EntryStepModal", () => {
+  it("configures Create entry across Setup and Fields tabs and emits all mapped field types", async () => {
+    const wrapper = mount(EntryStepModal, {
+      props: {
+        open: false,
+        stepType: "createEntry",
+        settings: {},
+        sections,
+        entryTypes,
+        authors,
+        dataGroups,
+      },
+    });
+
+    await wrapper.setProps({ open: true });
+
+    expect(wrapper.get(".tab-fields").attributes("disabled")).toBeDefined();
+
+    await wrapper.get(".section-search").setValue("bl");
+    expect(wrapper.findAll('input[name="entry-step-section"]')).toHaveLength(1);
+    await wrapper.get(".section-search").setValue("");
+    await wrapper.findAll('input[name="entry-step-section"]')[0].trigger("change");
+
+    await wrapper.get(".entry-type-search").setValue("rich");
+    expect(wrapper.findAll('input[name="entry-step-type"]')).toHaveLength(1);
+    await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
+
+    await wrapper.get(".author-select").setValue("5");
+    await wrapper.get(".entry-save-mode").setValue("live");
+    await wrapper.get(".entry-status-mode").setValue("disabled");
+
+    await wrapper.get(".goto-fields").trigger("click");
+
+    await wrapper.get(".entry-title-input").setValue("New {{ trigger.type }}");
+    await wrapper.get(".mapping-control .mapping-input").setValue("Hello ");
+    expect(wrapper.get(".mapping-token").text()).toBe("{{ trigger.type }}");
+    await wrapper.get(".mapping-token").trigger("click");
+
+    await wrapper.get('[data-map-field="rating"]').trigger("click");
+    expect(wrapper.get(".mapping-control .mapping-input").attributes("type")).toBe("number");
+    await wrapper.get(".mapping-control .mapping-input").setValue("5");
+
+    await wrapper.get('[data-map-field="body"]').trigger("click");
+    await wrapper.get(".mapping-textarea").setValue("<p>{{ trigger.type }}</p>");
+
+    await wrapper.get('[data-map-field="featured"]').trigger("click");
+    await wrapper.get('.mapping-control input[type="checkbox"]').setValue(true);
+
+    await wrapper.get('[data-map-field="category"]').trigger("click");
+    await wrapper.get(".mapping-select").setValue("guide");
+
+    await wrapper.get('[data-map-field="tags"]').trigger("click");
+    await wrapper.findAll('.mapping-control input[type="checkbox"]')[0].trigger("change");
+    await wrapper.findAll('.mapping-control input[type="checkbox"]')[1].trigger("change");
+
+    await wrapper.get('[data-map-field="hero"]').trigger("click");
+    await wrapper.get(".mapping-control .mapping-input").setValue("12, 34");
+
+    await wrapper.get('[data-map-field="cta"]').trigger("click");
+    const linkInputs = wrapper.findAll(".mapping-control .mapping-input");
+    await linkInputs[0].setValue("https://example.com");
+    await linkInputs[1].setValue("Visit");
+
+    await wrapper.get('[data-map-field="specs"]').trigger("click");
+    await wrapper.get(".add-table-row").trigger("click");
+    const tableInputs = wrapper.findAll(".mapping-control .mapping-input");
+    await tableInputs[0].setValue("Key 1");
+    await tableInputs[1].setValue("Val 1");
+
+    await wrapper.get('[data-map-field="blocks"]').trigger("click");
+    await wrapper.get(".add-matrix-block").trigger("click");
+    const blockInputs = wrapper.findAll(".mapping-card .mapping-input");
+    await blockInputs[0].setValue("Block Title");
+    await blockInputs[1].setValue("Temp");
+    await blockInputs[1].setValue("");
+    await blockInputs[1].setValue("Caption text");
+    await wrapper.get(".mapping-card .mapping-select").setValue("warm");
+    await wrapper.get(".mapping-card .mapping-textarea").setValue("Block Copy");
+    await wrapper.get('.mapping-card input[type="checkbox"]').setValue(true);
+    await wrapper.get(".mapping-token").trigger("click");
+
+    await wrapper.get(".entry-modal-apply").trigger("click");
+
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+      section: 1,
+      entryType: 10,
+      authorId: 5,
+      publish: true,
+      enabled: false,
+      title: "New {{ trigger.type }}",
+      fields: {
+        summary: "Hello {{ trigger.type }}",
+        rating: "5",
+        body: "<p>{{ trigger.type }}</p>",
+        featured: true,
+        category: "guide",
+        tags: ["craft", "vue"],
+        hero: "12, 34",
+        cta: { type: "url", value: "https://example.com", label: "Visit" },
+        specs: [{ key: "Key 1", val: "Val 1" }],
+        blocks: [
+          {
+            type: "textBlock",
+            title: "Block Title",
+            fields: {
+              copy: "Block Copy",
+              highlight: true,
+              tone: "warm",
+              caption: "Caption text",
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("supports Update entry filter, Twig toggle, clearing, removing rows/blocks, and switching sections", async () => {
+    const wrapper = mount(EntryStepModal, {
+      props: {
+        open: false,
+        stepType: "updateEntry",
+        settings: {
+          entry: "{{ entry.id }}",
+          section: "blog",
+          entryType: "richArticle",
+          enabled: true,
+          fields: { category: "{{ trigger.type }}" },
+        },
+        sections,
+        entryTypes,
+        authors,
+        dataGroups,
+      },
+    });
+
+    await wrapper.setProps({ open: true });
+
+    expect((wrapper.get(".entry-id-input").element as HTMLInputElement).value).toBe(
+      "{{ entry.id }}",
+    );
+    await wrapper.get(".tab-fields").trigger("click");
+
+    await wrapper.get(".mapping-search").setValue("zzz");
+    expect(wrapper.text()).toContain("No fields match.");
+    await wrapper.get(".mapping-search").setValue("cat");
+    await wrapper.get('[data-map-field="category"]').trigger("click");
+    expect((wrapper.get(".mapping-textarea").element as HTMLTextAreaElement).value).toBe(
+      "{{ trigger.type }}",
+    );
+
+    await wrapper.get(".clear-mapped-field").trigger("click");
+    await wrapper.get(".mapping-search").setValue("");
+
+    await wrapper.get('[data-map-field="featured"]').trigger("click");
+    await wrapper.get('.twig-toggle input[type="checkbox"]').setValue(true);
+    await wrapper.get(".mapping-textarea").setValue("{{ trigger.type == 'manual' }}");
+    await wrapper.get('.twig-toggle input[type="checkbox"]').setValue(false);
+
+    await wrapper.get('[data-map-field="tags"]').trigger("click");
+    await wrapper.findAll('.mapping-control input[type="checkbox"]')[0].trigger("change");
+    await wrapper.findAll('.mapping-control input[type="checkbox"]')[0].trigger("change");
+
+    await wrapper.get('[data-map-field="cta"]').trigger("click");
+    await wrapper.findAll(".mapping-control .mapping-input")[0].setValue("https://example.com");
+    await wrapper.findAll(".mapping-control .mapping-input")[0].setValue("");
+
+    await wrapper.get('[data-map-field="specs"]').trigger("click");
+    await wrapper.get(".add-table-row").trigger("click");
+    await wrapper.get(".add-table-row").trigger("click");
+    await wrapper.get(".mapping-remove").trigger("click");
+    await wrapper.get(".mapping-remove").trigger("click");
+
+    await wrapper.get('[data-map-field="blocks"]').trigger("click");
+    await wrapper.get(".add-matrix-block").trigger("click");
+    await wrapper.get(".add-matrix-block").trigger("click");
+    await wrapper.get(".mapping-remove").trigger("click");
+    await wrapper.get(".mapping-remove").trigger("click");
+
+    await wrapper.get(".tab-setup").trigger("click");
+    await wrapper.findAll('input[name="entry-step-section"]')[1].trigger("change");
+    await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
+    await wrapper.get(".tab-fields").trigger("click");
+    expect(wrapper.text()).toContain("no custom fields");
+
+    await wrapper.get(".entry-modal-apply").trigger("click");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+      entry: "{{ entry.id }}",
+      section: 2,
+      entryType: 11,
+      enabled: true,
+    });
+
+    await wrapper.get(".entry-modal-cancel").trigger("click");
+    await wrapper.get(".entry-step-modal").trigger("craft-hide");
+    expect(wrapper.emitted("close")).toHaveLength(2);
+  });
+});
