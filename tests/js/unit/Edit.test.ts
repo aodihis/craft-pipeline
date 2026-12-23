@@ -81,7 +81,9 @@ describe("Edit page", () => {
     expect(wrapper.get(".trigger .label").text()).toBe("Manual");
     expect(labels(wrapper)).toEqual([]);
     expect(wrapper.get(".hint").text()).toContain("Select a node");
-    expect(wrapper.get("craft-button[href]").attributes("href")).toBe(props.indexUrl);
+    expect(wrapper.get("craft-action-item.cancel-pipeline[href]").attributes("href")).toBe(
+      props.indexUrl,
+    );
   });
 
   it("adds steps at a connector and selects the new one", async () => {
@@ -1004,6 +1006,9 @@ describe("Edit page", () => {
     });
 
     expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("true");
+    expect(wrapper.get(".pipeline-actions-toggle").attributes("disabled")).toBeUndefined();
+    expect(wrapper.find(".dry-run-toggle").exists()).toBe(false);
+    expect(wrapper.find(".delete-pipeline").exists()).toBe(false);
 
     await enter(wrapper.get(".name"), "  Welcome flow  ");
     await wrapper.get(".trigger").trigger("click");
