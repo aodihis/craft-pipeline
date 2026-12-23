@@ -1704,33 +1704,52 @@ async function runDryRun(): Promise<void> {
             />
             Enabled
           </label>
-          <craft-button
-            v-if="dryRunUrl"
-            type="button"
-            class="dry-run-toggle"
-            @click="dryRunOpen = !dryRunOpen"
-          >
-            Dry run
-          </craft-button>
-          <craft-button
-            v-if="deleteUrl"
-            type="button"
-            variant="danger"
-            class="delete-pipeline"
-            @click="deletePipeline"
-          >
-            Delete
-          </craft-button>
-          <craft-button :href="indexUrl">Cancel</craft-button>
-          <craft-button
-            type="button"
-            variant="primary"
-            class="save-pipeline"
-            :disabled="!canSave"
-            @click="savePipeline"
-          >
-            {{ saving ? "Saving..." : "Save" }}
-          </craft-button>
+          <craft-button-group>
+            <craft-button
+              type="button"
+              variant="primary"
+              class="save-pipeline"
+              :disabled="!canSave"
+              @click="savePipeline"
+            >
+              {{ saving ? "Saving..." : "Save" }}
+            </craft-button>
+            <craft-action-menu label="More actions">
+              <craft-button
+                slot="invoker"
+                type="button"
+                variant="primary"
+                icon=""
+                class="pipeline-actions-toggle"
+              >
+                <craft-icon name="chevron-down" label="More actions" />
+              </craft-button>
+              <div slot="content">
+                <craft-action-item
+                  v-if="dryRunUrl"
+                  icon="play"
+                  class="dry-run-toggle"
+                  @click="dryRunOpen = !dryRunOpen"
+                >
+                  Dry run
+                </craft-action-item>
+                <craft-action-item :href="indexUrl" icon="xmark" class="cancel-pipeline">
+                  Cancel
+                </craft-action-item>
+                <template v-if="deleteUrl">
+                  <hr />
+                  <craft-action-item
+                    icon="trash"
+                    variant="danger"
+                    class="delete-pipeline"
+                    @click="deletePipeline"
+                  >
+                    Delete
+                  </craft-action-item>
+                </template>
+              </div>
+            </craft-action-menu>
+          </craft-button-group>
         </div>
       </div>
       <div class="bar-notice">

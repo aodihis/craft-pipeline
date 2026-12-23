@@ -231,6 +231,7 @@ async function deletePipelineByName(page: Page, pipelineName: string): Promise<v
 
   await pipelineLink.click();
   page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".pipeline-actions-toggle").click();
   await page.locator(".delete-pipeline").click();
   await page.waitForURL(new RegExp(`/${escapeRegex(config.cpTrigger)}/pipeline$`));
 }
@@ -449,6 +450,7 @@ test.describe("Craft CMS full-stack pipeline E2E", () => {
 
       const requestsBeforeDryRun = dummyServer?.requests.length ?? 0;
 
+      await page.locator(".pipeline-actions-toggle").click();
       await page.locator(".dry-run-toggle").click();
       await page.locator(".run-dry-run").click();
       await expect(page.locator(".dry-run-summary")).toContainText("succeeded", {
