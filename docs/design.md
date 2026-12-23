@@ -75,7 +75,7 @@ Ready-made connectors for specific services can come later, as custom steps.
 
 ### Custom steps
 
-Developers register a PHP class for anything Twig and the built-in steps can't do. A step class declares its handle, label, settings and a `run()` method that receives the run context and returns an array.
+Developers register a PHP class implementing `Contracts\Step` (or extending `Steps\CustomStep`) with `Steps::register()` from a plugin or service provider's `boot()` method. A step declares its type, label, and `run()` method that receives `RunContext` and settings and returns an array. Extending `CustomStep` adds optional editor metadata (`about()`, `group()`, `icon()`, `fields()`, and `outputs()`) so the step appears in the control panel picker, renders its settings form, and exposes its outputs to later steps' Insert data list.
 
 ## Data between steps
 

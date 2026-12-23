@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline\Http\Controllers;
 use aodihis\craftpipeline\Data\LoopStructure;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Services\Pipelines;
+use aodihis\craftpipeline\Services\Steps;
 use Closure;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +19,10 @@ use Illuminate\Validation\Rule;
  */
 final class SavePipelineController
 {
+    public function __construct(
+        private readonly Steps $steps,
+    ) {}
+
     public function __invoke(Request $request, Pipelines $pipelines, ?int $id = null): RedirectResponse
     {
         $pipeline = $id !== null ? $pipelines->find($id) : null;
@@ -49,7 +54,7 @@ final class SavePipelineController
                 },
             ],
             'steps.*.handle' => ['required', 'string', 'regex:' . Pipelines::HANDLE_PATTERN, 'distinct'],
-            'steps.*.type' => ['required', 'string'],
+            'steps.*.type' => ['required', 'string', Rule::in($this->steps->types())],
             'steps.*.settings' => ['nullable', 'array'],
         ]);
 

@@ -1479,4 +1479,86 @@ describe("Edit page", () => {
     expect(nodes()).toHaveLength(2);
     expect(nodes().map((node) => node.get(".kind").text())).toEqual(["transform", "transform_2"]);
   });
+
+  it("supports custom registered steps with fields, sanitized handles and outputs", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation(() => undefined);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        saveUrl: "/admin/pipeline",
+        customSteps: [
+          {
+            type: "sync3rdParty",
+            label: "3rd-Party: Sync",
+            group: "My Integrations",
+            about: "Push to external system",
+            fields: [
+              { key: "target", label: "Target", help: "Destination ID." },
+              { key: "payload", label: "Payload", editor: "template" },
+              { key: "note", label: "Note", optional: true, plain: true },
+            ],
+            outputs: ["remoteId", "synced"],
+          },
+        ],
+      },
+    });
+
+    await wrapper.get(".add").trigger("click");
+    expect(wrapper.findAll(".menu .group").map((group) => group.text())).toContain(
+      "My Integrations",
+    );
+
+    await wrapper
+      .findAll(".menu .option")
+      .find((button) => button.get(".option-label").text() === "3rd-Party: Sync")
+      ?.trigger("click");
+
+    const stepNode = wrapper.get(".node:not(.trigger)");
+    expect(stepNode.get(".tile").classes()).toContain("tone-my-integrations");
+    expect(stepNode.get(".label").text()).toBe("3rd-Party: Sync");
+    expect(stepNode.get(".kind").text()).toBe("step_3rd_party_sync");
+    expect(stepNode.get(".status").attributes("aria-label")).toBe("Needs setup");
+
+    const inputs = wrapper.findAll(".inspector .setting craft-input");
+    await enter(inputs[0], "crm-1");
+    await wrapper.get(".open-editor").trigger("click");
+    await wrapper.get(".editor-input").setValue("{{ trigger.type }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    expect(stepNode.get(".status").attributes("aria-label")).toBe("Ready");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ steps.step_3rd_party_sync.remoteId }}");
+    expect(tokens).toContain("{{ steps.step_3rd_party_sync.synced }}");
+
+    await wrapper.get(".editor-input").setValue("{{ steps.step_3rd_party_sync.remoteId }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await enter(wrapper.get(".name"), "Custom flow");
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        name: "Custom flow",
+        steps: [
+          {
+            handle: "step_3rd_party_sync",
+            type: "sync3rdParty",
+            settings: { target: "crm-1", payload: "{{ trigger.type }}" },
+          },
+          {
+            handle: "transform",
+            type: "transform",
+            settings: { value: "{{ steps.step_3rd_party_sync.remoteId }}" },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
 });

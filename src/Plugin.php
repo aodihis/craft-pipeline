@@ -41,17 +41,18 @@ class Plugin extends BasePlugin
 
     public function boot(): void
     {
-        $steps = $this->app->make(Steps::class);
-        $steps->register(ContinueIfStep::class);
-        $steps->register(LoopStartStep::class);
-        $steps->register(LoopEndStep::class);
-        $steps->register(TransformStep::class);
-        $steps->register(FindEntriesStep::class);
-        $steps->register(CreateEntryStep::class);
-        $steps->register(UpdateEntryStep::class);
-        $steps->register(AgentStep::class);
-        $steps->register(HttpRequestStep::class);
-        $steps->register(SendEmailStep::class);
+        $this->app->make(Steps::class)->registerBuiltIn(
+            ContinueIfStep::class,
+            LoopStartStep::class,
+            LoopEndStep::class,
+            TransformStep::class,
+            FindEntriesStep::class,
+            CreateEntryStep::class,
+            UpdateEntryStep::class,
+            AgentStep::class,
+            HttpRequestStep::class,
+            SendEmailStep::class,
+        );
     }
 
     #[Override]

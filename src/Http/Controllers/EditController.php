@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\AiOptions;
 use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
+use aodihis\craftpipeline\Services\Steps;
 use CraftCms\Cms\Support\Url;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,6 +22,7 @@ final class EditController
         private readonly Pipelines $pipelines,
         private readonly EditorOptions $options,
         private readonly AiOptions $aiOptions,
+        private readonly Steps $steps,
     ) {}
 
     public function __invoke(?int $id = null): Response
@@ -64,6 +66,7 @@ final class EditController
             'authors' => $this->options->authors(),
             'envVars' => $this->options->envVars(),
             'ai' => $this->aiOptions->forEditor(),
+            'customSteps' => $this->steps->customDefinitions(),
         ]);
     }
 }
