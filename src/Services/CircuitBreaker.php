@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline\Services;
 use aodihis\craftpipeline\Database\Table;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Settings;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Support\Facades\DB;
 
@@ -16,10 +17,6 @@ use Illuminate\Support\Facades\DB;
 #[Scoped]
 final class CircuitBreaker
 {
-    public const int DEFAULT_RUNS_PER_HOUR = 60;
-    public const int DEFAULT_TOKENS_PER_DAY = 100_000;
-    public const int DEFAULT_MAX_FAILURES = 5;
-
     public function withinCaps(Pipeline $pipeline): bool
     {
         return !$this->exceedsRunCap($pipeline) && !$this->exceedsTokenCap($pipeline);
@@ -27,7 +24,7 @@ final class CircuitBreaker
 
     public function recordFailure(Pipeline $pipeline): void
     {
-        $maxFailures = $this->limit($pipeline, 'maxFailures', self::DEFAULT_MAX_FAILURES);
+        $maxFailures = $this->limit($pipeline, 'maxFailures', Settings::current()->maxFailures);
 
         if ($maxFailures <= 0) {
             return;
@@ -61,7 +58,7 @@ final class CircuitBreaker
 
     private function exceedsRunCap(Pipeline $pipeline): bool
     {
-        $limit = $this->limit($pipeline, 'runsPerHour', self::DEFAULT_RUNS_PER_HOUR);
+        $limit = $this->limit($pipeline, 'runsPerHour', Settings::current()->runsPerHour);
 
         if ($limit <= 0) {
             return false;
@@ -80,7 +77,7 @@ final class CircuitBreaker
 
     private function exceedsTokenCap(Pipeline $pipeline): bool
     {
-        $limit = $this->limit($pipeline, 'tokensPerDay', self::DEFAULT_TOKENS_PER_DAY);
+        $limit = $this->limit($pipeline, 'tokensPerDay', Settings::current()->tokensPerDay);
 
         if ($limit <= 0) {
             return false;

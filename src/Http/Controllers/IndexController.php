@@ -7,30 +7,72 @@ namespace aodihis\craftpipeline\Http\Controllers;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use CraftCms\Cms\Support\Html;
 use CraftCms\Cms\Support\Url;
-use Inertia\Inertia;
-use Inertia\Response;
+use CraftCms\Cms\Ui\Nodes\Table as UiTable;
+use CraftCms\Cms\Ui\Ui;
 
+/**
+ * Renders the pipelines index table.
+ */
 final class IndexController
 {
-    public function __invoke(Pipelines $pipelines): Response
+    public function __invoke(Pipelines $pipelines): CpScreenResponse
     {
-        return Inertia::render('pipeline/Index', [
-            'title' => 'Pipelines',
-            'newUrl' => Url::cpUrl('pipeline/new'),
-            'pipelines' => $pipelines->all()->map(static fn(Pipeline $pipeline): array => [
+        $rows = $pipelines->all()->map(static function (Pipeline $pipeline): array {
+            $url = Url::cpUrl('pipeline/' . $pipeline->id);
+
+            return [
                 'id' => $pipeline->id,
-                'name' => $pipeline->name,
-                'enabled' => $pipeline->enabled,
-                'paused' => $pipeline->pausedAt !== null,
-                'pausedReason' => $pipeline->pausedReason,
-                'lastRunStatus' => $pipeline->latestRun?->status->value,
+                'name' => ['label' => $pipeline->name, 'url' => $url],
                 'trigger' => $pipeline
                     ->triggers
                     ->map(static fn(Trigger $trigger): string => $trigger->type->value)
                     ->implode(', '),
-                'url' => Url::cpUrl('pipeline/' . $pipeline->id),
-            ])->all(),
-        ]);
+                'status' => ['html' => self::statusBadge($pipeline)],
+                'lastRun' => $pipeline->latestRun !== null
+                    ? ['html' => Html::tag('craft-badge', Html::encode($pipeline->latestRun->status->value))]
+                    : null,
+                '_status' => $pipeline->pausedAt !== null ? 'warning' : $pipeline->enabled,
+                '_deleteUrl' => $url,
+                '_deleteConfirmMessage' => 'Are you sure you want to delete “' . $pipeline->name . '”?',
+            ];
+        });
+
+        $table = UiTable::make('pipelines')
+            ->columns([
+                ['key' => 'name', 'label' => 'Name', 'sortable' => true],
+                ['key' => 'trigger', 'label' => 'Trigger'],
+                ['key' => 'status', 'label' => 'Status'],
+                ['key' => 'lastRun', 'label' => 'Last Run'],
+            ])
+            ->rows($rows)
+            ->searchable()
+            ->emptyMessage('No pipelines yet.')
+            ->createAction('New pipeline', Url::cpUrl('pipeline/new'))
+            ->createActionInPageHeader()
+            ->deletable();
+
+        return new CpScreenResponse()
+            ->title('Pipelines')
+            ->selectedSubnavItem('pipelines')
+            ->ui(Ui::make([$table]));
+    }
+
+    private static function statusBadge(Pipeline $pipeline): string
+    {
+        if ($pipeline->pausedAt !== null) {
+            return Html::tag('craft-badge', 'Paused', [
+                'fill' => 'warning',
+                'title' => $pipeline->pausedReason,
+            ]);
+        }
+
+        if ($pipeline->enabled) {
+            return Html::tag('craft-badge', 'Enabled', ['fill' => 'success']);
+        }
+
+        return Html::tag('craft-badge', 'Disabled', ['fill' => 'gray']);
     }
 }

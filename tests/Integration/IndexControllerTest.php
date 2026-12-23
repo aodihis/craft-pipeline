@@ -11,8 +11,10 @@ use aodihis\craftpipeline\Http\Controllers\SettingsController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Config\GeneralConfig;
 use CraftCms\Cms\Element\Enums\PropagationMethod;
 use CraftCms\Cms\Entry\Data\EntryType;
+use CraftCms\Cms\Plugin\PluginSettingsUi;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
 use CraftCms\Cms\Section\Enums\SectionType;
@@ -22,8 +24,8 @@ use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Support\Url;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-it('renders the index page with the pipelines, paused state and last run', function (): void {
-    $pipeline = Pipeline::query()->create([
+it('renders the index screen as a Craft UI table with pipelines, statuses and last run', function (): void {
+    $paused = Pipeline::query()->create([
         'name' => 'Alpha',
         'enabled' => true,
         'steps' => [],
@@ -31,9 +33,9 @@ it('renders the index page with the pipelines, paused state and last run', funct
         'pausedReason' => 'Cap reached',
     ]);
 
-    $trigger = $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
-    $pipeline->triggers()->create(['type' => TriggerType::Manual]);
-    $pipeline
+    $trigger = $paused->triggers()->create(['type' => TriggerType::EntrySaved]);
+    $paused->triggers()->create(['type' => TriggerType::Manual]);
+    $paused
         ->runs()
         ->create([
             'triggerId' => $trigger->id,
@@ -41,27 +43,66 @@ it('renders the index page with the pipelines, paused state and last run', funct
             'startedAt' => now(),
         ]);
 
+    $enabled = Pipeline::query()->create([
+        'name' => 'Beta',
+        'enabled' => true,
+        'steps' => [],
+    ]);
+
+    $enabled->triggers()->create(['type' => TriggerType::Manual]);
+
+    $disabled = Pipeline::query()->create([
+        'name' => 'Gamma',
+        'enabled' => false,
+        'steps' => [],
+    ]);
+
+    $disabled->triggers()->create(['type' => TriggerType::Manual]);
+
     $response = app(IndexController::class)(app(Pipelines::class));
 
-    $page = new ReflectionClass($response)
-        ->getProperty('props')
-        ->getValue($response);
+    $reflection = new ReflectionClass($response);
+    $inertiaPage = $reflection->getProperty('inertiaPage')->getValue($response);
+    $props = $reflection->getProperty('inertiaProps')->getValue($response);
+    $table = $props['ui']->nodes[0]->props;
 
-    expect($page['title'])
+    expect($response->title)
         ->toBe('Pipelines')
-        ->and($page['pipelines'])
-        ->toHaveCount(1)
-        ->and($page['pipelines'][0])
+        ->and($response->selectedSubnavItem)
+        ->toBe('pipelines')
+        ->and($inertiaPage)
+        ->toBe('Ui')
+        ->and($table['createUrl'])
+        ->toBe(Url::cpUrl('pipeline/new'))
+        ->and($table['rows'])
+        ->toHaveCount(3)
+        ->and($table['rows'][0])
         ->toMatchArray([
-            'name' => 'Alpha',
-            'enabled' => true,
-            'paused' => true,
-            'pausedReason' => 'Cap reached',
-            'lastRunStatus' => 'succeeded',
+            'id' => $paused->id,
+            'name' => [
+                'label' => 'Alpha',
+                'url' => Url::cpUrl('pipeline/' . $paused->id),
+            ],
             'trigger' => 'entrySaved, manual',
+            '_deleteUrl' => Url::cpUrl('pipeline/' . $paused->id),
         ])
-        ->and($page['newUrl'])
-        ->toBe(Url::cpUrl('pipeline/new'));
+        ->and($table['rows'][0]['_status']['value'])
+        ->toBe('warning')
+        ->and($table['rows'][0]['status']['html'])
+        ->toContain('Paused')
+        ->toContain('Cap reached')
+        ->and($table['rows'][0]['lastRun']['html'])
+        ->toContain('succeeded')
+        ->and($table['rows'][1]['_status']['value'])
+        ->toBe('enabled')
+        ->and($table['rows'][1]['status']['html'])
+        ->toContain('Enabled')
+        ->and($table['rows'][1]['lastRun'])
+        ->toBeNull()
+        ->and($table['rows'][2]['_status']['value'])
+        ->toBe('disabled')
+        ->and($table['rows'][2]['status']['html'])
+        ->toContain('Disabled');
 });
 
 it('registers the control panel routes', function (): void {
@@ -203,14 +244,57 @@ it('renders recent runs with steps and dry-run flag', function (): void {
         ]);
 });
 
-it('renders the settings page', function (): void {
-    $response = app(SettingsController::class)();
+it('renders the settings screen as editable when admin changes are allowed and read-only when disallowed', function (): void {
+    $generalConfig = app(GeneralConfig::class);
+    $original = $generalConfig->allowAdminChanges;
 
-    $page = new ReflectionClass($response)
-        ->getProperty('props')
-        ->getValue($response);
+    try {
+        $generalConfig->allowAdminChanges = true;
+        $editable = app(SettingsController::class)($generalConfig, app(PluginSettingsUi::class));
 
-    expect($page['title'])->toBe('Settings');
+        $reflection = new ReflectionClass($editable);
+        $editableProps = $reflection->getProperty('inertiaProps')->getValue($editable);
+        $ui = $editableProps['ui'];
+
+        expect($editable->title)
+            ->toBe('Settings')
+            ->and($editable->selectedSubnavItem)
+            ->toBe('settings')
+            ->and($reflection->getProperty('inertiaPage')->getValue($editable))
+            ->toBe('Ui')
+            ->and($editableProps['readOnly'])
+            ->toBeFalse()
+            ->and($editableProps['submit']['url'])
+            ->toBe(Url::cpUrl('settings/plugins/pipeline'))
+            ->and(array_map(static fn($node): string => $node->props['label'], $ui->nodes))
+            ->toBe([
+                'Runs per pipeline per hour',
+                'Agent tokens per pipeline per day',
+                'Consecutive failures before pausing',
+                'Entry cooldown (seconds)',
+                'Default loop max iterations',
+                'HTTP request timeout (seconds)',
+                'Keep run logs for (days)',
+            ])
+            ->and($ui->values['settings'])
+            ->toBe([
+                'runsPerHour' => 60,
+                'tokensPerDay' => 100_000,
+                'maxFailures' => 5,
+                'entryCooldownSeconds' => 5,
+                'defaultLoopMaxIterations' => 100,
+                'httpTimeoutSeconds' => 15,
+                'pruneDays' => 30,
+            ]);
+
+        $generalConfig->allowAdminChanges = false;
+        $readOnly = app(SettingsController::class)($generalConfig, app(PluginSettingsUi::class));
+        $readOnlyProps = $reflection->getProperty('inertiaProps')->getValue($readOnly);
+
+        expect($readOnlyProps['readOnly'])->toBeTrue()->and($readOnlyProps)->not->toHaveKey('submit');
+    } finally {
+        $generalConfig->allowAdminChanges = $original;
+    }
 });
 
 it('adds the sections to the plugin nav', function (): void {

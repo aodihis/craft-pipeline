@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\Settings;
+use aodihis\craftpipeline\Plugin;
+use aodihis\craftpipeline\Services\CircuitBreaker;
+use aodihis\craftpipeline\Services\Pipelines;
+use aodihis\craftpipeline\Steps\LoopStartStep;
+use CraftCms\Cms\Support\Facades\Plugins;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
+
+it('validates settings rules and rejects invalid bounds', function (
+    array $overrides,
+    bool $valid,
+    array $errorKeys,
+): void {
+    $settings = new Settings($overrides);
+
+    expect($settings->validate())->toBe($valid);
+
+    foreach ($errorKeys as $key) {
+        expect($settings->errors()->has($key))->toBeTrue();
+    }
+})->with([
+    'defaults' => [[], true, []],
+    'zero disables caps and pruning' => [
+        [
+            'runsPerHour' => 0,
+            'tokensPerDay' => 0,
+            'maxFailures' => 0,
+            'entryCooldownSeconds' => 0,
+            'pruneDays' => 0,
+        ],
+        true,
+        [],
+    ],
+    'zero loop iterations rejected' => [['defaultLoopMaxIterations' => 0], false, ['defaultLoopMaxIterations']],
+    'zero http timeout rejected' => [['httpTimeoutSeconds' => 0], false, ['httpTimeoutSeconds']],
+    'negative run cap rejected' => [['runsPerHour' => -1], false, ['runsPerHour']],
+]);
+
+it('saves plugin settings and applies them to guards and loop steps', function (): void {
+    $plugin = Plugin::getInstance();
+
+    expect(Plugins::savePluginSettings($plugin, [
+        'runsPerHour' => 1,
+        'tokensPerDay' => 500,
+        'maxFailures' => 2,
+        'entryCooldownSeconds' => 0,
+        'defaultLoopMaxIterations' => 2,
+        'httpTimeoutSeconds' => 5,
+        'pruneDays' => 7,
+    ]))->toBeTrue();
+
+    expect(Settings::current()->runsPerHour)
+        ->toBe(1)
+        ->and(Settings::current()->defaultLoopMaxIterations)
+        ->toBe(2)
+        ->and(Settings::current()->pruneDays)
+        ->toBe(7);
+
+    $pipeline = Pipeline::query()->create(['name' => 'Capped', 'enabled' => true, 'steps' => []]);
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Succeeded,
+            'startedAt' => now(),
+        ]);
+
+    expect(app(CircuitBreaker::class)->withinCaps($pipeline))->toBeFalse();
+
+    $context = new RunContext(trigger: TriggerType::Manual);
+
+    expect(static fn() => app(LoopStartStep::class)->run($context, ['items' => '[1, 2, 3]']))
+        ->toThrow(InvalidArgumentException::class, 'maximum of 2 iterations');
+});
+
+it('prunes runs older than the retention window and registers the daily pruning schedule', function (): void {
+    $pipeline = Pipeline::query()->create(['name' => 'PruneTest', 'enabled' => true, 'steps' => []]);
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $old = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Succeeded,
+            'startedAt' => now()->subDays(40),
+        ]);
+
+    DB::table('pline_runs')
+        ->where('id', $old->id)
+        ->update(['dateCreated' => now()->subDays(40)]);
+
+    $recent = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Succeeded,
+            'startedAt' => now()->subDays(5),
+        ]);
+
+    $pipelines = app(Pipelines::class);
+
+    expect($pipelines->pruneRuns(0))
+        ->toBe(0)
+        ->and($pipelines->pruneRuns(30))
+        ->toBe(1)
+        ->and(Run::query()->find($old->id))
+        ->toBeNull()
+        ->and(Run::query()->find($recent->id))
+        ->not->toBeNull();
+
+    $schedule = app(Schedule::class);
+    $names = array_map(static fn($event): ?string => $event->description, $schedule->events());
+
+    expect($names)->toContain('pipeline:prune-runs');
+});

@@ -2,7 +2,7 @@
 
 A lite, n8n-style automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.
 
-Status: early build. The runner, entry and schedule triggers, loop-safety guards, built-in steps (continue if, loop start/end, transform, find entries, create/update entry, agent, HTTP request, send email), custom step registration, control panel editor (with saving, deleting and dry run), and run log are built; settings saving is not built yet.
+Status: early build. The runner, entry and schedule triggers, loop-safety guards, built-in steps (continue if, loop start/end, transform, find entries, create/update entry, agent, HTTP request, send email), custom step registration, control panel editor (with saving, deleting and dry run), run log, and plugin settings are built.
 
 | Doc                              | Covers                                                   |
 | :------------------------------- | :------------------------------------------------------- |

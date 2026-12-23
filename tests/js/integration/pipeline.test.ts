@@ -5,35 +5,14 @@ import { getPage } from "../stubs/cp";
 import "../../../resources/js/pipeline";
 
 describe("pipeline entry", () => {
-  it("registers the index page under the name the controller renders", () => {
-    expect(getPage("pipeline/Index")).toBeDefined();
-  });
-
-  it("registers the edit, runs and settings pages", () => {
+  it("registers only the custom interactive pages", () => {
     expect(getPage("pipeline/Edit")).toBeDefined();
     expect(getPage("pipeline/Runs")).toBeDefined();
-    expect(getPage("pipeline/Settings")).toBeDefined();
+    expect(getPage("pipeline/Index")).toBeUndefined();
+    expect(getPage("pipeline/Settings")).toBeUndefined();
   });
 
-  it("registers a component that renders the page props", () => {
-    const page = getPage("pipeline/Index");
-
-    expect(page).toBeDefined();
-
-    const wrapper = mount(page as Component, {
-      props: {
-        title: "Pipelines",
-        newUrl: "/admin/pipeline/new",
-        pipelines: [
-          { id: 1, name: "Alpha", enabled: true, trigger: "manual", url: "/admin/pipeline/1" },
-        ],
-      },
-    });
-
-    expect(wrapper.text()).toContain("Alpha");
-  });
-
-  it("mounts the registered Edit, Runs, and Settings pages with controller props", () => {
+  it("mounts the registered Edit and Runs pages with controller props", () => {
     const edit = mount(getPage("pipeline/Edit") as Component, {
       props: {
         title: null,
@@ -60,14 +39,7 @@ describe("pipeline entry", () => {
       },
     });
 
-    const settings = mount(getPage("pipeline/Settings") as Component, {
-      props: {
-        title: "Settings",
-      },
-    });
-
     expect(edit.text()).toContain("Manual");
     expect(runs.html()).toContain("No runs yet.");
-    expect(settings.html()).toContain("Save");
   });
 });

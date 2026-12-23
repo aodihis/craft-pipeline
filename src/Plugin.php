@@ -6,6 +6,8 @@ namespace aodihis\craftpipeline;
 
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
+use aodihis\craftpipeline\Models\Settings;
+use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Scheduler;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
@@ -22,15 +24,24 @@ use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Element\Events\ElementDeleted;
 use CraftCms\Cms\Element\Events\ElementSaved;
 use CraftCms\Cms\Plugin\Plugin as BasePlugin;
+use CraftCms\Cms\Plugin\PluginSettings;
+use CraftCms\Cms\Ui\Controls\Number;
+use CraftCms\Cms\Ui\Nodes\Field;
+use CraftCms\Cms\Ui\Ui;
+use CraftCms\Cms\Ui\UiContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Override;
 
 /**
- * Registers triggers, steps and listeners.
+ * Registers triggers, steps, settings and listeners.
  */
 class Plugin extends BasePlugin
 {
     public bool $hasCpSection = true;
+
+    public bool $hasCpSettings = true;
+
+    public bool $hasReadOnlyCpSettings = true;
 
     protected array $vite = ['input' => ['resources/js/pipeline.ts']];
 
@@ -56,6 +67,40 @@ class Plugin extends BasePlugin
     }
 
     #[Override]
+    protected static function createSettings(): PluginSettings
+    {
+        return new Settings();
+    }
+
+    #[Override]
+    public function settingsUi(UiContext $context = new UiContext()): Ui
+    {
+        return Ui::make([
+            Field::make('Runs per pipeline per hour', Number::make('runsPerHour')->min(0))->instructions(
+                'Maximum live runs per pipeline in a rolling hour before pausing. Set to 0 for unlimited.',
+            ),
+            Field::make('Agent tokens per pipeline per day', Number::make('tokensPerDay')->min(0))->instructions(
+                'Maximum AI agent tokens per pipeline in a rolling 24 hours before pausing. Set to 0 for unlimited.',
+            ),
+            Field::make('Consecutive failures before pausing', Number::make('maxFailures')->min(0))->instructions(
+                'Pauses a pipeline after this many consecutive failed live runs. Set to 0 to disable.',
+            ),
+            Field::make('Entry cooldown (seconds)', Number::make('entryCooldownSeconds')->min(0))->instructions(
+                'Ignores repeat triggers for the same entry within this window after a run starts. Set to 0 to disable.',
+            ),
+            Field::make('Default loop max iterations', Number::make('defaultLoopMaxIterations')->min(1))->instructions(
+                'Default maximum items processed by a Loop step when the step does not set its own limit.',
+            ),
+            Field::make('HTTP request timeout (seconds)', Number::make('httpTimeoutSeconds')->min(1))->instructions(
+                'Maximum seconds an HTTP Request step waits for a response before failing.',
+            ),
+            Field::make('Keep run logs for (days)', Number::make('pruneDays')->min(0))->instructions(
+                'Automatically deletes run and step history older than this many days. Set to 0 to keep forever.',
+            ),
+        ]);
+    }
+
+    #[Override]
     protected function schedule(Schedule $schedule): void
     {
         $schedule
@@ -64,6 +109,17 @@ class Plugin extends BasePlugin
             })
             ->everyMinute()
             ->name('pipeline:dispatch-due-schedules');
+
+        $schedule
+            ->call(function (): void {
+                $days = Settings::current()->pruneDays;
+
+                if ($days > 0) {
+                    $this->app->make(Pipelines::class)->pruneRuns($days);
+                }
+            })
+            ->daily()
+            ->name('pipeline:prune-runs');
     }
 
     public function getCpNavItem(): NavItem

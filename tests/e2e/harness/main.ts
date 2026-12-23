@@ -7,7 +7,7 @@ import "../../../resources/js/pipeline";
  */
 function mountPage(): void {
   const params = new URLSearchParams(window.location.search);
-  const page = getPage(params.get("page") ?? "pipeline/Index");
+  const page = getPage(params.get("page") ?? "pipeline/Edit");
   const props = JSON.parse(params.get("props") ?? "{}") as Record<string, unknown>;
 
   if (!page) {
