@@ -1381,4 +1381,102 @@ describe("Edit page", () => {
       expect.any(Object),
     );
   });
+
+  it("inserts paired loop start/end nodes, exposes loop data only inside, prevents nesting, and removes both together", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await addStep(wrapper, 0, "Loop");
+
+    const nodes = () => wrapper.findAll(".node:not(.trigger)");
+    expect(nodes()).toHaveLength(2);
+    expect(nodes()[0].classes()).toContain("is-loop-start");
+    expect(nodes()[1].classes()).toContain("is-loop-end");
+    expect(nodes()[0].get(".status").classes()).toContain("is-setup");
+    expect(nodes()[1].get(".status").classes()).toContain("is-ok");
+
+    await enter(wrapper.get(".setting craft-textarea"), "1..3");
+    await enter(wrapper.get(".setting craft-input"), "0");
+    expect(nodes()[0].get(".status").classes()).toContain("is-setup");
+
+    await enter(wrapper.get(".setting craft-input"), "10");
+    expect(nodes()[0].get(".status").classes()).toContain("is-ok");
+
+    await wrapper.findAll(".add")[1].trigger("click");
+    const insideOptions = wrapper.findAll(".option .option-label").map((el) => el.text());
+    expect(insideOptions).not.toContain("Loop");
+    expect(insideOptions).not.toContain("Loop end");
+
+    await wrapper
+      .findAll(".option")
+      .find((option) => option.text().includes("Transform"))
+      ?.trigger("click");
+
+    expect(nodes()).toHaveLength(3);
+    expect(nodes()[1].classes()).toContain("in-loop");
+
+    await wrapper.get(".open-editor").trigger("click");
+    const insideTokens = wrapper.findAll(".editor-token").map((token) => token.text());
+    expect(insideTokens).toContain("{{ loop.item }}");
+    expect(insideTokens).toContain("{{ loop.index }}");
+    expect(insideTokens).toContain("{{ loop.count }}");
+    expect(insideTokens).toContain("{{ loop.first }}");
+    expect(insideTokens).toContain("{{ loop.last }}");
+    await wrapper.get(".editor-input").setValue("Item {{ loop.item }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await addStep(wrapper, 3, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const outsideTokens = wrapper.findAll(".editor-token").map((token) => token.text());
+    expect(outsideTokens).not.toContain("{{ loop.item }}");
+    expect(outsideTokens).toContain("{{ steps.loop_end.iterations }}");
+    expect(outsideTokens).toContain("{{ steps.loop_end.skipped }}");
+    await wrapper.get(".editor-input").setValue("Done {{ steps.loop_end.iterations }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await enter(wrapper.get(".name"), "Loop pipeline");
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        name: "Loop pipeline",
+        steps: [
+          {
+            handle: "loop_start",
+            type: "loopStart",
+            settings: { items: "1..3", maxIterations: "10" },
+          },
+          {
+            handle: "transform",
+            type: "transform",
+            settings: { value: "Item {{ loop.item }}" },
+          },
+          {
+            handle: "loop_end",
+            type: "loopEnd",
+            settings: {},
+          },
+          {
+            handle: "transform_2",
+            type: "transform",
+            settings: { value: "Done {{ steps.loop_end.iterations }}" },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+
+    await nodes()[2].trigger("click");
+    expect(wrapper.find(".inspector").text()).toContain("loop_start");
+    expect(wrapper.find(".inspector").text()).not.toContain("Duplicate");
+    await wrapper.get('.inspector craft-button[variant="danger"]').trigger("click");
+
+    expect(nodes()).toHaveLength(2);
+    expect(nodes().map((node) => node.get(".kind").text())).toEqual(["transform", "transform_2"]);
+  });
 });

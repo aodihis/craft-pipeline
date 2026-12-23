@@ -13,9 +13,9 @@ Laravel has its own `Pipeline` class and facade, so alias imports where both app
 
 ## Scope
 
-In v1: a flow canvas editor (one straight line of steps), five triggers, the steps below, a run log and loop guards.
+In v1: a flow canvas editor (one straight line of steps, with paired loop start/end blocks), five triggers, the steps below, a run log and loop guards.
 
-Not in v1: branching or parallel paths, PHP typed into the control panel, agent tools.
+Not in v1: branching or parallel paths, nested loops, PHP typed into the control panel, agent tools.
 
 ## Model
 
@@ -41,7 +41,9 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 
 | Step         | Does                                                              |
 | :----------- | :---------------------------------------------------------------- |
-| Continue if  | Stops the run unless a Twig expression is true                    |
+| Continue if  | Stops the run (or skips the current loop iteration) unless a Twig expression is true |
+| Loop start   | Repeats steps until the matching Loop end for each item in a Twig list |
+| Loop end     | Marks the end of a Loop start block                               |
 | Find entries | Queries by section, type and criteria, with a required limit      |
 | Create entry | Writes mapped fields to a new entry                               |
 | Update entry | Writes mapped fields to an existing entry                         |
@@ -52,7 +54,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 
 Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps; when omitted, the entry is saved with no author.
 
-Find entries returns a list. To act on each result, an entry write step can take that list as its target, capped by the query limit. There are no general loops.
+Find entries returns a list. An entry write step can take that list as its target, or a Loop start / Loop end pair can repeat any sequence of steps over a list or range (for example `steps.find_entries.entries` or `1..5`), capped by a max-iterations limit (default 100). Nested loops are not allowed.
 
 ### HTTP request
 
@@ -82,13 +84,16 @@ Every step has a handle. Settings are Twig strings rendered against:
 - `entry`: the triggering entry, if any
 - `trigger`: trigger type and time
 - `steps.<handle>`: output of an earlier step, for example `{{ steps.summary.text }}`
+- `loop`: inside a loop only — `item`, `index`, `count`, `first`, `last`
 
 The editor's Insert data list offers only outputs defined here. A step type with no row offers none until its output is documented.
 
-| Step         | Output               |
-| :----------- | :------------------- |
-| Continue if  | `passed`             |
-| Transform    | `value`              |
+| Step         | Output                   |
+| :----------- | :----------------------- |
+| Continue if  | `passed`                 |
+| Loop start   | `items`, `count`         |
+| Loop end     | `iterations`, `skipped`  |
+| Transform    | `value`                  |
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` |

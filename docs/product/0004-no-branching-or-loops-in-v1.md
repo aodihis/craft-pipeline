@@ -1,6 +1,6 @@
 # 0004: No branching, parallel paths or general loops in v1
 
-- **Status:** Accepted
+- **Status:** Superseded by [0008](0008-loop-steps.md)
 - **Date:** 2026-12-19
 - **Affects:** step list, Condition and Find entries steps, [../design.md](../design.md) scope
 

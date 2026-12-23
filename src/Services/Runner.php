@@ -22,6 +22,7 @@ final class Runner
     public function __construct(
         private readonly Steps $steps,
         private readonly CircuitBreaker $breaker,
+        private readonly LoopRunner $loops,
     ) {}
 
     public function run(Trigger $trigger, ?int $entryId = null, ?Run $run = null): Run
@@ -63,13 +64,18 @@ final class Runner
         $chain->writeToContext();
 
         try {
-            foreach ($pipeline->steps as $position => $definition) {
-                $this->runStep($run, $context, $definition, $position);
+            $sequence = 0;
 
-                if ($context->isStopped()) {
-                    break;
-                }
-            }
+            $this->loops->runSteps($context, $pipeline->steps, function (array $definition) use (
+                $run,
+                $context,
+                &$sequence,
+            ): array {
+                $output = $this->runStep($run, $context, $definition, $sequence);
+                $sequence++;
+
+                return $output;
+            });
 
             $run->update(['status' => RunStatus::Succeeded, 'finishedAt' => now()]);
         } catch (Throwable $exception) {
@@ -119,8 +125,11 @@ final class Runner
         return $run;
     }
 
-    /** @param array{handle: string, type: string, settings: array<string, mixed>} $definition */
-    private function runStep(Run $run, RunContext $context, array $definition, int $position): void
+    /**
+     * @param array{handle: string, type: string, settings: array<string, mixed>} $definition
+     * @return array<string, mixed>
+     */
+    private function runStep(Run $run, RunContext $context, array $definition, int $position): array
     {
         $record = $run->steps()->create([
             'handle' => $definition['handle'],
@@ -149,6 +158,8 @@ final class Runner
             'durationMs' => $this->elapsedMs($started),
             'output' => $output,
         ], $context));
+
+        return $output;
     }
 
     private function elapsedMs(int $startedNs): int

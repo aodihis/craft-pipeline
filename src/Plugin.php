@@ -13,6 +13,8 @@ use aodihis\craftpipeline\Steps\ContinueIfStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
 use aodihis\craftpipeline\Steps\HttpRequestStep;
+use aodihis\craftpipeline\Steps\LoopEndStep;
+use aodihis\craftpipeline\Steps\LoopStartStep;
 use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
@@ -41,6 +43,8 @@ class Plugin extends BasePlugin
     {
         $steps = $this->app->make(Steps::class);
         $steps->register(ContinueIfStep::class);
+        $steps->register(LoopStartStep::class);
+        $steps->register(LoopEndStep::class);
         $steps->register(TransformStep::class);
         $steps->register(FindEntriesStep::class);
         $steps->register(CreateEntryStep::class);

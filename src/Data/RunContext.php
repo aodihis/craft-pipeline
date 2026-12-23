@@ -23,6 +23,12 @@ final class RunContext
     /** @var array<string, mixed> */
     private array $overrides = [];
 
+    /** @var array{item: mixed, index: int, count: int, first: bool, last: bool}|null */
+    public ?array $loop = null;
+
+    /** @var array{iterations: int, skipped: int}|null */
+    public ?array $loopResult = null;
+
     public function __construct(
         public readonly TriggerType $trigger,
         public readonly ?int $entryId = null,
@@ -48,6 +54,7 @@ final class RunContext
         $clone = new self($this->trigger, $entry->id, $entry, $this->triggeredAt, $this->dryRun);
         $clone->outputs = $this->outputs;
         $clone->overrides = $this->overrides;
+        $clone->loop = $this->loop;
 
         return $clone;
     }
@@ -61,9 +68,9 @@ final class RunContext
         return $clone;
     }
 
-    public function stop(): void
+    public function stop(bool $stopped = true): void
     {
-        $this->stopped = true;
+        $this->stopped = $stopped;
     }
 
     public function isStopped(): bool
@@ -87,14 +94,19 @@ final class RunContext
     /** @return array<string, mixed> */
     public function templateVariables(): array
     {
-        return [
+        $variables = [
             'entry' => $this->entry,
             'trigger' => [
                 'type' => $this->trigger->value,
                 'time' => $this->triggeredAt,
             ],
             'steps' => $this->outputs,
-            ...$this->overrides,
         ];
+
+        if ($this->loop !== null) {
+            $variables['loop'] = $this->loop;
+        }
+
+        return [...$variables, ...$this->overrides];
     }
 }
