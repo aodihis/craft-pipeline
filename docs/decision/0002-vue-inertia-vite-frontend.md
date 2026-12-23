@@ -1,6 +1,6 @@
 # 0002: Vue, Inertia and Vite for the control panel
 
-- **Status:** Accepted
+- **Status:** Superseded by [0012](0012-craft-ui-screens-for-simple-cp-pages.md)
 - **Date:** 2026-12-19
 - **Affects:** `resources/js/`, `vite.config.ts`, `package.json`, `routes/cp.php`, `src/Http/Controllers/`, `public/build/`, [rules/frontend.md](../rules/frontend.md)
 

@@ -16,7 +16,7 @@ Product decisions live in [../product](../product/README.md). Constraints for wo
 | #                                             | Decision                                              | Status   |
 | :-------------------------------------------- | :---------------------------------------------------- | :------- |
 | [0001](0001-target-craft-6-on-laravel.md)     | Target Craft 6 on Laravel                             | Accepted |
-| [0002](0002-vue-inertia-vite-frontend.md)     | Vue, Inertia and Vite for the control panel           | Accepted |
+| [0002](0002-vue-inertia-vite-frontend.md)     | Vue, Inertia and Vite for the control panel           | Superseded |
 | [0003](0003-svelte-frontend.md)               | Svelte for the control panel                          | Rejected |
 | [0004](0004-mago-for-php-lint-and-format.md)  | Mago for PHP lint and format                          | Accepted |
 | [0005](0005-oxlint-and-oxfmt-for-frontend.md) | oxlint and oxfmt for TypeScript and Vue               | Accepted |
@@ -26,3 +26,4 @@ Product decisions live in [../product](../product/README.md). Constraints for wo
 | [0009](0009-follow-craft-6-domain-layout.md)  | Follow the Craft 6 domain layout                      | Accepted |
 | [0010](0010-test-stack.md)                    | Pest, Vitest and Playwright with a 90% coverage floor | Accepted |
 | [0011](0011-triggers-in-own-table.md)         | Triggers in their own table, schedule ticks claimed atomically | Accepted |
+| [0012](0012-craft-ui-screens-for-simple-cp-pages.md) | Craft UI screens for simple control panel pages | Accepted |

@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Http\RespondsWithFlash;
 use CraftCms\Cms\Support\Url;
-use Illuminate\Http\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Deletes a pipeline and redirects to the list.
  */
 final class DeletePipelineController
 {
-    public function __invoke(Pipelines $pipelines, int $id): RedirectResponse
+    use RespondsWithFlash;
+
+    public function __invoke(Pipelines $pipelines, int $id): Response
     {
         $pipeline = $pipelines->find($id);
 
@@ -23,6 +26,6 @@ final class DeletePipelineController
 
         $pipelines->delete($pipeline);
 
-        return redirect(Url::cpUrl('pipeline'));
+        return $this->asSuccess('Pipeline deleted.', redirect: Url::cpUrl('pipeline'));
     }
 }

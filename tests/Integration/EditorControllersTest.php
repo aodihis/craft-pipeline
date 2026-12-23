@@ -144,6 +144,22 @@ it('deletes a pipeline and returns 404 when saving or deleting a missing pipelin
         ->and(Pipeline::query()->find($pipeline->id))
         ->toBeNull();
 
+    $jsonPipeline = Pipeline::query()->create(['name' => 'TableTemp', 'enabled' => true, 'steps' => []]);
+    $jsonPipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $this->app->instance('request', Request::create('/pipeline/' . $jsonPipeline->id, 'DELETE', server: [
+        'HTTP_ACCEPT' => 'application/json',
+    ]));
+
+    $jsonResponse = app(DeletePipelineController::class)(app(Pipelines::class), $jsonPipeline->id);
+
+    expect($jsonResponse->getStatusCode())
+        ->toBe(200)
+        ->and(json_decode((string) $jsonResponse->getContent(), associative: true))
+        ->toMatchArray(['message' => 'Pipeline deleted.'])
+        ->and(Pipeline::query()->find($jsonPipeline->id))
+        ->toBeNull();
+
     expect(static fn() => app(DeletePipelineController::class)(app(Pipelines::class), id: 999_999))
         ->toThrow(HttpException::class);
 
