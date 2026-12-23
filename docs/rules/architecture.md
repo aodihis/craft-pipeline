@@ -16,7 +16,7 @@
   - `tools/` copied lint rules. Don't edit.
   - `docs/` documentation.
 - Flow: controller or trigger, then a service, then models. Models never call services. Services don't know about HTTP.
-- A new step is a class implementing `Contracts\Step`, registered with `Steps::register()`. Don't edit `Runner` to add one.
+- A new step is a class implementing `Contracts\Step` (or extending `Steps\CustomStep` to declare editor fields and outputs), registered with `Steps::register()`. Don't edit `Runner` to add one.
 - See [decision 0009](../decision/0009-follow-craft-6-domain-layout.md).
 - PHP serves data and Inertia pages. The control panel UI lives in Vue. No Twig for the control panel. See [decision 0002](../decision/0002-vue-inertia-vite-frontend.md).
 - Triggers dispatch a queued job after the database transaction commits. The job reloads the entry, then runs the steps in order.

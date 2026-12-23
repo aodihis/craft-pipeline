@@ -113,6 +113,16 @@ interface StepType {
   about: string;
 }
 
+interface CustomStepDefinition {
+  type: string;
+  label: string;
+  icon?: string;
+  group?: string;
+  about?: string;
+  fields?: Field[];
+  outputs?: string[];
+}
+
 const props = withDefaults(
   defineProps<{
     title?: string | null;
@@ -130,6 +140,7 @@ const props = withDefaults(
     authors?: Option[];
     envVars?: EnvVarOption[];
     ai?: AiConfigOptions;
+    customSteps?: CustomStepDefinition[];
   }>(),
   {
     saveUrl: "",
@@ -144,6 +155,7 @@ const props = withDefaults(
     authors: () => [],
     envVars: () => [],
     ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
+    customSteps: () => [],
   },
 );
 
@@ -314,6 +326,31 @@ const fieldsByType: Record<string, Field[]> = {
   ],
 };
 
+const allStepTypes = computed<StepType[]>(() => [
+  ...stepTypes,
+  ...props.customSteps.map((step) => ({
+    type: step.type,
+    label: step.label,
+    icon: step.icon || "puzzle-piece",
+    group: step.group || "Custom",
+    about: step.about ?? "",
+  })),
+]);
+
+const allGroups = computed<string[]>(() => [
+  ...new Set([...groups, ...props.customSteps.map((step) => step.group || "Custom")]),
+]);
+
+const allOutputsByType = computed<Record<string, string[]>>(() => ({
+  ...outputsByType,
+  ...Object.fromEntries(props.customSteps.map((step) => [step.type, step.outputs ?? []])),
+}));
+
+const allFieldsByType = computed<Record<string, Field[]>>(() => ({
+  ...fieldsByType,
+  ...Object.fromEntries(props.customSteps.map((step) => [step.type, step.fields ?? []])),
+}));
+
 /**
  * Creates a trigger with a unique ID and default settings.
  */
@@ -426,7 +463,7 @@ const panel = computed(() => {
       title: step.label,
       about: step.about,
       icon: step.icon,
-      tone: step.group.toLowerCase(),
+      tone: groupTone(step.group),
     };
   }
 
@@ -571,7 +608,7 @@ function stepOutputs(step: Step): string[] {
     return ["status", "body", ...schemaPropertyPaths(step.settings.responseSchema, "body")];
   }
 
-  return outputsByType[step.type] ?? [];
+  return allOutputsByType.value[step.type] ?? [];
 }
 
 const dataGroups = computed<DataGroup[]>(() => {
@@ -630,7 +667,7 @@ const matches = computed(() => {
   const query = search.value.trim().toLowerCase();
   const insideLoop = adding.value !== null && isInsideLoopSlot(adding.value);
 
-  return stepTypes.filter((step) => {
+  return allStepTypes.value.filter((step) => {
     if (step.type === "loopEnd") {
       return false;
     }
@@ -887,10 +924,28 @@ function removeTrigger(id: string): void {
 }
 
 /**
+ * Converts a step group name into a safe CSS tone suffix.
+ */
+function groupTone(group: string): string {
+  return group
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
  * Returns the display details of a step type.
  */
 function describe(type: string): StepType {
-  return stepTypes.find((step) => step.type === type) ?? stepTypes[0];
+  return (
+    allStepTypes.value.find((step) => step.type === type) ?? {
+      type,
+      label: type,
+      icon: "puzzle-piece",
+      group: "Custom",
+      about: "",
+    }
+  );
 }
 
 /**
@@ -936,7 +991,7 @@ async function togglePicker(slot: number): Promise<void> {
  * Returns the settings fields of a step.
  */
 function fieldsFor(step: Step): Field[] {
-  return fieldsByType[step.type] ?? [];
+  return allFieldsByType.value[step.type] ?? [];
 }
 
 /**
@@ -1505,7 +1560,12 @@ function duplicateStep(index: number): void {
  * Builds a handle from the step type, numbered from 2 only when another step already uses it.
  */
 function newHandle(type: string): string {
-  const base = describe(type).label.toLowerCase().replaceAll(" ", "_");
+  const raw = describe(type)
+    .label.toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  const base = raw === "" || /^\d/.test(raw) ? `step_${raw}` : raw;
   const used = new Set(pipeline.steps.map((step) => step.handle));
   let handle = base;
   let number = 1;
@@ -2100,7 +2160,7 @@ async function runDryRun(): Promise<void> {
                 placeholder="Search steps"
                 aria-label="Search steps"
               />
-              <template v-for="group in groups" :key="group">
+              <template v-for="group in allGroups" :key="group">
                 <template v-if="matches.some((step) => step.group === group)">
                   <p class="group">{{ group }}</p>
                   <button
@@ -2110,7 +2170,7 @@ async function runDryRun(): Promise<void> {
                     class="option"
                     @click="addStep(step.type, index)"
                   >
-                    <span class="tile small" :class="`tone-${step.group.toLowerCase()}`">
+                    <span class="tile small" :class="`tone-${groupTone(step.group)}`">
                       <craft-icon :name="step.icon" />
                     </span>
                     <span class="text">
@@ -2145,7 +2205,7 @@ async function runDryRun(): Promise<void> {
           >
             <span
               class="tile"
-              :class="`tone-${describe(pipeline.steps[index].type).group.toLowerCase()}`"
+              :class="`tone-${groupTone(describe(pipeline.steps[index].type).group)}`"
             >
               <craft-icon :name="describe(pipeline.steps[index].type).icon" />
             </span>
@@ -2930,6 +2990,8 @@ async function runDryRun(): Promise<void> {
   height: 2.5rem;
   --c-icon-size: 1.25rem;
   border-radius: 8px;
+  color: var(--c-color-green-on-quiet, var(--c-text-quiet));
+  background: var(--c-color-green-fill-quiet, var(--c-surface-quiet));
 }
 
 .tile.small {

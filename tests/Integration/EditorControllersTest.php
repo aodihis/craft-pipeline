@@ -121,6 +121,16 @@ it('rejects invalid handles, duplicate handles, missing names and empty triggers
         ],
         'steps',
     ],
+    'unregistered step type' => [
+        [
+            'name' => 'A',
+            'triggers' => [['type' => 'manual']],
+            'steps' => [
+                ['handle' => 'ghost', 'type' => 'notRegistered', 'settings' => []],
+            ],
+        ],
+        'steps.0.type',
+    ],
 ]);
 
 it('deletes a pipeline and returns 404 when saving or deleting a missing pipeline', function (): void {
