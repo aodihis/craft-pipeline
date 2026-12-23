@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline\Steps;
 use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Twig;
 use InvalidArgumentException;
 
@@ -15,8 +16,6 @@ use InvalidArgumentException;
  */
 final class LoopStartStep implements Step
 {
-    public const int DEFAULT_MAX_ITERATIONS = 100;
-
     public function __construct(
         private readonly Twig $twig,
     ) {}
@@ -53,7 +52,7 @@ final class LoopStartStep implements Step
     private function maxIterations(mixed $value): int
     {
         if ($value === null || is_string($value) && trim($value) === '') {
-            return self::DEFAULT_MAX_ITERATIONS;
+            return Settings::current()->defaultLoopMaxIterations;
         }
 
         return (

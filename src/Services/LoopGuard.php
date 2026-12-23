@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Models\Trigger;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +21,6 @@ use Illuminate\Support\Facades\DB;
 final class LoopGuard
 {
     public const int DEFAULT_MAX_DEPTH = 3;
-    public const int DEFAULT_DEBOUNCE_SECONDS = 5;
 
     public function __construct(
         private readonly CircuitBreaker $breaker,
@@ -79,7 +79,8 @@ final class LoopGuard
 
     private function claimDebounce(Pipeline $pipeline, ?int $entryId): bool
     {
-        $seconds = $this->limit($pipeline, 'debounceSeconds', self::DEFAULT_DEBOUNCE_SECONDS);
+        $default = $this->limit($pipeline, 'debounceSeconds', Settings::current()->entryCooldownSeconds);
+        $seconds = $this->limit($pipeline, 'entryCooldownSeconds', $default);
 
         if ($entryId === null || $seconds <= 0) {
             return true;

@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline\Steps;
 use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\HttpRequestSpec;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Twig;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -16,8 +17,6 @@ use RuntimeException;
  */
 final class HttpRequestStep implements Step
 {
-    private const int TIMEOUT_SECONDS = 15;
-
     public function __construct(
         private readonly Twig $twig,
     ) {}
@@ -48,7 +47,7 @@ final class HttpRequestStep implements Step
             ];
         }
 
-        $response = Http::timeout(self::TIMEOUT_SECONDS)
+        $response = Http::timeout(Settings::current()->httpTimeoutSeconds)
             ->withHeaders($spec->headers)
             ->send($spec->method, $spec->url, $this->requestOptions($body));
 

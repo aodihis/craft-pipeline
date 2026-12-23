@@ -11,8 +11,10 @@ use aodihis\craftpipeline\Http\Controllers\SettingsController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Config\GeneralConfig;
 use CraftCms\Cms\Element\Enums\PropagationMethod;
 use CraftCms\Cms\Entry\Data\EntryType;
+use CraftCms\Cms\Plugin\PluginSettingsUi;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
 use CraftCms\Cms\Section\Enums\SectionType;
@@ -242,36 +244,57 @@ it('renders recent runs with steps and dry-run flag', function (): void {
         ]);
 });
 
-it('renders the settings screen as a read-only Craft UI form', function (): void {
-    $response = app(SettingsController::class)();
+it('renders the settings screen as editable when admin changes are allowed and read-only when disallowed', function (): void {
+    $generalConfig = app(GeneralConfig::class);
+    $original = $generalConfig->allowAdminChanges;
 
-    $reflection = new ReflectionClass($response);
-    $inertiaPage = $reflection->getProperty('inertiaPage')->getValue($response);
-    $props = $reflection->getProperty('inertiaProps')->getValue($response);
-    $ui = $props['ui'];
+    try {
+        $generalConfig->allowAdminChanges = true;
+        $editable = app(SettingsController::class)($generalConfig, app(PluginSettingsUi::class));
 
-    expect($response->title)
-        ->toBe('Settings')
-        ->and($response->selectedSubnavItem)
-        ->toBe('settings')
-        ->and($inertiaPage)
-        ->toBe('Ui')
-        ->and($props['readOnly'])
-        ->toBeTrue()
-        ->and(array_map(static fn($node): string => $node->props['label'], $ui->nodes))
-        ->toBe([
-            'Maximum chain depth',
-            'Runs per pipeline per hour',
-            'Agent tokens per pipeline per day',
-            'Keep runs for (days)',
-        ])
-        ->and($ui->values)
-        ->toBe([
-            'maxDepth' => 3,
-            'runsPerHour' => 60,
-            'tokensPerDay' => 100_000,
-            'pruneDays' => 30,
-        ]);
+        $reflection = new ReflectionClass($editable);
+        $editableProps = $reflection->getProperty('inertiaProps')->getValue($editable);
+        $ui = $editableProps['ui'];
+
+        expect($editable->title)
+            ->toBe('Settings')
+            ->and($editable->selectedSubnavItem)
+            ->toBe('settings')
+            ->and($reflection->getProperty('inertiaPage')->getValue($editable))
+            ->toBe('Ui')
+            ->and($editableProps['readOnly'])
+            ->toBeFalse()
+            ->and($editableProps['submit']['url'])
+            ->toBe(Url::cpUrl('settings/plugins/pipeline'))
+            ->and(array_map(static fn($node): string => $node->props['label'], $ui->nodes))
+            ->toBe([
+                'Runs per pipeline per hour',
+                'Agent tokens per pipeline per day',
+                'Consecutive failures before pausing',
+                'Entry cooldown (seconds)',
+                'Default loop max iterations',
+                'HTTP request timeout (seconds)',
+                'Keep run logs for (days)',
+            ])
+            ->and($ui->values['settings'])
+            ->toBe([
+                'runsPerHour' => 60,
+                'tokensPerDay' => 100_000,
+                'maxFailures' => 5,
+                'entryCooldownSeconds' => 5,
+                'defaultLoopMaxIterations' => 100,
+                'httpTimeoutSeconds' => 15,
+                'pruneDays' => 30,
+            ]);
+
+        $generalConfig->allowAdminChanges = false;
+        $readOnly = app(SettingsController::class)($generalConfig, app(PluginSettingsUi::class));
+        $readOnlyProps = $reflection->getProperty('inertiaProps')->getValue($readOnly);
+
+        expect($readOnlyProps['readOnly'])->toBeTrue()->and($readOnlyProps)->not->toHaveKey('submit');
+    } finally {
+        $generalConfig->allowAdminChanges = $original;
+    }
 });
 
 it('adds the sections to the plugin nav', function (): void {

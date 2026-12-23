@@ -96,6 +96,15 @@ final class Pipelines
             ->get();
     }
 
+    public function pruneRuns(int $days): int
+    {
+        if ($days <= 0) {
+            return 0;
+        }
+
+        return Run::query()->where('dateCreated', '<', now()->subDays($days))->delete();
+    }
+
     /** @param list<array{id: int|null, type: TriggerType, settings: array<string, mixed>}> $triggers */
     private function syncTriggers(Pipeline $pipeline, array $triggers): void
     {

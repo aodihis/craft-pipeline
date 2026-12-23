@@ -3,7 +3,7 @@
 - The plugin is `aodihis/craft-pipeline`: handle `pipeline`, namespace `aodihis\craftpipeline\`, class `Plugin`.
 - A **pipeline** has one or more triggers and an ordered list of steps. A **run** is one execution. A **run step** records one step. See [../design.md](../design.md).
 - Layout:
-  - `src/Models/` Eloquent models: `Pipeline`, `Trigger`, `Run`, `RunStep`. Relations and casts only.
+  - `src/Models/` Eloquent models (`Pipeline`, `Trigger`, `Run`, `RunStep`, relations and casts only) and `Settings` (`PluginSettings`).
   - `src/Services/` business logic: `Pipelines` (find and save), `Runner` (execute), `LoopRunner` (loop blocks), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `EditorOptions`, `FieldSchema`, `FieldNormalizer`, `TriggerDispatcher`, `EntryTriggerFilter`, `Scheduler`, `LoopGuard`, `CircuitBreaker`.
   - `src/Steps/` built-in steps implementing `Contracts\Step`.
   - `src/Listeners/` Craft event listeners that forward to services.
