@@ -66,4 +66,53 @@ it('rejects invalid pipeline definitions', function (array $input, string $messa
         ],
         'Duplicate step handle: fetch.',
     ],
+    'unclosed loop start' => [
+        [
+            'name' => 'Unclosed loop',
+            'triggers' => [['type' => 'manual']],
+            'steps' => [
+                ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '1..3']],
+                ['handle' => 'work', 'type' => 'transform', 'settings' => ['value' => '{{ loop.item }}']],
+            ],
+        ],
+        'Loop start must have a matching loop end.',
+    ],
+    'unmatched loop end' => [
+        [
+            'name' => 'Orphan loop end',
+            'triggers' => [['type' => 'manual']],
+            'steps' => [
+                ['handle' => 'loop_end', 'type' => 'loopEnd'],
+            ],
+        ],
+        'Loop end must follow a loop start.',
+    ],
+    'nested loops' => [
+        [
+            'name' => 'Nested loop',
+            'triggers' => [['type' => 'manual']],
+            'steps' => [
+                ['handle' => 'outer_start', 'type' => 'loopStart', 'settings' => ['items' => '1..2']],
+                ['handle' => 'inner_start', 'type' => 'loopStart', 'settings' => ['items' => '1..2']],
+                ['handle' => 'inner_end', 'type' => 'loopEnd'],
+                ['handle' => 'outer_end', 'type' => 'loopEnd'],
+            ],
+        ],
+        'Nested loops are not supported.',
+    ],
 ]);
+
+it('accepts sequential non-nested loop pairs', function (): void {
+    $definition = PipelineDefinition::fromArray([
+        'name' => 'Two loops',
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            ['handle' => 'first_start', 'type' => 'loopStart', 'settings' => ['items' => '1..2']],
+            ['handle' => 'first_end', 'type' => 'loopEnd'],
+            ['handle' => 'second_start', 'type' => 'loopStart', 'settings' => ['items' => '3..4']],
+            ['handle' => 'second_end', 'type' => 'loopEnd'],
+        ],
+    ]);
+
+    expect($definition->steps)->toHaveCount(4);
+});

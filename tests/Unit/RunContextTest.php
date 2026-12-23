@@ -32,12 +32,33 @@ it('keeps the output of each step by handle and exposes template variables', fun
         ]);
 });
 
-it('tracks when a step stops the run', function (): void {
+it('tracks when a step stops and resumes the run', function (): void {
     $context = new RunContext(TriggerType::Manual);
 
     $context->stop();
-
     expect($context->isStopped())->toBeTrue();
+
+    $context->stop(false);
+    expect($context->isStopped())->toBeFalse();
+});
+
+it('exposes loop state in template variables only while inside a loop', function (): void {
+    $context = new RunContext(TriggerType::Manual);
+
+    expect($context->templateVariables())->not->toHaveKey('loop');
+
+    $context->loop = ['item' => 'a', 'index' => 0, 'count' => 2, 'first' => true, 'last' => false];
+
+    expect($context->templateVariables()['loop'])->toBe([
+        'item' => 'a',
+        'index' => 0,
+        'count' => 2,
+        'first' => true,
+        'last' => false,
+    ]);
+
+    $context->loop = null;
+    expect($context->templateVariables())->not->toHaveKey('loop');
 });
 
 it('tracks and resets per-step token usage', function (): void {

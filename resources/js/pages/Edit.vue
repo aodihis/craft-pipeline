@@ -175,6 +175,20 @@ const stepTypes: StepType[] = [
     about: "Stop unless a check passes",
   },
   {
+    type: "loopStart",
+    label: "Loop start",
+    icon: "repeat",
+    group: "Logic",
+    about: "Repeat steps for each item",
+  },
+  {
+    type: "loopEnd",
+    label: "Loop end",
+    icon: "repeat",
+    group: "Logic",
+    about: "End of loop",
+  },
+  {
     type: "transform",
     label: "Transform",
     icon: "wand-magic-sparkles",
@@ -229,6 +243,8 @@ const groups = ["Logic", "Entries", "AI", "Connect"];
 
 const outputsByType: Record<string, string[]> = {
   continueIf: ["passed"],
+  loopStart: ["items", "count"],
+  loopEnd: ["iterations", "skipped"],
   transform: ["value"],
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
@@ -246,6 +262,22 @@ const fieldsByType: Record<string, Field[]> = {
       help: "Twig expression (e.g. entry.title != '') or full Twig template returning true/1.",
     },
   ],
+  loopStart: [
+    {
+      key: "items",
+      label: "Items",
+      editor: "expression",
+      help: "Twig expression returning a list (e.g. steps.find_entries.entries or 1..5).",
+    },
+    {
+      key: "maxIterations",
+      label: "Max iterations",
+      plain: true,
+      optional: true,
+      help: "Safety limit on iterations (default 100).",
+    },
+  ],
+  loopEnd: [],
   transform: [
     {
       key: "value",
@@ -407,6 +439,20 @@ const statuses = computed(() =>
       return "error";
     }
 
+    if (step.type === "loopStart") {
+      if (!hasSettingValue(step, "items")) {
+        return "setup";
+      }
+
+      if (hasSettingValue(step, "maxIterations")) {
+        const raw = String(step.settings.maxIterations).trim();
+
+        return /^\d+$/.test(raw) && Number(raw) > 0 ? "ok" : "setup";
+      }
+
+      return "ok";
+    }
+
     if (step.type === "findEntries") {
       const limit = Number(step.settings.limit);
 
@@ -547,6 +593,15 @@ const dataGroups = computed<DataGroup[]>(() => {
       label: "Trigger",
       paths: ["trigger.type", "trigger.time"],
     },
+    ...(selectedIndex.value >= 0 && isStepInLoop(selectedIndex.value)
+      ? [
+          {
+            label: "Loop",
+            hint: "Available inside this loop. For object items, read properties like loop.item.title.",
+            paths: ["loop.item", "loop.index", "loop.count", "loop.first", "loop.last"],
+          },
+        ]
+      : []),
     ...(stepPaths.length > 0
       ? [
           {
@@ -573,8 +628,19 @@ watch(selected, () => {
 
 const matches = computed(() => {
   const query = search.value.trim().toLowerCase();
+  const insideLoop = adding.value !== null && isInsideLoopSlot(adding.value);
 
-  return stepTypes.filter((step) => step.label.toLowerCase().includes(query));
+  return stepTypes.filter((step) => {
+    if (step.type === "loopEnd") {
+      return false;
+    }
+
+    if (insideLoop && step.type === "loopStart") {
+      return false;
+    }
+
+    return step.label.toLowerCase().includes(query);
+  });
 });
 
 const slots = computed(() =>
@@ -1453,9 +1519,153 @@ function newHandle(type: string): string {
 }
 
 /**
+ * Returns whether a step type is a loop boundary node.
+ */
+function isLoopStep(type: string): boolean {
+  return type === "loopStart" || type === "loopEnd";
+}
+
+/**
+ * Returns whether every loopStart and loopEnd in the list is properly paired and not nested.
+ */
+function hasValidLoops(steps: Step[]): boolean {
+  let inLoop = false;
+
+  for (const step of steps) {
+    if (step.type === "loopStart") {
+      if (inLoop) {
+        return false;
+      }
+
+      inLoop = true;
+    } else if (step.type === "loopEnd") {
+      if (!inLoop) {
+        return false;
+      }
+
+      inLoop = false;
+    }
+  }
+
+  return !inLoop;
+}
+
+/**
+ * Returns whether a connector slot falls inside an open loop block.
+ */
+function isInsideLoopSlot(slot: number): boolean {
+  let inLoop = false;
+
+  for (let index = 0; index < slot && index < pipeline.steps.length; index++) {
+    const type = pipeline.steps[index].type;
+
+    if (type === "loopStart") {
+      inLoop = true;
+    } else if (type === "loopEnd") {
+      inLoop = false;
+    }
+  }
+
+  return inLoop;
+}
+
+/**
+ * Returns whether a step sits inside a loop block (between loopStart and loopEnd).
+ */
+function isStepInLoop(index: number): boolean {
+  const step = pipeline.steps[index];
+
+  return step !== undefined && !isLoopStep(step.type) && isInsideLoopSlot(index);
+}
+
+/**
+ * Finds the index of the matching loopEnd for a loopStart, or loopStart for a loopEnd.
+ */
+function matchingLoopPartnerIndex(index: number): number {
+  const step = pipeline.steps[index];
+
+  if (!step) {
+    return -1;
+  }
+
+  if (step.type === "loopStart") {
+    for (let cursor = index + 1; cursor < pipeline.steps.length; cursor++) {
+      if (pipeline.steps[cursor].type === "loopEnd") {
+        return cursor;
+      }
+    }
+  } else if (step.type === "loopEnd") {
+    for (let cursor = index - 1; cursor >= 0; cursor--) {
+      if (pipeline.steps[cursor].type === "loopStart") {
+        return cursor;
+      }
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * Returns whether moving a step by one position preserves valid loop pairing.
+ */
+function canMoveStep(index: number, direction: -1 | 1): boolean {
+  const target = index + direction;
+
+  if (target < 0 || target >= pipeline.steps.length) {
+    return false;
+  }
+
+  const next = [...pipeline.steps];
+  const [step] = next.splice(index, 1);
+
+  next.splice(target, 0, step);
+
+  return hasValidLoops(next);
+}
+
+/**
+ * Returns whether dropping a dragged step at a slot moves it and preserves valid loop pairing.
+ */
+function canDropAt(from: number, slot: number): boolean {
+  if (slot === from || slot === from + 1) {
+    return false;
+  }
+
+  const next = [...pipeline.steps];
+  const [step] = next.splice(from, 1);
+
+  next.splice(from < slot ? slot - 1 : slot, 0, step);
+
+  return hasValidLoops(next);
+}
+
+/**
  * Inserts a new step of the given type at a position and selects it.
  */
 function addStep(type: string, position: number): void {
+  if (type === "loopStart") {
+    const startStep: Step = {
+      id: crypto.randomUUID(),
+      type: "loopStart",
+      handle: newHandle("loopStart"),
+      settings: {},
+    };
+
+    const endStep: Step = {
+      id: crypto.randomUUID(),
+      type: "loopEnd",
+      handle: newHandle("loopEnd"),
+      settings: {},
+    };
+
+    pipeline.steps.splice(position, 0, startStep, endStep);
+    selected.value = startStep.id;
+    adding.value = null;
+    void focusAfterRender(`[data-step="${startStep.id}"]`);
+
+    return;
+  }
+
   const step = { id: crypto.randomUUID(), type, handle: newHandle(type), settings: {} };
 
   pipeline.steps.splice(position, 0, step);
@@ -1465,13 +1675,26 @@ function addStep(type: string, position: number): void {
 }
 
 /**
- * Removes a step and clears the selection.
+ * Removes a step (and its matching loop partner when removing a loop boundary) and clears the selection.
  */
 function removeStep(id: string): void {
-  pipeline.steps.splice(
-    pipeline.steps.findIndex((step) => step.id === id),
-    1,
-  );
+  const index = pipeline.steps.findIndex((step) => step.id === id);
+
+  if (index === -1) {
+    return;
+  }
+
+  if (isLoopStep(pipeline.steps[index].type)) {
+    const partner = matchingLoopPartnerIndex(index);
+    const toRemove = partner === -1 ? [index] : [index, partner].toSorted((a, b) => b - a);
+
+    for (const target of toRemove) {
+      pipeline.steps.splice(target, 1);
+    }
+  } else {
+    pipeline.steps.splice(index, 1);
+  }
+
   selected.value = null;
 }
 
@@ -1479,12 +1702,11 @@ function removeStep(id: string): void {
  * Moves a step one place up or down and announces its new position.
  */
 function moveStep(index: number, direction: -1 | 1): void {
-  const target = index + direction;
-
-  if (target < 0 || target >= pipeline.steps.length) {
+  if (!canMoveStep(index, direction)) {
     return;
   }
 
+  const target = index + direction;
   const [step] = pipeline.steps.splice(index, 1);
 
   pipeline.steps.splice(target, 0, step);
@@ -1517,19 +1739,19 @@ function leaveSlot(event: DragEvent): void {
 }
 
 /**
- * Highlights a connector slot as a drop target unless dropping there would not move the step.
+ * Highlights a connector slot as a drop target unless dropping there would not move the step or would break loops.
  */
 function overSlot(slot: number): void {
   const from = dragging.value;
 
-  dropSlot.value = from !== null && (slot === from || slot === from + 1) ? null : slot;
+  dropSlot.value = from !== null && canDropAt(from, slot) ? slot : null;
 }
 
 /**
  * Moves the dragged step to a connector slot.
  */
 function dropAt(slot: number): void {
-  if (dragging.value !== null) {
+  if (dragging.value !== null && canDropAt(dragging.value, slot)) {
     const from = dragging.value;
     const [step] = pipeline.steps.splice(from, 1);
 
@@ -1790,7 +2012,11 @@ async function runDryRun(): Promise<void> {
           <span v-if="dryRunResult.error" class="problem">{{ dryRunResult.error }}</span>
         </div>
         <ol v-if="dryRunResult.steps.length > 0" class="dry-run-steps">
-          <li v-for="step in dryRunResult.steps" :key="step.handle" class="dry-run-step">
+          <li
+            v-for="(step, stepIndex) in dryRunResult.steps"
+            :key="`${step.handle}-${stepIndex}`"
+            class="dry-run-step"
+          >
             <div class="dry-run-step-head">
               <span class="kind">{{ step.handle }}</span>
               <craft-badge v-if="step.status">{{ step.status }}</craft-badge>
@@ -1846,7 +2072,7 @@ async function runDryRun(): Promise<void> {
         <template v-for="index in slots" :key="pipeline.steps[index]?.id ?? 'end'">
           <div
             class="connector"
-            :class="{ drop: dropSlot === index }"
+            :class="{ drop: dropSlot === index, 'in-loop': isInsideLoopSlot(index) }"
             @dragover.prevent="overSlot(index)"
             @dragleave="leaveSlot"
             @drop.prevent="dropAt(index)"
@@ -1888,7 +2114,9 @@ async function runDryRun(): Promise<void> {
                       <craft-icon :name="step.icon" />
                     </span>
                     <span class="text">
-                      <span class="option-label">{{ step.label }}</span>
+                      <span class="option-label">{{
+                        step.type === "loopStart" ? "Loop" : step.label
+                      }}</span>
                       <span class="about">{{ step.about }}</span>
                     </span>
                   </button>
@@ -1906,6 +2134,9 @@ async function runDryRun(): Promise<void> {
             :class="{
               active: selected === pipeline.steps[index].id,
               dragging: dragging === index,
+              'is-loop-start': pipeline.steps[index].type === 'loopStart',
+              'is-loop-end': pipeline.steps[index].type === 'loopEnd',
+              'in-loop': isStepInLoop(index),
             }"
             @click="selected = pipeline.steps[index].id"
             @keydown="onNodeKey($event, index)"
@@ -2127,6 +2358,13 @@ async function runDryRun(): Promise<void> {
             <template v-else-if="selectedStep">
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
+              </p>
+              <p v-if="selectedStep.type === 'loopEnd'" class="hint">
+                Marks the end of the loop started by
+                <code>{{
+                  pipeline.steps[matchingLoopPartnerIndex(selectedIndex)]?.handle ?? "loop_start"
+                }}</code
+                >. Steps between them run once per item.
               </p>
               <template v-if="selectedStep.type === 'findEntries'">
                 <dl class="entry-summary">
@@ -2379,24 +2617,28 @@ async function runDryRun(): Promise<void> {
               <div class="move">
                 <craft-button
                   type="button"
-                  :disabled="selectedIndex === 0"
+                  :disabled="!canMoveStep(selectedIndex, -1)"
                   @click="moveStep(selectedIndex, -1)"
                 >
                   <craft-icon name="arrow-up" /> Move up
                 </craft-button>
                 <craft-button
                   type="button"
-                  :disabled="selectedIndex === pipeline.steps.length - 1"
+                  :disabled="!canMoveStep(selectedIndex, 1)"
                   @click="moveStep(selectedIndex, 1)"
                 >
                   <craft-icon name="arrow-down" /> Move down
                 </craft-button>
               </div>
-              <craft-button type="button" @click="duplicateStep(selectedIndex)">
+              <craft-button
+                v-if="!isLoopStep(selectedStep.type)"
+                type="button"
+                @click="duplicateStep(selectedIndex)"
+              >
                 <craft-icon name="copy" /> Duplicate
               </craft-button>
               <craft-button type="button" variant="danger" @click="removeStep(selectedStep.id)">
-                Remove step
+                {{ isLoopStep(selectedStep.type) ? "Remove loop" : "Remove step" }}
               </craft-button>
             </template>
           </div>
@@ -2659,6 +2901,25 @@ async function runDryRun(): Promise<void> {
 
 .node.dragging {
   opacity: 0.4;
+}
+
+.node.is-loop-start,
+.node.is-loop-end {
+  border-color: var(--c-color-violet-border-normal, var(--c-color-violet-on-quiet));
+  border-style: dashed;
+}
+
+.node.in-loop {
+  margin-inline-start: 1.5rem;
+  border-inline-start: 3px solid var(--c-color-violet-on-quiet);
+}
+
+.connector.in-loop {
+  margin-inline-start: 1.5rem;
+}
+
+.connector.in-loop .line {
+  background: var(--c-color-violet-on-quiet);
 }
 
 .tile {

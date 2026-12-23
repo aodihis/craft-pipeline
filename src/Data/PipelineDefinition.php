@@ -103,6 +103,12 @@ final readonly class PipelineDefinition
             ];
         }
 
+        $loopError = LoopStructure::validate($normalized);
+
+        if ($loopError !== null) {
+            throw new InvalidArgumentException($loopError);
+        }
+
         return $normalized;
     }
 }

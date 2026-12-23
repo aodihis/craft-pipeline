@@ -111,6 +111,16 @@ it('rejects invalid handles, duplicate handles, missing names and empty triggers
         ],
         'steps.0.handle',
     ],
+    'unpaired loop start' => [
+        [
+            'name' => 'A',
+            'triggers' => [['type' => 'manual']],
+            'steps' => [
+                ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '1..3']],
+            ],
+        ],
+        'steps',
+    ],
 ]);
 
 it('deletes a pipeline and returns 404 when saving or deleting a missing pipeline', function (): void {

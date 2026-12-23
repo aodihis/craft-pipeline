@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
+use aodihis\craftpipeline\Data\LoopStructure;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Services\Pipelines;
+use Closure;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +33,21 @@ final class SavePipelineController
             'triggers.*.id' => ['nullable', 'integer'],
             'triggers.*.type' => ['required', 'string', Rule::enum(TriggerType::class)],
             'triggers.*.settings' => ['nullable', 'array'],
-            'steps' => ['present', 'array'],
+            'steps' => [
+                'present',
+                'array',
+                static function (string $attribute, mixed $value, Closure $fail): void {
+                    if (!is_array($value)) {
+                        return;
+                    }
+
+                    $error = LoopStructure::validate(array_values($value));
+
+                    if ($error !== null) {
+                        $fail($error);
+                    }
+                },
+            ],
             'steps.*.handle' => ['required', 'string', 'regex:' . Pipelines::HANDLE_PATTERN, 'distinct'],
             'steps.*.type' => ['required', 'string'],
             'steps.*.settings' => ['nullable', 'array'],

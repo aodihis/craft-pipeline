@@ -9,7 +9,8 @@ Each file lists **Affects**: the features, screens and docs it touches.
 | [0001](0001-form-based-editor-in-v1.md)     | Form-based step list, no canvas in v1               | Superseded |
 | [0002](0002-no-automatic-retries-in-v1.md)  | No automatic retries in v1                          | Accepted |
 | [0003](0003-entry-writes-save-drafts.md)    | Entry writes save drafts by default                 | Accepted |
-| [0004](0004-no-branching-or-loops-in-v1.md) | No branching, parallel paths or general loops in v1 | Accepted |
+| [0004](0004-no-branching-or-loops-in-v1.md) | No branching, parallel paths or general loops in v1 | Superseded |
 | [0005](0005-flow-canvas-editor.md)          | Flow canvas editor, still a straight line           | Superseded |
 | [0006](0006-flow-canvas-pans.md)            | The flow canvas pans and resizes                    | Accepted |
 | [0007](0007-several-triggers-per-pipeline.md) | A pipeline can have several triggers              | Accepted |
+| [0008](0008-loop-steps.md)                  | Paired loop start and loop end steps                | Accepted |

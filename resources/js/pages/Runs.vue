@@ -58,7 +58,11 @@ function toggle(id: number): void {
             <td colspan="3" class="details">
               <p v-if="run.error" class="error">{{ run.error }}</p>
               <ol v-if="run.steps && run.steps.length > 0" class="steps">
-                <li v-for="step in run.steps" :key="step.handle" class="step">
+                <li
+                  v-for="(step, stepIndex) in run.steps"
+                  :key="`${step.handle}-${stepIndex}`"
+                  class="step"
+                >
                   <div class="step-head">
                     <code>{{ step.handle }}</code>
                     <craft-badge v-if="step.status">{{ step.status }}</craft-badge>
