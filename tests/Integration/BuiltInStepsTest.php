@@ -566,7 +566,7 @@ it('passes built-in entry writes through loop-safety guards', function (): void 
                 ],
             ],
         ],
-        'limits' => ['debounceSeconds' => 0, 'maxDepth' => 2],
+        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $spawner
@@ -582,7 +582,7 @@ it('passes built-in entry writes through loop-safety guards', function (): void 
 
     $runs = Run::query()->where('pipelineId', $spawner->id)->orderBy('id')->get();
 
-    expect($runs->pluck('depth')->all())->toBe([1, 2])->and(Chain::fromContext())->toBeNull();
+    expect($runs->pluck('depth')->all())->toBe([1])->and(Chain::fromContext())->toBeNull();
 });
 
 it('sets enabled or disabled status when creating and updating entries', function (): void {

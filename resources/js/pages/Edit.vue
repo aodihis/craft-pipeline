@@ -425,8 +425,12 @@ const httpModalOpen = ref(false);
 const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
 
+const selectedTriggerIndex = computed(() =>
+  pipeline.triggers.findIndex((trigger) => trigger.id === selected.value),
+);
+
 const selectedTrigger = computed(() =>
-  pipeline.triggers.find((trigger) => trigger.id === selected.value),
+  selectedTriggerIndex.value >= 0 ? pipeline.triggers[selectedTriggerIndex.value] : undefined,
 );
 
 const modalOptions = computed(() => {
@@ -527,7 +531,36 @@ const statuses = computed(() =>
 
 const attention = computed(() => statuses.value.filter((status) => status !== "ok").length);
 
-const validationErrors = computed(() => Object.values({ ...props.errors, ...serverErrors.value }));
+const allErrors = computed<Record<string, string>>(() => ({
+  ...props.errors,
+  ...serverErrors.value,
+}));
+
+const validationErrors = computed(() => Object.values(allErrors.value));
+
+const selectedStepServerError = computed(() =>
+  selectedIndex.value >= 0 ? nodeServerError("steps", selectedIndex.value) : null,
+);
+
+const selectedTriggerServerError = computed(() =>
+  selectedTriggerIndex.value >= 0 ? nodeServerError("triggers", selectedTriggerIndex.value) : null,
+);
+
+/**
+ * Returns the first server validation message targeting a trigger or step index.
+ */
+function nodeServerError(kind: "steps" | "triggers", index: number): string | null {
+  const exact = `${kind}.${index}`;
+  const prefix = `${exact}.`;
+
+  for (const [key, message] of Object.entries(allErrors.value)) {
+    if (key === exact || key.startsWith(prefix)) {
+      return message;
+    }
+  }
+
+  return null;
+}
 
 const canSave = computed(
   () =>
@@ -2035,13 +2068,13 @@ async function runDryRun(): Promise<void> {
         </div>
       </div>
       <div class="bar-notice">
-        <p v-if="attention > 0" class="attention">
+        <div v-if="validationErrors.length > 0" class="bar-errors" role="alert">
+          <p v-for="message in validationErrors" :key="message" class="bar-error">{{ message }}</p>
+        </div>
+        <p v-else-if="attention > 0" class="attention">
           {{ attention }} {{ attention === 1 ? "step needs" : "steps need" }} attention
         </p>
       </div>
-    </div>
-    <div v-if="validationErrors.length > 0" class="errors" role="alert">
-      <p v-for="message in validationErrors" :key="message" class="problem">{{ message }}</p>
     </div>
     <section v-if="dryRunOpen && dryRunUrl" class="dry-run">
       <div class="dry-run-bar">
@@ -2095,7 +2128,7 @@ async function runDryRun(): Promise<void> {
       <div ref="canvas" class="canvas" @mousedown="startPan" @click="onCanvasClick">
         <div class="triggers">
           <button
-            v-for="trigger in pipeline.triggers"
+            v-for="(trigger, triggerIndex) in pipeline.triggers"
             :key="trigger.id"
             type="button"
             class="node trigger"
@@ -2114,9 +2147,9 @@ async function runDryRun(): Promise<void> {
             <span
               class="status"
               role="img"
-              :aria-label="triggerStatusLabel(trigger)"
-              :class="`is-${triggerStatus(trigger)}`"
-              :title="triggerStatusLabel(trigger)"
+              :aria-label="nodeServerError('triggers', triggerIndex) ?? triggerStatusLabel(trigger)"
+              :class="`is-${nodeServerError('triggers', triggerIndex) ? 'error' : triggerStatus(trigger)}`"
+              :title="nodeServerError('triggers', triggerIndex) ?? triggerStatusLabel(trigger)"
             />
           </button>
           <button
@@ -2217,9 +2250,9 @@ async function runDryRun(): Promise<void> {
             <span
               class="status"
               role="img"
-              :aria-label="statusLabel(index)"
-              :class="`is-${statuses[index]}`"
-              :title="statusLabel(index)"
+              :aria-label="nodeServerError('steps', index) ?? statusLabel(index)"
+              :class="`is-${nodeServerError('steps', index) ? 'error' : statuses[index]}`"
+              :title="nodeServerError('steps', index) ?? statusLabel(index)"
             />
           </button>
         </template>
@@ -2240,6 +2273,9 @@ async function runDryRun(): Promise<void> {
           </header>
           <div class="section">
             <template v-if="selectedTrigger">
+              <p v-if="selectedTriggerServerError" class="problem">
+                {{ selectedTriggerServerError }}
+              </p>
               <craft-field label="Runs when">
                 <select slot="input" v-model="selectedTrigger.type" class="native">
                   <option v-for="trigger in triggers" :key="trigger.value" :value="trigger.value">
@@ -2416,6 +2452,9 @@ async function runDryRun(): Promise<void> {
               </craft-button>
             </template>
             <template v-else-if="selectedStep">
+              <p v-if="selectedStepServerError" class="problem">
+                {{ selectedStepServerError }}
+              </p>
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
                 Reads steps.{{ handle }}, which is not an earlier step.
               </p>
@@ -3211,6 +3250,19 @@ async function runDryRun(): Promise<void> {
   color: var(--c-color-warning-on-quiet);
 }
 
+.bar-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.bar-error {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.25rem;
+  color: var(--c-color-danger-on-quiet);
+}
+
 .status {
   flex: none;
   width: 0.6rem;
@@ -3466,13 +3518,6 @@ async function runDryRun(): Promise<void> {
     calc(100% - 0.8rem) center;
   background-size: 0.3rem 0.3rem;
   background-repeat: no-repeat;
-}
-
-.errors {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin-block-end: 1rem;
 }
 
 .dry-run {

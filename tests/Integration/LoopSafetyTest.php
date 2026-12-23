@@ -84,7 +84,7 @@ it('runs once when a pipeline updates its own trigger entry', function (): void 
     expect($pipeline->runs()->count())->toBe(1)->and(Chain::fromContext())->toBeNull();
 });
 
-it('stops two pipelines that trigger each other', function (): void {
+it('prevents a pipeline from triggering another pipeline at runtime', function (): void {
     ['section' => $sectionA, 'type' => $typeA] = loop_section('ping');
     ['section' => $sectionB, 'type' => $typeB] = loop_section('pong');
 
@@ -98,7 +98,7 @@ it('stops two pipelines that trigger each other', function (): void {
                 'settings' => ['mode' => 'create', 'sectionId' => $sectionB->id, 'typeId' => $typeB->id],
             ],
         ],
-        'limits' => ['debounceSeconds' => 0, 'maxDepth' => 3],
+        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $ping->triggers()->create(['type' => TriggerType::EntryCreated, 'settings' => ['sections' => [$sectionA->id]]]);
@@ -113,7 +113,7 @@ it('stops two pipelines that trigger each other', function (): void {
                 'settings' => ['mode' => 'create', 'sectionId' => $sectionA->id, 'typeId' => $typeA->id],
             ],
         ],
-        'limits' => ['debounceSeconds' => 0, 'maxDepth' => 3],
+        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $pong->triggers()->create(['type' => TriggerType::EntryCreated, 'settings' => ['sections' => [$sectionB->id]]]);
@@ -126,10 +126,12 @@ it('stops two pipelines that trigger each other', function (): void {
 
     $runs = Run::query()->orderBy('id')->get();
 
-    expect($runs->pluck('depth')->all())
-        ->toBe([1, 2, 3])
-        ->and($runs->pluck('chainId')->unique()->count())
-        ->toBe(1)
+    expect($runs->pluck('pipelineId')->all())
+        ->toBe([$ping->id])
+        ->and($runs->pluck('depth')->all())
+        ->toBe([1])
+        ->and($pong->runs()->count())
+        ->toBe(0)
         ->and(Chain::fromContext())
         ->toBeNull();
 });

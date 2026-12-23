@@ -20,8 +20,6 @@ use Illuminate\Support\Facades\DB;
 #[Scoped]
 final class LoopGuard
 {
-    public const int DEFAULT_MAX_DEPTH = 3;
-
     public function __construct(
         private readonly CircuitBreaker $breaker,
     ) {}
@@ -34,7 +32,7 @@ final class LoopGuard
             return false;
         }
 
-        if (!$this->withinChainLimits($pipeline, $entryId) || $this->hasActiveRun($trigger, $entryId)) {
+        if (Chain::fromContext() !== null || $this->hasActiveRun($trigger, $entryId)) {
             return false;
         }
 
@@ -43,19 +41,6 @@ final class LoopGuard
         }
 
         return $this->claimDebounce($pipeline, $entryId);
-    }
-
-    private function withinChainLimits(Pipeline $pipeline, ?int $entryId): bool
-    {
-        $chain = Chain::fromContext();
-
-        if ($chain === null) {
-            return true;
-        }
-
-        $maxDepth = $this->limit($pipeline, 'maxDepth', self::DEFAULT_MAX_DEPTH);
-
-        return $chain->depth < $maxDepth && !$chain->hasVisited($pipeline->id, $entryId);
     }
 
     private function hasActiveRun(Trigger $trigger, ?int $entryId): bool

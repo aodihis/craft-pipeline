@@ -13,20 +13,22 @@ A save doesn't trigger anything when the element is:
 
 ## Chain tracking
 
-Each run carries a chain in Laravel `Context`, which follows into queued jobs:
+Each run carries a chain in Laravel `Context`, which follows into queued jobs.
 
-- chain ID
-- depth
-- the (pipeline, entry) pairs already run
+Rule:
 
-Rules:
+1. A pipeline run never triggers itself or another pipeline. Any entry event raised while a chain is active in `Context` is ignored.
 
-1. A pipeline doesn't run twice for the same entry in one chain.
-2. A chain stops at a maximum depth (default 3).
+Entries created, updated or disabled by a run belong to that active chain, so entry triggers do not fire from inside a run. The context must be cleared when a run ends, so later saves in the same process aren't treated as part of it.
 
-Entries created by a run belong to the same chain, so "created" triggers are covered by the depth limit. The context must be cleared when a run ends, so later saves in the same process aren't treated as part of it.
+A custom step that clears the context, or an outside system that saves the entry again after an HTTP request, gets around this rule. The limits below still apply.
 
-A custom step that clears the context, or an outside system that saves the entry again after an HTTP request, gets around these rules. The limits below still apply.
+## Save-time conflict guard
+
+Saving a pipeline rejects entry-write steps (`createEntry`, `updateEntry`, whether saving drafts or publishing) whose section, entry type and site overlap an entry trigger (`entryCreated`, `entrySaved`, or `entryRemoved` when disabling an entry):
+
+- A pipeline cannot save a step that overlaps its own entry triggers.
+- An enabled pipeline cannot save a step that overlaps another enabled pipeline's entry triggers, or a trigger that overlaps another enabled pipeline's entry-write steps.
 
 ## Two-way sync
 

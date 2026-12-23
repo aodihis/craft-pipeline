@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Finds and persists pipelines.
@@ -22,6 +23,10 @@ use Illuminate\Support\Facades\DB;
 final class Pipelines
 {
     public const string HANDLE_PATTERN = PipelineDefinition::HANDLE_PATTERN;
+
+    public function __construct(
+        private readonly TriggerConflictGuard $conflicts,
+    ) {}
 
     /** @return Collection<int, Pipeline> */
     public function all(): Collection
@@ -61,6 +66,11 @@ final class Pipelines
     public function save(?Pipeline $pipeline, array $data): Pipeline
     {
         $definition = PipelineDefinition::fromArray($data);
+        $conflict = $this->conflicts->findConflict($definition, $pipeline?->id);
+
+        if ($conflict !== null) {
+            throw new InvalidArgumentException($conflict['message']);
+        }
 
         $attributes = [
             'name' => $definition->name,
@@ -112,38 +122,25 @@ final class Pipelines
         $keptIds = [];
 
         foreach ($triggers as $triggerData) {
-            $keptIds[] = $this->upsertTrigger($pipeline, $existing, $triggerData);
+            $current = $triggerData['id'] !== null ? $existing->get($triggerData['id']) : null;
+
+            $attributes = [
+                'type' => $triggerData['type'],
+                'settings' => $triggerData['settings'],
+                'nextRunAt' => $this->nextRunAtFor($current, $triggerData['type'], $triggerData['settings']),
+            ];
+
+            if ($current instanceof Trigger) {
+                $current->update($attributes);
+                $keptIds[] = $current->id;
+
+                continue;
+            }
+
+            $keptIds[] = $pipeline->triggers()->create($attributes)->id;
         }
 
         $pipeline->triggers()->whereNotIn('id', $keptIds)->delete();
-    }
-
-    /**
-     * @param Collection<int, Trigger> $existing
-     * @param array{id: int|null, type: TriggerType, settings: array<string, mixed>} $triggerData
-     */
-    private function upsertTrigger(Pipeline $pipeline, Collection $existing, array $triggerData): int
-    {
-        $current = $triggerData['id'] !== null ? $existing->get($triggerData['id']) : null;
-        $nextRunAt = $this->nextRunAtFor($current, $triggerData['type'], $triggerData['settings']);
-
-        if ($current instanceof Trigger) {
-            $current->update([
-                'type' => $triggerData['type'],
-                'settings' => $triggerData['settings'],
-                'nextRunAt' => $nextRunAt,
-            ]);
-
-            return $current->id;
-        }
-
-        return $pipeline
-            ->triggers()
-            ->create([
-                'type' => $triggerData['type'],
-                'settings' => $triggerData['settings'],
-                'nextRunAt' => $nextRunAt,
-            ])->id;
     }
 
     /** @param array<string, mixed> $settings */

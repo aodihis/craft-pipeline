@@ -1050,7 +1050,11 @@ describe("Edit page", () => {
   it("loads an existing pipeline, updates it via PUT, shows server errors, and deletes it", async () => {
     const put = vi.spyOn(router, "put").mockImplementation((_url, _data, options) => {
       options?.onStart?.();
-      options?.onError?.({ name: "Name is invalid." });
+      options?.onError?.({
+        name: "Name is invalid.",
+        "steps.0":
+          'Infinite loop detected: step "summarize" can trigger this pipeline\'s "entrySaved" trigger.',
+      });
       options?.onFinish?.();
     });
 
@@ -1118,7 +1122,14 @@ describe("Edit page", () => {
       }),
       expect.any(Object),
     );
-    expect(wrapper.get(".errors .problem").text()).toBe("Name is invalid.");
+    expect(wrapper.findAll(".bar-notice .bar-error").map((node) => node.text())).toEqual([
+      "Name is invalid.",
+      'Infinite loop detected: step "summarize" can trigger this pipeline\'s "entrySaved" trigger.',
+    ]);
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-error");
+
+    await wrapper.get(".node:not(.trigger)").trigger("click");
+    expect(wrapper.get(".inspector .problem").text()).toContain("Infinite loop detected");
 
     await wrapper.get(".delete-pipeline").trigger("click");
     expect(del).toHaveBeenCalledExactlyOnceWith("/admin/pipeline/7");
