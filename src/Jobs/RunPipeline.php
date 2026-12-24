@@ -20,6 +20,7 @@ final class RunPipeline extends Job
         public readonly int $triggerId,
         public readonly ?int $entryId = null,
         public readonly ?int $runId = null,
+        public readonly ?int $resumeFromRunId = null,
     ) {
         parent::__construct();
     }
@@ -44,7 +45,22 @@ final class RunPipeline extends Job
             return;
         }
 
-        $runner->run($trigger, $this->entryId, $run);
+        $resumeFrom = $this->resumeFromRunId !== null ? Run::query()->find($this->resumeFromRunId) : null;
+
+        if (
+            $this->resumeFromRunId !== null
+            && ($resumeFrom === null || $resumeFrom->pipelineId !== $trigger->pipelineId)
+        ) {
+            $run?->update([
+                'status' => RunStatus::Failed,
+                'error' => 'Original run to resume from was not found.',
+                'finishedAt' => now(),
+            ]);
+
+            return;
+        }
+
+        $runner->run($trigger, $this->entryId, $run, $resumeFrom);
     }
 
     #[Override]

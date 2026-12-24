@@ -11,6 +11,7 @@ use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
 use CraftCms\Cms\Entry\Elements\Entry;
 use Illuminate\Container\Attributes\Scoped;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -23,16 +24,17 @@ final class Runner
         private readonly Steps $steps,
         private readonly CircuitBreaker $breaker,
         private readonly LoopRunner $loops,
+        private readonly RunResumer $resumer,
     ) {}
 
-    public function run(Trigger $trigger, ?int $entryId = null, ?Run $run = null): Run
+    public function run(Trigger $trigger, ?int $entryId = null, ?Run $run = null, ?Run $resumeFrom = null): Run
     {
         $pipeline = $trigger->pipeline;
         $previous = Chain::fromContext();
         $chain = $this->nextChain($previous, $pipeline->id, $entryId, $run?->chainId);
         $started = $this->startRun($trigger, $chain, $entryId, $run);
 
-        return $this->execute($trigger, $started, $chain, $previous, $entryId);
+        return $this->execute($trigger, $started, $chain, $previous, $resumeFrom);
     }
 
     public function dryRun(Trigger $trigger, ?int $entryId = null): Run
@@ -53,20 +55,32 @@ final class Runner
                 'startedAt' => now(),
             ]);
 
-        return $this->execute($trigger, $started, $chain, $previous, $entryId);
+        return $this->execute($trigger, $started, $chain, $previous);
     }
 
-    private function execute(Trigger $trigger, Run $run, Chain $chain, ?Chain $previous, ?int $entryId): Run
+    private function execute(Trigger $trigger, Run $run, Chain $chain, ?Chain $previous, ?Run $resumeFrom = null): Run
     {
         $pipeline = $trigger->pipeline;
-        $entry = $this->loadEntry($entryId);
-        $context = new RunContext($trigger->type, $entryId, $entry, $run->startedAt, $run->dryRun);
+        $entry = $this->loadEntry($run->entryId);
+        $context = new RunContext($trigger->type, $run->entryId, $entry, $run->startedAt, $run->dryRun);
         $chain->writeToContext();
 
         try {
             $sequence = 0;
+            $stepsToRun = $pipeline->steps;
 
-            $this->loops->runSteps($context, $pipeline->steps, function (array $definition) use (
+            if ($resumeFrom !== null) {
+                $startIndex = $this->resumer->seed($run, $context, $pipeline->steps, $resumeFrom);
+
+                if ($startIndex === null) {
+                    throw new RuntimeException('Failed step no longer exists in the pipeline.');
+                }
+
+                $stepsToRun = array_slice($pipeline->steps, $startIndex);
+                $sequence = $startIndex;
+            }
+
+            $this->loops->runSteps($context, $stepsToRun, function (array $definition) use (
                 $run,
                 $context,
                 &$sequence,

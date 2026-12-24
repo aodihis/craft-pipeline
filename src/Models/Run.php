@@ -41,6 +41,12 @@ class Run extends BaseModel
         return $this->belongsTo(Pipeline::class, 'pipelineId');
     }
 
+    /** @return BelongsTo<Trigger, $this> */
+    public function trigger(): BelongsTo
+    {
+        return $this->belongsTo(Trigger::class, 'triggerId');
+    }
+
     /** @return HasMany<RunStep, $this> */
     public function steps(): HasMany
     {

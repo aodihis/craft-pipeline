@@ -7,12 +7,12 @@ import "../../../resources/js/pipeline";
 describe("pipeline entry", () => {
   it("registers only the custom interactive pages", () => {
     expect(getPage("pipeline/Edit")).toBeDefined();
-    expect(getPage("pipeline/Runs")).toBeDefined();
+    expect(getPage("pipeline/Runs")).toBeUndefined();
     expect(getPage("pipeline/Index")).toBeUndefined();
     expect(getPage("pipeline/Settings")).toBeUndefined();
   });
 
-  it("mounts the registered Edit and Runs pages with controller props", () => {
+  it("mounts the registered Edit page with controller props", () => {
     const edit = mount(getPage("pipeline/Edit") as Component, {
       props: {
         title: null,
@@ -32,14 +32,6 @@ describe("pipeline entry", () => {
       },
     });
 
-    const runs = mount(getPage("pipeline/Runs") as Component, {
-      props: {
-        title: "Runs",
-        runs: [],
-      },
-    });
-
     expect(edit.text()).toContain("Manual");
-    expect(runs.html()).toContain("No runs yet.");
   });
 });

@@ -62,4 +62,31 @@ final class LoopStructure
 
         throw new RuntimeException('Loop start has no matching loop end.');
     }
+
+    /**
+     * Returns the top-level step index to resume from for a failed step handle,
+     * backing up to the enclosing loopStart when the failed step is inside a loop.
+     *
+     * @param list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
+     */
+    public static function resumeStartIndex(array $steps, string $failedHandle): ?int
+    {
+        $loopStart = null;
+
+        foreach ($steps as $index => $step) {
+            if ($step['type'] === LoopStartStep::type()) {
+                $loopStart = $index;
+            }
+
+            if ($step['handle'] === $failedHandle) {
+                return $loopStart ?? $index;
+            }
+
+            if ($step['type'] === LoopEndStep::type()) {
+                $loopStart = null;
+            }
+        }
+
+        return null;
+    }
 }

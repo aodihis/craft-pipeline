@@ -107,9 +107,146 @@ it('relates runs back to the pipeline', function (): void {
     $trigger = trigger_with([]);
     $run = app(Runner::class)->run($trigger);
 
-    expect($run->pipeline->is($trigger->pipeline))->toBeTrue();
+    expect($run->pipeline->is($trigger->pipeline))->toBeTrue()->and($run->trigger->is($trigger))->toBeTrue();
 
     $step = $run->steps()->create(['handle' => 'h']);
 
     expect($step->run->is($run))->toBeTrue();
+});
+
+it('resumes a failed run from the failed step and seeds prior step outputs', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Resumable',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'first', 'type' => 'transform', 'settings' => ['value' => 'hello']],
+            ['handle' => 'second', 'type' => 'failing', 'settings' => []],
+            [
+                'handle' => 'third',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ steps.first.value }}-{{ steps.second.value }}'],
+            ],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $failedRun = app(Runner::class)->run($trigger);
+
+    expect($failedRun->status)->toBe(RunStatus::Failed);
+
+    $pipeline->update([
+        'steps' => [
+            ['handle' => 'first', 'type' => 'failing', 'settings' => []],
+            ['handle' => 'second', 'type' => 'transform', 'settings' => ['value' => 'world']],
+            [
+                'handle' => 'third',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ steps.first.value }}-{{ steps.second.value }}'],
+            ],
+        ],
+    ]);
+
+    $trigger->refresh();
+    $resumed = app(Runner::class)->run($trigger, null, null, $failedRun);
+    $steps = $resumed->steps()->orderBy('position')->orderBy('id')->get();
+
+    expect($resumed->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($steps->pluck('handle')->all())
+        ->toBe(['first', 'second', 'third'])
+        ->and($steps->pluck('status')->all())
+        ->toBe(['skipped', 'succeeded', 'succeeded'])
+        ->and($steps[0]->output)
+        ->toBe(['value' => 'hello'])
+        ->and($steps[2]->output)
+        ->toBe(['value' => 'hello-world']);
+});
+
+it('backs up to loopStart when resuming a step that failed inside a loop', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'LoopResume',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'before', 'type' => 'transform', 'settings' => ['value' => 'seed']],
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '["a", "b"]']],
+            ['handle' => 'body', 'type' => 'failing', 'settings' => []],
+            ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $failedRun = app(Runner::class)->run($trigger);
+
+    expect($failedRun->status)->toBe(RunStatus::Failed);
+
+    $pipeline->update([
+        'steps' => [
+            ['handle' => 'before', 'type' => 'failing', 'settings' => []],
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '["a", "b"]']],
+            [
+                'handle' => 'body',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ steps.before.value }}-{{ loop.item }}'],
+            ],
+            ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
+        ],
+    ]);
+
+    $trigger->refresh();
+    $resumed = app(Runner::class)->run($trigger, null, null, $failedRun);
+    $steps = $resumed->steps()->orderBy('position')->orderBy('id')->get();
+
+    expect($resumed->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($steps[0]->handle)
+        ->toBe('before')
+        ->and($steps[0]->status)
+        ->toBe('skipped')
+        ->and($steps->where('handle', 'body')->pluck('output')->all())
+        ->toBe([['value' => 'seed-a'], ['value' => 'seed-b']]);
+});
+
+it('fails the resumed run when the original failed step no longer exists', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'RemovedStep',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'gone', 'type' => 'failing', 'settings' => []],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $failedRun = app(Runner::class)->run($trigger);
+
+    $pipeline->update(['steps' => [['handle' => 'other', 'type' => 'recording', 'settings' => []]]]);
+    $trigger->refresh();
+
+    $resumed = app(Runner::class)->run($trigger, null, null, $failedRun);
+
+    expect($resumed->status)
+        ->toBe(RunStatus::Failed)
+        ->and($resumed->error)
+        ->toBe('Failed step no longer exists in the pipeline.');
+});
+
+it('marks a queued retry failed in RunPipeline when resumeFromRunId is missing', function (): void {
+    $trigger = trigger_with([['handle' => 'one', 'type' => 'recording', 'settings' => []]]);
+
+    $queued = $trigger
+        ->pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Queued,
+        ]);
+
+    $job = new RunPipeline($trigger->id, null, $queued->id, 999_999);
+    $job->handle(app(Runner::class));
+
+    $queued->refresh();
+
+    expect($queued->status)
+        ->toBe(RunStatus::Failed)
+        ->and($queued->error)
+        ->toBe('Original run to resume from was not found.');
 });

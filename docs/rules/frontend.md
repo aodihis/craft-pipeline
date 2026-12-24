@@ -1,6 +1,6 @@
 # Frontend
 
-- Use Vue 3 + Inertia only for interactive screens (such as the editor and run log). Standard tables and settings forms use Craft 6's `CpScreenResponse::ui()` in PHP. See [decision 0012](../decision/0012-craft-ui-screens-for-simple-cp-pages.md).
+- Use Vue 3 + Inertia only for rich interactive screens (such as the pipeline editor). Standard tables and settings forms use Craft 6's `CpScreenResponse::ui()` in PHP, and server-rendered pages with custom filters or detail views use Blade templates in `resources/views/`. See [decision 0013](../decision/0013-blade-templates-for-server-rendered-cp-pages.md).
 - Vue 3 single-file components with `<script setup lang="ts">`. TypeScript, not JavaScript.
 - A page is a component in `resources/js/pages/`, registered in the entry file with `registerPage('pipeline/<Name>', Component)`. The name matches the controller's `Inertia::render()` call.
 - Page data comes from controller props. Declare them with `defineProps`.

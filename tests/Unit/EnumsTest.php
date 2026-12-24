@@ -15,11 +15,21 @@ it('maps trigger values to cases and labels', function (string $value, TriggerTy
     ['manual',       TriggerType::Manual,       'Manual'],
 ]);
 
-it('maps run status values to cases', function (string $value, RunStatus $case): void {
-    expect(RunStatus::from($value))->toBe($case);
+it('maps run status values to cases, labels and badge fills', function (
+    string $value,
+    RunStatus $case,
+    string $label,
+    string $fill,
+): void {
+    expect(RunStatus::from($value))
+        ->toBe($case)
+        ->and($case->label())
+        ->toBe($label)
+        ->and($case->badgeFill())
+        ->toBe($fill);
 })->with([
-    ['queued',    RunStatus::Queued],
-    ['running',   RunStatus::Running],
-    ['succeeded', RunStatus::Succeeded],
-    ['failed',    RunStatus::Failed],
+    ['queued',    RunStatus::Queued,    'Queued',    'gray'],
+    ['running',   RunStatus::Running,   'Running',   'warning'],
+    ['succeeded', RunStatus::Succeeded, 'Succeeded', 'success'],
+    ['failed',    RunStatus::Failed,    'Failed',    'danger'],
 ]);
