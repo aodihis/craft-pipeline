@@ -138,13 +138,24 @@ it('shows a play button on the index only for pipelines with a manual trigger', 
         ->toContain('name="play"')
         ->not
         ->toContain('disabled')
+        ->and($rows[0]['pause']['html'])
+        ->toContain(Url::cpUrl('pipeline/' . $enabled->id . '/pause'))
+        ->toContain('Pause')
         ->and($rows[1]['run'])
         ->toBeNull()
+        ->and($rows[1]['pause']['html'])
+        ->toContain(Url::cpUrl('pipeline/' . $nonManual->id . '/pause'))
         ->and($rows[2]['run']['html'])
         ->toContain('disabled')
         ->toContain('Enable pipeline to run')
+        ->and($rows[2]['pause'])
+        ->toBeNull()
         ->and($rows[3]['run']['html'])
         ->toContain('disabled')
+        ->toContain('Cap reached')
+        ->and($rows[3]['pause']['html'])
+        ->toContain(Url::cpUrl('pipeline/' . $paused->id . '/resume'))
+        ->toContain('Resume')
         ->toContain('Cap reached');
 });
 
@@ -156,6 +167,8 @@ it('registers the control panel routes', function (): void {
         'edit',
         'update',
         'delete',
+        'pause',
+        'resume',
         'run',
         'dryRun',
         'testHttp',
@@ -259,6 +272,27 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->not->toBeEmpty()->and(array_keys($new['sites'][0]))->toBe(['id', 'name', 'handle']);
 
     expect(static fn() => app(EditController::class)(999_999))->toThrow(HttpException::class);
+});
+
+it('exposes pause and resume URLs in the editor only for saved pipelines', function (): void {
+    $pipeline = Pipeline::query()->create(['name' => 'Saved', 'enabled' => true, 'steps' => []]);
+    $pipeline->triggers()->create(['type' => TriggerType::Manual, 'settings' => []]);
+
+    $props = static fn(?int $id): array => new ReflectionClass($response = app(EditController::class)($id))
+        ->getProperty('props')
+        ->getValue($response);
+
+    $new = $props(null);
+    $existing = $props($pipeline->id);
+
+    expect($new['pauseUrl'])
+        ->toBeNull()
+        ->and($new['resumeUrl'])
+        ->toBeNull()
+        ->and($existing['pauseUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/pause'))
+        ->and($existing['resumeUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/resume'));
 });
 
 it('renders recent runs with steps and dry-run flag', function (): void {

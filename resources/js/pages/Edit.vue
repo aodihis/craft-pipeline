@@ -130,6 +130,8 @@ const props = withDefaults(
     indexUrl: string;
     saveUrl?: string;
     deleteUrl?: string | null;
+    pauseUrl?: string | null;
+    resumeUrl?: string | null;
     runUrl?: string | null;
     dryRunUrl?: string | null;
     testHttpUrl?: string;
@@ -146,6 +148,8 @@ const props = withDefaults(
   {
     saveUrl: "",
     deleteUrl: null,
+    pauseUrl: null,
+    resumeUrl: null,
     runUrl: null,
     dryRunUrl: null,
     testHttpUrl: "",
@@ -401,6 +405,11 @@ const pipeline = reactive({
 });
 
 const saving = ref(false);
+const pausedAt = ref<string | null>(props.pipeline?.pausedAt ?? null);
+const pausedReason = ref<string | null>(props.pipeline?.pausedReason ?? null);
+const togglingPause = ref(false);
+const pauseError = ref<string | null>(null);
+const isPaused = computed(() => pausedAt.value !== null);
 const serverErrors = ref<Record<string, string>>({});
 const openRunPanel = ref<"dry" | "live" | null>(null);
 const dryRunEntryId = ref("");
@@ -2164,6 +2173,55 @@ async function runNow(): Promise<void> {
     runningNow.value = false;
   }
 }
+
+/**
+ * Pauses or resumes the saved pipeline.
+ */
+async function togglePause(action: "pause" | "resume"): Promise<void> {
+  const url = action === "pause" ? props.pauseUrl : props.resumeUrl;
+
+  if (!url || togglingPause.value) {
+    return;
+  }
+
+  togglingPause.value = true;
+  pauseError.value = null;
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        ...csrfHeaders(),
+      },
+    });
+
+    if (!response.ok) {
+      pauseError.value = `Could not ${action} pipeline (${response.status}).`;
+
+      return;
+    }
+
+    const payload = (await response.json().catch(() => null)) as {
+      pausedAt?: string | null;
+      pausedReason?: string | null;
+    } | null;
+
+    if (payload === null) {
+      pauseError.value = `Could not ${action} pipeline.`;
+
+      return;
+    }
+
+    pausedAt.value = payload.pausedAt ?? null;
+    pausedReason.value = payload.pausedReason ?? null;
+  } catch {
+    pauseError.value = `Could not reach the server to ${action} the pipeline.`;
+  } finally {
+    togglingPause.value = false;
+  }
+}
 </script>
 
 <template>
@@ -2223,6 +2281,24 @@ async function runNow(): Promise<void> {
                 >
                   Dry run
                 </craft-action-item>
+                <craft-action-item
+                  v-if="isPaused && resumeUrl"
+                  icon="play"
+                  class="resume-pipeline"
+                  :disabled="togglingPause"
+                  @click="togglePause('resume')"
+                >
+                  Resume
+                </craft-action-item>
+                <craft-action-item
+                  v-else-if="!isPaused && pauseUrl"
+                  icon="pause"
+                  class="pause-pipeline"
+                  :disabled="togglingPause"
+                  @click="togglePause('pause')"
+                >
+                  Pause
+                </craft-action-item>
                 <craft-action-item :href="indexUrl" icon="xmark" class="cancel-pipeline">
                   Cancel
                 </craft-action-item>
@@ -2251,6 +2327,23 @@ async function runNow(): Promise<void> {
         </p>
       </div>
     </div>
+    <section v-if="isPaused" class="paused-banner" role="status">
+      <div class="paused-banner-info">
+        <craft-badge fill="warning">Paused</craft-badge>
+        <span class="paused-reason">{{ pausedReason || "This pipeline is paused." }}</span>
+      </div>
+      <craft-button
+        v-if="resumeUrl"
+        type="button"
+        size="small"
+        class="resume-pipeline-button"
+        :disabled="togglingPause"
+        @click="togglePause('resume')"
+      >
+        {{ togglingPause ? "Resuming..." : "Resume" }}
+      </craft-button>
+    </section>
+    <p v-if="pauseError" class="problem pause-error" role="alert">{{ pauseError }}</p>
     <section v-if="openRunPanel === 'live' && runUrl && hasManualTrigger" class="dry-run run-now">
       <div class="dry-run-bar">
         <label class="dry-run-entry">
@@ -3806,6 +3899,33 @@ craft-input.is-missing {
   background: var(--c-surface-raised);
   border: 1px solid var(--c-color-border-quiet);
   border-radius: var(--c-radius-lg);
+}
+
+.paused-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-color-border-quiet);
+  border-radius: var(--c-radius-lg);
+}
+
+.paused-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.paused-reason {
+  font-size: 0.9rem;
+}
+
+.pause-error {
+  margin-block: 0 1rem;
 }
 
 .dry-run-bar {

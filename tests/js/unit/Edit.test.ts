@@ -1701,4 +1701,111 @@ describe("Edit page", () => {
     await enter(wrapper.get(".setting craft-textarea"), "Hello");
     expect(wrapper.get(".setting").classes()).not.toContain("is-missing");
   });
+
+  it("pauses and resumes a saved pipeline and shows the paused banner", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            pausedAt: "2026-12-24T12:00:00+00:00",
+            pausedReason: "Paused manually.",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ pausedAt: null, pausedReason: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        saveUrl: "/admin/pipeline/7",
+        pauseUrl: "/admin/pipeline/7/pause",
+        resumeUrl: "/admin/pipeline/7/resume",
+        pipeline: {
+          id: 7,
+          name: "Order sync",
+          enabled: true,
+          pausedAt: null,
+          pausedReason: null,
+          triggers: [{ id: 1, type: "manual", settings: {} }],
+          steps: [],
+        },
+      },
+    });
+
+    expect(wrapper.find(".paused-banner").exists()).toBe(false);
+    expect(wrapper.find(".pause-pipeline").exists()).toBe(true);
+    expect(wrapper.find(".resume-pipeline").exists()).toBe(false);
+
+    await wrapper.get(".pause-pipeline").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/admin/pipeline/7/pause",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(wrapper.get(".paused-banner").text()).toContain("Paused");
+    expect(wrapper.get(".paused-reason").text()).toBe("Paused manually.");
+    expect(wrapper.find(".pause-pipeline").exists()).toBe(false);
+    expect(wrapper.find(".resume-pipeline").exists()).toBe(true);
+
+    await wrapper.get(".resume-pipeline-button").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/admin/pipeline/7/resume",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(wrapper.find(".paused-banner").exists()).toBe(false);
+    expect(wrapper.find(".pause-pipeline").exists()).toBe(true);
+  });
+
+  it("shows an error when pausing or resuming fails", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("error", { status: 500 }))
+      .mockRejectedValueOnce(new Error("offline"));
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        saveUrl: "/admin/pipeline/7",
+        pauseUrl: "/admin/pipeline/7/pause",
+        resumeUrl: "/admin/pipeline/7/resume",
+        pipeline: {
+          id: 7,
+          name: "Order sync",
+          enabled: true,
+          pausedAt: "2026-12-24T12:00:00+00:00",
+          pausedReason: "Cap reached",
+          triggers: [{ id: 1, type: "manual", settings: {} }],
+          steps: [],
+        },
+      },
+    });
+
+    expect(wrapper.get(".paused-reason").text()).toBe("Cap reached");
+
+    await wrapper.get(".resume-pipeline-button").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get(".pause-error").text()).toContain("Could not resume pipeline (500).");
+    expect(wrapper.find(".paused-banner").exists()).toBe(true);
+
+    await wrapper.get(".resume-pipeline-button").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get(".pause-error").text()).toContain(
+      "Could not reach the server to resume the pipeline.",
+    );
+  });
 });
