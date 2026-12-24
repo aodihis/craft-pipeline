@@ -106,12 +106,12 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 | Table                | Holds                                                                      |
 | :------------------- | :------------------------------------------------------------------------- |
-| `pline_pipelines`    | name, enabled, steps (JSON), limits                                        |
-| `pline_triggers`     | pipeline, type, settings (JSON), next run time (schedules)                 |
-| `pline_runs`         | pipeline, trigger, scheduled time, status, trigger entry, chain ID, depth, times |
-| `pline_run_steps`    | run, step handle, input, output, error, token use, duration                |
+| `pipe_pipelines`     | name, enabled, steps (JSON), limits                                        |
+| `pipe_triggers`      | pipeline, type, settings (JSON), next run time (schedules)                 |
+| `pipe_runs`          | pipeline, trigger, scheduled time, status, trigger entry, chain ID, depth, times |
+| `pipe_run_steps`     | run, step handle, input, output, error, token use, duration                |
 
-Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pline_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
+Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pipe_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
 
 Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. The cost is that they aren't versioned in git or deployed between environments.
 

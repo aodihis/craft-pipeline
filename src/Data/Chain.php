@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  */
 final readonly class Chain
 {
-    public const string CONTEXT_KEY = 'pline.chain';
+    public const string CONTEXT_KEY = 'pipe.chain';
 
     /**
      * @param list<string> $visited

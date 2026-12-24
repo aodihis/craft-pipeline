@@ -18,7 +18,7 @@ it('registers the httpRequest step on plugin boot', function (): void {
 });
 
 it('sends an HTTP request with Twig URL, env headers and JSON body and exposes response to later steps', function (): void {
-    putenv('PLINE_TEST_TOKEN=secret-xyz');
+    putenv('PIPE_TEST_TOKEN=secret-xyz');
 
     try {
         Http::fake([
@@ -36,8 +36,8 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
                         'method' => 'post',
                         'url' => 'https://api.example.com/items/{{ trigger.type }}',
                         'headers' => [
-                            ['name' => 'Authorization', 'value' => 'Bearer ${PLINE_TEST_TOKEN}'],
-                            ['name' => 'X-Direct', 'value' => '$PLINE_TEST_TOKEN'],
+                            ['name' => 'Authorization', 'value' => 'Bearer ${PIPE_TEST_TOKEN}'],
+                            ['name' => 'X-Direct', 'value' => '$PIPE_TEST_TOKEN'],
                         ],
                         'body' => ['source' => '{{ trigger.type }}'],
                     ],
@@ -71,7 +71,7 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
             ),
         );
     } finally {
-        putenv('PLINE_TEST_TOKEN');
+        putenv('PIPE_TEST_TOKEN');
     }
 });
 
@@ -162,7 +162,7 @@ it('rejects invalid methods and non-http URLs', function (array $settings, strin
 ]);
 
 it('does not send requests or leak secret header values on dry run', function (): void {
-    putenv('PLINE_SECRET_HEADER=top-secret-value');
+    putenv('PIPE_SECRET_HEADER=top-secret-value');
 
     try {
         Http::fake();
@@ -177,7 +177,7 @@ it('does not send requests or leak secret header values on dry run', function ()
                     'settings' => [
                         'method' => 'POST',
                         'url' => 'https://api.example.com/hook',
-                        'headers' => ['Authorization' => 'Bearer ${PLINE_SECRET_HEADER}'],
+                        'headers' => ['Authorization' => 'Bearer ${PIPE_SECRET_HEADER}'],
                         'body' => ['hello' => 'world'],
                     ],
                 ],
@@ -204,18 +204,18 @@ it('does not send requests or leak secret header values on dry run', function ()
 
         Http::assertNothingSent();
     } finally {
-        putenv('PLINE_SECRET_HEADER');
+        putenv('PIPE_SECRET_HEADER');
     }
 });
 
 it('supports env-backed bearer, apiKey and basic auth plus env URLs without leaking secrets on dry run', function (): void {
-    $tokenRef = '$PLINE_API_KEY';
-    $passRef = '$PLINE_BASIC_PASS';
+    $tokenRef = '$PIPE_API_KEY';
+    $passRef = '$PIPE_BASIC_PASS';
 
-    putenv('PLINE_BASE_URL=https://api.example.com');
-    putenv('PLINE_API_KEY=key-123');
-    putenv('PLINE_BASIC_USER=ada');
-    putenv('PLINE_BASIC_PASS=secret-pass');
+    putenv('PIPE_BASE_URL=https://api.example.com');
+    putenv('PIPE_API_KEY=key-123');
+    putenv('PIPE_BASIC_USER=ada');
+    putenv('PIPE_BASIC_PASS=secret-pass');
 
     try {
         Http::fake([
@@ -230,7 +230,7 @@ it('supports env-backed bearer, apiKey and basic auth plus env URLs without leak
                     'handle' => 'bearer',
                     'type' => 'httpRequest',
                     'settings' => [
-                        'url' => '${PLINE_BASE_URL}/bearer',
+                        'url' => '${PIPE_BASE_URL}/bearer',
                         'auth' => ['type' => 'bearer', 'token' => $tokenRef],
                     ],
                 ],
@@ -238,18 +238,18 @@ it('supports env-backed bearer, apiKey and basic auth plus env URLs without leak
                     'handle' => 'api_key',
                     'type' => 'httpRequest',
                     'settings' => [
-                        'url' => '${PLINE_BASE_URL}/key',
-                        'auth' => ['type' => 'apiKey', 'header' => 'X-Custom-Key', 'value' => '$PLINE_API_KEY'],
+                        'url' => '${PIPE_BASE_URL}/key',
+                        'auth' => ['type' => 'apiKey', 'header' => 'X-Custom-Key', 'value' => '$PIPE_API_KEY'],
                     ],
                 ],
                 [
                     'handle' => 'basic',
                     'type' => 'httpRequest',
                     'settings' => [
-                        'url' => '${PLINE_BASE_URL}/basic',
+                        'url' => '${PIPE_BASE_URL}/basic',
                         'auth' => [
                             'type' => 'basic',
-                            'username' => '$PLINE_BASIC_USER',
+                            'username' => '$PIPE_BASIC_USER',
                             'password' => $passRef,
                         ],
                     ],
@@ -280,10 +280,10 @@ it('supports env-backed bearer, apiKey and basic auth plus env URLs without leak
 
         expect($dryJson)->not->toContain('key-123')->not->toContain('secret-pass');
     } finally {
-        putenv('PLINE_BASE_URL');
-        putenv('PLINE_API_KEY');
-        putenv('PLINE_BASIC_USER');
-        putenv('PLINE_BASIC_PASS');
+        putenv('PIPE_BASE_URL');
+        putenv('PIPE_API_KEY');
+        putenv('PIPE_BASIC_USER');
+        putenv('PIPE_BASIC_PASS');
     }
 });
 
