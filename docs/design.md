@@ -69,7 +69,7 @@ In a raw template, pass values through `json_encode` so quotes in content don't 
 
 The response status and body are available to later steps, for example `{{ steps.send.body.id }}`. A response of 400 or above fails the step.
 
-To sync removals, make a pipeline with the "Entry removed" trigger and send a DELETE. The job must load trashed entries. Expiry changes status without a save, so a scheduled check fires the trigger for expired entries.
+To sync removals, make a pipeline with the "Entry removed" trigger and send a DELETE. The job must load trashed entries.
 
 Ready-made connectors for specific services can come later, as custom steps.
 
