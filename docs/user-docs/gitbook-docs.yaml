@@ -6,5 +6,6 @@ site:
       key: main
       title: Documentation
       path: /
+      default: true
       content:
         directory: .
