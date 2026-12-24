@@ -1,0 +1,10 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: Craft Pipeline
+  structure:
+    - type: space
+      key: main
+      title: Documentation
+      path: /
+      content:
+        directory: .

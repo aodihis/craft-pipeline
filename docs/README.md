@@ -13,3 +13,4 @@ Status: early build. The runner, entry and schedule triggers, loop-safety guards
 | [decision/](decision/README.md)  | Engineering decisions, with status and what each affects |
 | [product/](product/README.md)    | Product decisions, in the same format                    |
 | [rules/](rules/README.md)        | Constraints and how to work in this codebase             |
+| [user-docs/](user-docs/README.md) | User-facing documentation (synced with GitBook)         |
