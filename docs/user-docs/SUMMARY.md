@@ -1,3 +1,38 @@
 # Table of contents
 
-- [Craft Pipeline](README.md)
+- [Overview](README.md)
+
+## Get Started
+
+- [Requirements](get-started/requirements.md)
+- [Installation & Setup](get-started/installation-setup.md)
+- [Configuration](get-started/configuration.md)
+- [Permissions](get-started/permissions.md)
+
+## Pipelines
+
+- [Pipeline Editor](pipelines/pipeline-editor.md)
+- [Triggers](pipelines/triggers.md)
+- [Data & Twig Expressions](pipelines/data-and-twig.md)
+- [Dry Run](pipelines/dry-run.md)
+
+## Steps
+
+- [Overview](steps/overview.md)
+- [Flow Control](steps/flow-control.md)
+- [Entries](steps/entries.md)
+- [AI Steps](steps/ai.md)
+- [Data & Messaging](steps/data-and-messaging.md)
+
+## Runs
+
+- [Run Log & Retries](runs/run-log-and-retries.md)
+
+## Safety & Security
+
+- [Loop Safety](safety/loop-safety.md)
+- [Security](safety/security.md)
+
+## Developers
+
+- [Custom Steps](developers/custom-steps.md)

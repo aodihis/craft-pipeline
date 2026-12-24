@@ -1,0 +1,117 @@
+# Custom Steps
+
+Developers can extend Craft Pipeline with custom PHP steps from any Craft plugin or Laravel service provider. Custom steps appear in the control panel's step picker, render their own settings form in the side drawer, and expose their outputs to later steps' **Insert data** helper.
+
+## Implementing a Custom Step
+
+Extend `aodihis\craftpipeline\Steps\CustomStep` (which implements `aodihis\craftpipeline\Contracts\Step`):
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace myplugin\steps;
+
+use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Services\Twig;
+use aodihis\craftpipeline\Steps\CustomStep;
+
+final class SlugifyStep extends CustomStep
+{
+    public function __construct(
+        private readonly Twig $twig,
+    ) {}
+
+    public static function type(): string
+    {
+        return 'myPluginSlugify';
+    }
+
+    public static function label(): string
+    {
+        return 'Slugify text';
+    }
+
+    public static function about(): string
+    {
+        return 'Converts a rendered Twig string into a URL-friendly slug.';
+    }
+
+    public static function group(): string
+    {
+        return 'Custom';
+    }
+
+    public static function icon(): string
+    {
+        return 'puzzle-piece';
+    }
+
+    public static function fields(): array
+    {
+        return [
+            [
+                'key' => 'text',
+                'label' => 'Text',
+                'editor' => 'template',
+                'help' => 'Supports Twig, e.g. {{ entry.title }}',
+            ],
+        ];
+    }
+
+    public static function outputs(): array
+    {
+        return ['slug'];
+    }
+
+    public function run(RunContext $context, array $settings): array
+    {
+        $text = $this->twig->render((string) ($settings['text'] ?? ''), $context);
+
+        return [
+            'slug' => str($text)->slug()->toString(),
+        ];
+    }
+}
+```
+
+> **Tip:** Steps are resolved through Laravel's service container (`app($class)`), so you can type-hint Craft/Laravel services—including `aodihis\craftpipeline\Services\Twig`—directly in `__construct()`.
+
+## Registering Your Step
+
+Register one or more step classes with `aodihis\craftpipeline\Services\Steps` inside your plugin or service provider's `boot()` method:
+
+```php
+use aodihis\craftpipeline\Services\Steps;
+use myplugin\steps\SlugifyStep;
+
+app(Steps::class)->register(SlugifyStep::class);
+```
+
+## Field Definition Options
+
+Each entry returned by `CustomStep::fields()` supports:
+
+| Key | Type | Description |
+| :-- | :--- | :---------- |
+| `key` | `string` *(required)* | Setting key stored in the pipeline and passed to `run($context, $settings)` |
+| `label` | `string` *(required)* | Field label shown in the editor drawer |
+| `optional` | `bool` | Marks the field as optional (default: required) |
+| `plain` | `bool` | Renders as a plain input without Twig insertion helpers |
+| `editor` | `'expression' \| 'template'` | Opens the Twig expression or template editor helper |
+| `help` | `string` | Helper text displayed below the field |
+
+## Working with `RunContext`
+
+Your `run(RunContext $context, array $settings): array` method receives the current `RunContext`:
+
+- `$context->entry` — the triggering Craft `Entry` (or `null`)
+- `$context->entryId` — the triggering entry ID (or `null`)
+- `$context->trigger` — `TriggerType` enum
+- `$context->triggeredAt` — `DateTimeInterface` (or `null`)
+- `$context->dryRun` — `true` during a [Dry Run](../pipelines/dry-run.md); **always check this before performing external writes, HTTP calls, or emails**
+- `$context->outputs()` — array of earlier steps' outputs keyed by handle
+- `$context->loop` — current loop metadata (`item`, `index`, `count`, `first`, `last`) when inside a loop, otherwise `null`
+- `$context->stop()` — cleanly stops the rest of the pipeline (or skips the current loop iteration)
+- `$context->recordTokens(int $tokens)` — records AI token usage against the run step and daily token cap
