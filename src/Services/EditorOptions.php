@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Services;
 
+use CraftCms\Cms\Asset\Data\Volume;
+use CraftCms\Cms\Asset\Volumes;
 use CraftCms\Cms\Cp\SelectOptions;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\EntryTypes;
@@ -15,7 +17,7 @@ use CraftCms\Cms\User\Elements\User;
 use Illuminate\Container\Attributes\Scoped;
 
 /**
- * Loads Craft sections, entry types, sites and authors for the pipeline editor.
+ * Loads Craft sections, entry types, sites, volumes and authors for the pipeline editor.
  */
 #[Scoped]
 final class EditorOptions
@@ -24,6 +26,7 @@ final class EditorOptions
         private readonly Sections $sections,
         private readonly EntryTypes $entryTypes,
         private readonly Sites $sites,
+        private readonly Volumes $volumes,
         private readonly FieldSchema $fieldSchema,
     ) {}
 
@@ -80,6 +83,22 @@ final class EditorOptions
                 'id' => $site->id,
                 'name' => $site->name,
                 'handle' => $site->handle,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{id: int|null, name: string|null, handle: string|null}>
+     */
+    public function volumes(): array
+    {
+        return $this->volumes
+            ->getAllVolumes()
+            ->map(static fn(Volume $volume): array => [
+                'id' => $volume->id,
+                'name' => $volume->name,
+                'handle' => $volume->handle,
             ])
             ->values()
             ->all();

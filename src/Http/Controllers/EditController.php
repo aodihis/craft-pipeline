@@ -9,6 +9,7 @@ use aodihis\craftpipeline\Services\AiOptions;
 use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Steps;
+use CraftCms\Cms\Ai\Enums\Modality;
 use CraftCms\Cms\Support\Url;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -66,9 +67,11 @@ final class EditController
             'sections' => $this->options->sections(),
             'entryTypes' => $this->options->entryTypes(),
             'sites' => $this->options->sites(),
+            'volumes' => $this->options->volumes(),
             'authors' => $this->options->authors(),
             'envVars' => $this->options->envVars(),
             'ai' => $this->aiOptions->forEditor(),
+            'aiImage' => $this->aiOptions->forEditor(Modality::Image),
             'customSteps' => $this->steps->customDefinitions(),
         ]);
     }

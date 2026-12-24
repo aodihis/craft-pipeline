@@ -11,6 +11,7 @@ use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Scheduler;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
+use aodihis\craftpipeline\Steps\AiImageStep;
 use aodihis\craftpipeline\Steps\ContinueIfStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
@@ -68,6 +69,7 @@ class Plugin extends BasePlugin
             CreateEntryStep::class,
             UpdateEntryStep::class,
             AgentStep::class,
+            AiImageStep::class,
             HttpRequestStep::class,
             SendEmailStep::class,
         );

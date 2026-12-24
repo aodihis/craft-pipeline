@@ -2,6 +2,7 @@
 import { Head, router } from "@inertiajs/vue3";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import AgentStepModal from "../components/AgentStepModal.vue";
+import AiImageStepModal from "../components/AiImageStepModal.vue";
 import EntryStepModal from "../components/EntryStepModal.vue";
 import FindEntriesModal from "../components/FindEntriesModal.vue";
 import HttpRequestModal from "../components/HttpRequestModal.vue";
@@ -140,9 +141,11 @@ const props = withDefaults(
     sections?: SectionOption[];
     entryTypes?: EntryTypeOption[];
     sites?: Option[];
+    volumes?: Option[];
     authors?: Option[];
     envVars?: EnvVarOption[];
     ai?: AiConfigOptions;
+    aiImage?: AiConfigOptions;
     customSteps?: CustomStepDefinition[];
   }>(),
   {
@@ -158,9 +161,11 @@ const props = withDefaults(
     sections: () => [],
     entryTypes: () => [],
     sites: () => [],
+    volumes: () => [],
     authors: () => [],
     envVars: () => [],
     ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
+    aiImage: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
     customSteps: () => [],
   },
 );
@@ -242,6 +247,13 @@ const stepTypes: StepType[] = [
     about: "Generate text or JSON with AI",
   },
   {
+    type: "aiImage",
+    label: "AI image",
+    icon: "image",
+    group: "AI",
+    about: "Generate an image and save as an asset",
+  },
+  {
     type: "httpRequest",
     label: "HTTP request",
     icon: "globe",
@@ -268,6 +280,7 @@ const outputsByType: Record<string, string[]> = {
   createEntry: ["entryId", "draftId"],
   updateEntry: ["entryId", "draftId"],
   agent: ["text"],
+  aiImage: ["assetId", "filename", "volume", "folder", "url"],
   httpRequest: ["status", "body"],
 };
 
@@ -308,6 +321,7 @@ const fieldsByType: Record<string, Field[]> = {
   createEntry: [],
   updateEntry: [],
   agent: [],
+  aiImage: [],
   httpRequest: [],
   sendEmail: [
     {
@@ -440,6 +454,7 @@ const draftFilterIds = ref<number[]>([]);
 const entryModalOpen = ref(false);
 const findModalOpen = ref(false);
 const agentModalOpen = ref(false);
+const aiImageModalOpen = ref(false);
 const httpModalOpen = ref(false);
 const editorField = ref<EditorTarget | null>(null);
 const editorDraft = ref("");
@@ -527,6 +542,10 @@ const statuses = computed(() =>
 
     if (step.type === "agent") {
       return hasSettingValue(step, "prompt") ? "ok" : "setup";
+    }
+
+    if (step.type === "aiImage") {
+      return hasSettingValue(step, "prompt") && hasSettingValue(step, "volume") ? "ok" : "setup";
     }
 
     if (step.type === "httpRequest") {
@@ -803,6 +822,7 @@ watch(selected, () => {
   entryModalOpen.value = false;
   findModalOpen.value = false;
   agentModalOpen.value = false;
+  aiImageModalOpen.value = false;
   httpModalOpen.value = false;
   editorField.value = null;
 });
@@ -1479,16 +1499,16 @@ function findFiltersSummary(step: Step): string {
 }
 
 /**
- * Returns a short summary of the provider selected on an Agent step.
+ * Returns a short summary of the provider selected on an AI step.
  */
-function agentProviderSummary(step: Step): string {
+function aiProviderSummary(step: Step, config: AiConfigOptions): string {
   const provider = stringSetting(step, "provider").trim();
 
   if (provider !== "") {
     return provider;
   }
 
-  return props.ai.defaultProvider ? `Craft default (${props.ai.defaultProvider})` : "Craft default";
+  return config.defaultProvider ? `Craft default (${config.defaultProvider})` : "Craft default";
 }
 
 /**
@@ -1577,6 +1597,43 @@ function applyHttpRequestStep(settings: Record<string, unknown>): void {
 }
 
 /**
+ * Returns a short summary of the volume selected on an AI image step.
+ */
+function aiImageVolumeSummary(step: Step): string {
+  const raw = stringSetting(step, "volume").trim();
+
+  if (raw === "") {
+    return "";
+  }
+
+  const match = props.volumes.find((volume) => volume.handle === raw || String(volume.id) === raw);
+
+  return match?.name || match?.handle || raw;
+}
+
+/**
+ * Returns a short summary of the filename and format configured on an AI image step.
+ */
+function aiImageFilenameSummary(step: Step): string {
+  const name = stringSetting(step, "filename").trim() || "ai-image";
+  const format = stringSetting(step, "filenameFormat").trim().toLowerCase();
+
+  return format !== "" && format !== "auto" ? `${name}.${format}` : `${name} (auto)`;
+}
+
+/**
+ * Applies configured settings from AiImageStepModal to the selected step.
+ */
+function applyAiImageStep(settings: Record<string, unknown>): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  selectedStep.value.settings = settings;
+  aiImageModalOpen.value = false;
+}
+
+/**
  * Applies configured settings from AgentStepModal to the selected step.
  */
 function applyAgentStep(settings: Record<string, unknown>): void {
@@ -1586,6 +1643,7 @@ function applyAgentStep(settings: Record<string, unknown>): void {
 
   selectedStep.value.settings = settings;
   agentModalOpen.value = false;
+  aiImageModalOpen.value = false;
 }
 
 /**
@@ -2923,7 +2981,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                 <dl class="entry-summary">
                   <div class="entry-summary-row">
                     <dt>Provider</dt>
-                    <dd>{{ agentProviderSummary(selectedStep) }}</dd>
+                    <dd>{{ aiProviderSummary(selectedStep, props.ai) }}</dd>
                   </div>
                   <div class="entry-summary-row">
                     <dt>Model</dt>
@@ -2951,6 +3009,59 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                   variant="primary"
                   class="configure-agent-step"
                   @click="agentModalOpen = true"
+                >
+                  Configure
+                </craft-button>
+              </template>
+              <template v-if="selectedStep.type === 'aiImage'">
+                <dl class="entry-summary">
+                  <div class="entry-summary-row">
+                    <dt>Provider</dt>
+                    <dd>{{ aiProviderSummary(selectedStep, props.aiImage) }}</dd>
+                  </div>
+                  <div
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': !hasSettingValue(selectedStep, 'volume') }"
+                  >
+                    <dt>Volume</dt>
+                    <dd>
+                      <template v-if="aiImageVolumeSummary(selectedStep) !== ''">
+                        {{ aiImageVolumeSummary(selectedStep) }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Folder</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'folder').trim() !== ''">
+                        {{ stringSetting(selectedStep, "folder") }}
+                      </template>
+                      <span v-else class="hint">Volume root</span>
+                    </dd>
+                  </div>
+                  <div class="entry-summary-row">
+                    <dt>Filename</dt>
+                    <dd>{{ aiImageFilenameSummary(selectedStep) }}</dd>
+                  </div>
+                  <div
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': !hasSettingValue(selectedStep, 'prompt') }"
+                  >
+                    <dt>Prompt</dt>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'prompt').trim() !== ''">
+                        {{ stringSetting(selectedStep, "prompt") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
+                  </div>
+                </dl>
+                <craft-button
+                  type="button"
+                  variant="primary"
+                  class="configure-ai-image-step"
+                  @click="aiImageModalOpen = true"
                 >
                   Configure
                 </craft-button>
@@ -3171,6 +3282,17 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
       :data-groups="dataGroups"
       @close="agentModalOpen = false"
       @apply="applyAgentStep"
+    />
+    <AiImageStepModal
+      v-if="selectedStep && selectedStep.type === 'aiImage'"
+      :open="aiImageModalOpen"
+      :handle="selectedStep.handle"
+      :settings="selectedStep.settings"
+      :ai="props.aiImage"
+      :volumes="props.volumes"
+      :data-groups="dataGroups"
+      @close="aiImageModalOpen = false"
+      @apply="applyAiImageStep"
     />
     <HttpRequestModal
       v-if="selectedStep && selectedStep.type === 'httpRequest'"
