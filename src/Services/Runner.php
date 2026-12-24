@@ -7,6 +7,8 @@ namespace aodihis\craftpipeline\Services;
 use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Events\StepExecuted;
+use aodihis\craftpipeline\Events\StepExecuting;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
 use CraftCms\Cms\Entry\Elements\Entry;
@@ -145,21 +147,35 @@ final class Runner
      */
     private function runStep(Run $run, RunContext $context, array $definition, int $position): array
     {
+        $input = $definition['settings'];
+
         $record = $run->steps()->create([
             'handle' => $definition['handle'],
             'position' => $position,
             'status' => RunStatus::Running->value,
-            'input' => $definition['settings'],
+            'input' => $input,
         ]);
 
+        $record->setRelation('run', $run);
         $started = hrtime(true);
 
         try {
-            $output = $this->steps->make($definition['type'])->run($context, $definition['settings']);
+            $step = $this->steps->make($definition['type']);
+            $executing = new StepExecuting($record, $step, $context, $input);
+            $shouldRun = $executing->dispatch();
+            $input = $executing->settings;
+            $output = ['skipped' => true];
+
+            if ($shouldRun) {
+                $executed = new StepExecuted($record, $step, $context, $input, $step->run($context, $input));
+                $executed->dispatch();
+                $output = $executed->output;
+            }
         } catch (Throwable $exception) {
             $record->update($this->stepResult([
                 'status' => RunStatus::Failed->value,
                 'durationMs' => $this->elapsedMs($started),
+                'input' => $input,
                 'error' => $exception->getMessage(),
             ], $context));
 
@@ -168,8 +184,9 @@ final class Runner
 
         $context->setOutput($definition['handle'], $output);
         $record->update($this->stepResult([
-            'status' => RunStatus::Succeeded->value,
+            'status' => $shouldRun ? RunStatus::Succeeded->value : 'skipped',
             'durationMs' => $this->elapsedMs($started),
+            'input' => $input,
             'output' => $output,
         ], $context));
 

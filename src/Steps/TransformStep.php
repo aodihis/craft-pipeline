@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\Twig;
 
 /**
  * Builds a value with sandboxed Twig for later steps.
  */
-final class TransformStep implements Step
+final class TransformStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,

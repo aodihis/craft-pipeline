@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\EntryWriter;
 use CraftCms\Cms\Entry\Data\EntryType;
@@ -19,7 +18,7 @@ use InvalidArgumentException;
 /**
  * Writes mapped fields to a new entry, saved as a draft by default.
  */
-final class CreateEntryStep implements Step
+final class CreateEntryStep extends BaseStep
 {
     public function __construct(
         private readonly EntryWriter $writer,

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Models\Settings;
@@ -14,7 +13,7 @@ use InvalidArgumentException;
 /**
  * Evaluates a Twig list expression to begin a loop block.
  */
-final class LoopStartStep implements Step
+final class LoopStartStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,

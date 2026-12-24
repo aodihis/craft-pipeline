@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\EntryQueryCriteria;
 use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\RunContext;
@@ -17,7 +16,7 @@ use InvalidArgumentException;
 /**
  * Queries entries by section, type and criteria with a required limit.
  */
-final class FindEntriesStep implements Step
+final class FindEntriesStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,

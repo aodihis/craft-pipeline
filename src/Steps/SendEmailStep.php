@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Mail\PipelineMessage;
 use aodihis\craftpipeline\Services\Twig;
@@ -15,7 +14,7 @@ use InvalidArgumentException;
 /**
  * Sends an email rendered from Twig templates via Laravel mail.
  */
-final class SendEmailStep implements Step
+final class SendEmailStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,

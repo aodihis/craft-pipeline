@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Events\StepExecuted;
+use aodihis\craftpipeline\Events\StepExecuting;
 use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Runner;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Tests\Support\FailingStep;
+use aodihis\craftpipeline\Tests\Support\HookedStep;
 use aodihis\craftpipeline\Tests\Support\RecordingStep;
+use Illuminate\Support\Facades\Event;
 
 beforeEach(function (): void {
     $steps = app(Steps::class);
     $steps->register(RecordingStep::class);
     $steps->register(FailingStep::class);
+    $steps->register(HookedStep::class);
+    app()->instance(HookedStep::class, new HookedStep());
 });
 
 /**
@@ -249,4 +255,130 @@ it('marks a queued retry failed in RunPipeline when resumeFromRunId is missing',
         ->toBe(RunStatus::Failed)
         ->and($queued->error)
         ->toBe('Original run to resume from was not found.');
+});
+
+it('dispatches StepExecuting and StepExecuted events and applies listener mutations', function (): void {
+    $seen = [];
+
+    Event::listen(StepExecuting::class, static function (StepExecuting $event) use (&$seen): void {
+        $seen[] = ['before', $event->runStep->handle, $event->step::type(), $event->runStep->run->id];
+        $event->settings['added'] = 'from-before';
+    });
+
+    Event::listen(StepExecuted::class, static function (StepExecuted $event) use (&$seen): void {
+        $seen[] = ['after', $event->runStep->handle, $event->settings, $event->output];
+        $event->output['tagged'] = 'from-after';
+    });
+
+    $trigger = trigger_with([
+        ['handle' => 'first', 'type' => 'recording', 'settings' => ['value' => 'orig']],
+        ['handle' => 'second', 'type' => 'transform', 'settings' => ['value' => '{{ steps.first.tagged }}']],
+    ]);
+
+    $run = app(Runner::class)->run($trigger);
+    $records = $run->steps()->orderBy('id')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[0]->input)
+        ->toBe(['value' => 'orig', 'added' => 'from-before'])
+        ->and($records[0]->output)
+        ->toBe(['value' => 'orig', 'added' => 'from-before', 'tagged' => 'from-after'])
+        ->and($records[1]->output['value'])
+        ->toBe('from-after')
+        ->and($seen[0])
+        ->toBe(['before', 'first', 'recording', $run->id])
+        ->and($seen[1])
+        ->toBe([
+            'after',
+            'first',
+            ['value' => 'orig', 'added' => 'from-before'],
+            ['value' => 'orig', 'added' => 'from-before'],
+        ]);
+});
+
+it('skips step execution when a StepExecuting listener sets isValid to false', function (): void {
+    $executedHandles = [];
+    $hooked = app(HookedStep::class);
+
+    Event::listen(StepExecuting::class, static function (StepExecuting $event): void {
+        if ($event->runStep->handle === 'skip_me') {
+            $event->isValid = false;
+        }
+    });
+
+    Event::listen(StepExecuted::class, static function (StepExecuted $event) use (&$executedHandles): void {
+        $executedHandles[] = $event->runStep->handle;
+    });
+
+    $trigger = trigger_with([
+        ['handle' => 'skip_me', 'type' => 'hooked', 'settings' => ['a' => 1]],
+        ['handle' => 'after_skip', 'type' => 'recording', 'settings' => ['b' => 2]],
+    ]);
+
+    $run = app(Runner::class)->run($trigger);
+    $records = $run->steps()->orderBy('id')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($hooked->log)
+        ->toBe([])
+        ->and($executedHandles)
+        ->toBe(['after_skip'])
+        ->and($records[0]->status)
+        ->toBe('skipped')
+        ->and($records[0]->output)
+        ->toBe(['skipped' => true])
+        ->and($records[1]->status)
+        ->toBe(RunStatus::Succeeded->value)
+        ->and($records[1]->output)
+        ->toBe(['b' => 2]);
+});
+
+it('does not dispatch StepExecuted when a step throws an exception', function (): void {
+    $beforeCount = 0;
+    $afterCount = 0;
+
+    Event::listen(StepExecuting::class, static function () use (&$beforeCount): void {
+        $beforeCount++;
+    });
+
+    Event::listen(StepExecuted::class, static function () use (&$afterCount): void {
+        $afterCount++;
+    });
+
+    $run = app(Runner::class)->run(trigger_with([['handle' => 'bad', 'type' => 'failing', 'settings' => []]]));
+
+    expect($run->status)->toBe(RunStatus::Failed)->and($beforeCount)->toBe(1)->and($afterCount)->toBe(0);
+});
+
+it('runs BaseStep lifecycle hooks in order around step execution and allows beforeRun to cancel', function (): void {
+    $hooked = app(HookedStep::class);
+
+    Event::listen(StepExecuting::class, static function () use ($hooked): void {
+        $hooked->log[] = 'event:before';
+    });
+
+    Event::listen(StepExecuted::class, static function () use ($hooked): void {
+        $hooked->log[] = 'event:after';
+    });
+
+    $trigger = trigger_with([
+        ['handle' => 'normal', 'type' => 'hooked', 'settings' => ['x' => 1]],
+        ['handle' => 'cancelled', 'type' => 'hooked', 'settings' => ['cancelInHook' => true]],
+    ]);
+
+    $run = app(Runner::class)->run($trigger);
+    $records = $run->steps()->orderBy('id')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($hooked->log)
+        ->toBe(['event:before', 'beforeRun', 'run', 'afterRun', 'event:after', 'event:before', 'beforeRun'])
+        ->and($records[0]->output)
+        ->toBe(['x' => 1, 'fromBeforeHook' => true, 'fromAfterHook' => true])
+        ->and($records[1]->status)
+        ->toBe('skipped')
+        ->and($records[1]->output)
+        ->toBe(['skipped' => true]);
 });

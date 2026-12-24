@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\AgentSchema;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\AiOptions;
@@ -19,7 +18,7 @@ use RuntimeException;
 /**
  * Prompts an AI model through laravel/ai and validates any structured output.
  */
-final class AgentStep implements Step
+final class AgentStep extends BaseStep
 {
     private const string JSON_INSTRUCTION = 'Respond with valid JSON only. Do not include markdown fences or extra commentary.';
 

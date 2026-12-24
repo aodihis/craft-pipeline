@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\ImageAssetSpec;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\AiOptions;
@@ -17,7 +16,7 @@ use Laravel\Ai\Image;
 /**
  * Generates an image through laravel/ai and saves it as a Craft asset.
  */
-final class AiImageStep implements Step
+final class AiImageStep extends BaseStep
 {
     private const array QUALITIES = [
         'low' => 'low',

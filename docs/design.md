@@ -76,7 +76,9 @@ Ready-made connectors for specific services can come later, as custom steps.
 
 ### Custom steps
 
-Developers register a PHP class implementing `Contracts\Step` (or extending `Steps\CustomStep`) with `Steps::register()` from a plugin or service provider's `boot()` method. A step declares its type, label, and `run()` method that receives `RunContext` and settings and returns an array. Extending `CustomStep` adds optional editor metadata (`about()`, `group()`, `icon()`, `fields()`, and `outputs()`) so the step appears in the control panel picker, renders its settings form, and exposes its outputs to later steps' Insert data list.
+Developers register a PHP class implementing `Contracts\Step` (or extending `Steps\BaseStep` / `Steps\CustomStep`) with `Steps::register()` from a plugin or service provider's `boot()` method. A step declares its type, label, and `run()` method that receives `RunContext` and settings and returns an array. Extending `BaseStep` adds optional `beforeRun(StepExecuting $event)` and `afterRun(StepExecuted $event)` hooks; extending `CustomStep` also adds optional editor metadata (`about()`, `group()`, `icon()`, `fields()`, and `outputs()`) so the step appears in the control panel picker, renders its settings form, and exposes its outputs to later steps' Insert data list.
+
+Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events `Events\StepExecuting` (validatable via `$isValid`, mutable `$settings`) and `Events\StepExecuted` (mutable `$output`, dispatched on success only).
 
 ## Data between steps
 

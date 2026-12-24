@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\RunContext;
 
 /**
  * Closes a loop block and records how many iterations ran.
  */
-final class LoopEndStep implements Step
+final class LoopEndStep extends BaseStep
 {
     public static function type(): string
     {

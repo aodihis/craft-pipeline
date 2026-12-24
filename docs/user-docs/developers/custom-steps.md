@@ -115,3 +115,28 @@ Your `run(RunContext $context, array $settings): array` method receives the curr
 - `$context->loop` — current loop metadata (`item`, `index`, `count`, `first`, `last`) when inside a loop, otherwise `null`
 - `$context->stop()` — cleanly stops the rest of the pipeline (or skips the current loop iteration)
 - `$context->recordTokens(int $tokens)` — records AI token usage against the run step and daily token cap
+
+## Step Execution Events & Lifecycle Hooks
+
+Before and after every step runs, Craft Pipeline dispatches standard Craft 6 / Laravel events:
+
+- `aodihis\craftpipeline\Events\StepExecuting` — dispatched before `run()`. Uses Craft's `ValidatableEvent` (`$event->isValid`). Listeners can inspect `$runStep` (including `$runStep->handle` and `$runStep->run`), `$step`, `$context`, modify `$event->settings`, or set `$event->isValid = false` to skip the step.
+- `aodihis\craftpipeline\Events\StepExecuted` — dispatched after `run()` succeeds. Listeners can inspect `$runStep`, `$step`, `$context`, `$settings`, and modify `$event->output` before it is recorded and passed to later steps.
+
+```php
+use aodihis\craftpipeline\Events\StepExecuted;
+use aodihis\craftpipeline\Events\StepExecuting;
+use Illuminate\Support\Facades\Event;
+
+Event::listen(StepExecuting::class, function (StepExecuting $event): void {
+    if ($event->runStep->handle === 'notify' && $event->context->dryRun) {
+        $event->isValid = false;
+    }
+});
+
+Event::listen(StepExecuted::class, function (StepExecuted $event): void {
+    $event->output['auditedAt'] = now()->toIso8601String();
+});
+```
+
+All built-in steps and `CustomStep` extend `aodihis\craftpipeline\Steps\BaseStep`, which also provides `beforeRun(StepExecuting $event): void` and `afterRun(StepExecuted $event): void` hooks you can override directly on a step class. Execution order is: `StepExecuting` event → `beforeRun()` → `run()` → `afterRun()` → `StepExecuted` event.

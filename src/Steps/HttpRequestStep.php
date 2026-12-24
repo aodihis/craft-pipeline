@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\HttpRequestSpec;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Models\Settings;
@@ -15,7 +14,7 @@ use RuntimeException;
 /**
  * Sends an HTTP request built from Twig templates and environment-backed headers.
  */
-final class HttpRequestStep implements Step
+final class HttpRequestStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,
