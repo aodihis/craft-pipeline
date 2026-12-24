@@ -322,6 +322,7 @@ function apply(): void {
           <textarea
             v-model="draftPrompt"
             class="native-input code-input agent-prompt-input"
+            :class="{ 'is-missing': draftPrompt.trim() === '' }"
             rows="6"
             spellcheck="false"
             placeholder="Summarize this entry: {{ entry.title }}"
@@ -814,6 +815,10 @@ function apply(): void {
   background: var(--c-surface-raised);
   border: 1px solid var(--c-color-border-quiet);
   border-radius: 6px;
+}
+
+.is-missing {
+  border-color: var(--c-color-warning-fill-loud);
 }
 
 .modal-footer {

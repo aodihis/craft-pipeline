@@ -47,6 +47,13 @@ const authorSearch = ref("");
 const authorOpen = ref(false);
 
 const draftLimit = ref("");
+
+const isLimitMissing = computed(() => {
+  const parsed = Number(String(draftLimit.value).trim());
+
+  return !Number.isInteger(parsed) || parsed <= 0;
+});
+
 const draftStatus = ref("");
 const draftSiteId = ref<number | null>(null);
 const draftSectionIds = ref<number[]>([]);
@@ -388,6 +395,7 @@ function apply(): void {
               <input
                 v-model="draftLimit"
                 class="native-input full-input find-limit-input"
+                :class="{ 'is-missing': isLimitMissing }"
                 type="number"
                 min="1"
                 required
@@ -1011,6 +1019,10 @@ function apply(): void {
     calc(100% - 0.8rem) center;
   background-size: 0.3rem 0.3rem;
   background-repeat: no-repeat;
+}
+
+.is-missing {
+  border-color: var(--c-color-warning-fill-loud);
 }
 
 .modal-footer {

@@ -28,7 +28,7 @@ final class EditorOptions
     ) {}
 
     /**
-     * @return list<array{id: int|null, name: string|null, handle: string|null, entryTypeIds: list<int>}>
+     * @return list<array{id: int|null, name: string|null, handle: string|null, type: string, entryTypeIds: list<int>}>
      */
     public function sections(): array
     {
@@ -38,6 +38,7 @@ final class EditorOptions
                 'id' => $section->id,
                 'name' => $section->name,
                 'handle' => $section->handle,
+                'type' => $section->type->value,
                 'entryTypeIds' => $this->sectionEntryTypeIds($section),
             ])
             ->values()

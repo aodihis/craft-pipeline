@@ -319,4 +319,57 @@ describe("EntryStepModal", () => {
     });
     expect(emitted).not.toHaveProperty("authorId");
   });
+
+  it("excludes Single sections for createEntry, allows them for updateEntry, and marks missing inputs", async () => {
+    const mixedSections = [
+      { id: 1, name: "Blog", handle: "blog", type: "channel" as const, entryTypeIds: [10] },
+      { id: 2, name: "Homepage", handle: "homepage", type: "single" as const, entryTypeIds: [20] },
+    ];
+
+    const mixedEntryTypes = [
+      { id: 10, name: "Post", handle: "post", hasTitleField: true, fields: [] },
+      { id: 20, name: "Home", handle: "home", hasTitleField: true, fields: [] },
+    ];
+
+    const createWrapper = mount(EntryStepModal, {
+      props: {
+        open: true,
+        stepType: "createEntry",
+        settings: {},
+        sections: mixedSections,
+        entryTypes: mixedEntryTypes,
+        authors,
+        dataGroups,
+      },
+    });
+
+    expect(createWrapper.findAll(".picker-row").map((node) => node.text())).toEqual(["Blog"]);
+    expect(createWrapper.get(".picker-list").classes()).toContain("is-missing");
+
+    await createWrapper.get('input[name="entry-step-section"]').setValue(true);
+    await createWrapper.get('input[name="entry-step-type"]').setValue(true);
+    await createWrapper.get(".goto-fields").trigger("click");
+
+    expect(createWrapper.get(".entry-title-input").classes()).toContain("is-missing");
+    await createWrapper.get(".entry-title-input").setValue("New Post");
+    expect(createWrapper.get(".entry-title-input").classes()).not.toContain("is-missing");
+
+    const updateWrapper = mount(EntryStepModal, {
+      props: {
+        open: true,
+        stepType: "updateEntry",
+        settings: {},
+        sections: mixedSections,
+        entryTypes: mixedEntryTypes,
+        authors,
+        dataGroups,
+      },
+    });
+
+    expect(updateWrapper.findAll(".picker-row").map((node) => node.text())).toEqual([
+      "Blog",
+      "Homepage",
+    ]);
+    expect(updateWrapper.get(".entry-id-input").classes()).toContain("is-missing");
+  });
 });
