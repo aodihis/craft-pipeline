@@ -1,0 +1,23 @@
+# Steps Overview
+
+Steps run sequentially from top to bottom after a trigger fires. The first error stops the run and marks it as failed.
+
+## Built-in Steps & Outputs
+
+Each step returns a structured output object that later steps can reference via `{{ steps.<handle>.<key> }}`.
+
+| Group | Step | Output keys |
+| :---- | :--- | :---------- |
+| **Logic** | [Continue if](flow-control.md#continue-if) | `passed` |
+| **Logic** | [Loop start](flow-control.md#loop-start--loop-end) | `items`, `count` |
+| **Logic** | [Loop end](flow-control.md#loop-start--loop-end) | `iterations`, `skipped` |
+| **Logic** | [Transform](data-and-messaging.md#transform) | `value` |
+| **Entries** | [Find entries](entries.md#find-entries) | `entries`, `ids`, `count` |
+| **Entries** | [Create entry](entries.md#create-entry) | `entryId`, `draftId` |
+| **Entries** | [Update entry](entries.md#update-entry) | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` when updating multiple entries) |
+| **AI** | [AI text](ai.md#ai-text) | `text` (plus `json` in JSON mode, or declared schema fields) |
+| **AI** | [AI image](ai.md#ai-image) | `assetId`, `filename`, `volume`, `folder`, `url` |
+| **Data & Messaging** | [HTTP request](data-and-messaging.md#http-request) | `status`, `body` |
+| **Data & Messaging** | [Send email](data-and-messaging.md#send-email) | `to`, `cc`, `bcc`, `subject`, `sent` |
+
+Need something specific to your project? See [Custom Steps](../developers/custom-steps.md) to register your own PHP steps.

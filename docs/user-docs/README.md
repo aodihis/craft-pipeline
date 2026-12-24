@@ -1,3 +1,18 @@
 # Craft Pipeline
 
-Craft Pipeline is a lite, n8n-style automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.
+**Craft Pipeline** is a lite, n8n-style automation plugin for Craft CMS 6: one or more **triggers**, followed by an ordered list of **steps**—built and managed directly in the Craft control panel.
+
+## Highlights
+
+- **Visual flow editor:** Build, reorder, pause, and dry-run pipelines right inside Craft CMS.
+- **Five trigger types:** Entry created, Entry saved, Entry removed, Schedule, and Manual.
+- **Rich built-in steps:** Flow control (`Continue if`, `Loop start` / `Loop end`), Craft entries (`Find entries`, `Create entry`, `Update entry`), AI (`AI text`, `AI image`), and integrations (`Transform`, `HTTP request`, `Send email`).
+- **Safe by default:** Sandboxed Twig, drafts-by-default entry writes, active chain tracking, save-time conflict guards, and automatic circuit breakers.
+- **Extensible:** Register custom PHP steps that integrate seamlessly with the step picker and Insert data helper.
+
+## Next Steps
+
+- [Requirements](get-started/requirements.md)
+- [Installation & Setup](get-started/installation-setup.md)
+- [Pipeline Editor](pipelines/pipeline-editor.md)
+- [Custom Steps](developers/custom-steps.md)

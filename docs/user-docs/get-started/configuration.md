@@ -1,0 +1,25 @@
+# Configuration
+
+Global defaults for loop safety, step limits, and run retention are configured in the Craft control panel under **Pipeline → Settings** (`/admin/pipeline/settings`).
+
+> **Note:** Plugin settings are restricted to administrators.
+
+![Craft Pipeline plugin settings](../.gitbook/assets/plugin-settings.png)
+
+## Available Settings
+
+| Setting | Key | Default | Minimum | Description |
+| :------ | :-- | :------ | :------ | :---------- |
+| **Runs per hour** | `runsPerHour` | `60` | `0` | Maximum number of runs a single pipeline may execute per hour before the circuit breaker pauses it. Set to `0` to disable the cap. |
+| **Tokens per day** | `tokensPerDay` | `100000` | `0` | Maximum total AI tokens a single pipeline may consume per day across AI text and AI image steps before the circuit breaker pauses it. Set to `0` to disable the cap. |
+| **Max consecutive failures** | `maxFailures` | `5` | `0` | Number of consecutive failed runs before the circuit breaker automatically pauses the pipeline. Set to `0` to disable. |
+| **Entry cooldown (seconds)** | `entryCooldownSeconds` | `5` | `0` | Debounce window in seconds for repeated saves of the same entry on the same pipeline. Repeated saves within this window collapse into a single run. |
+| **Default loop max iterations** | `defaultLoopMaxIterations` | `100` | `1` | Default upper limit on iterations for a `Loop start` step when the step does not set its own limit. |
+| **HTTP timeout (seconds)** | `httpTimeoutSeconds` | `15` | `1` | Request timeout in seconds applied to `HTTP request` steps. |
+| **Prune runs after (days)** | `pruneDays` | `30` | `0` | Number of days to keep historical run records and step logs before pruning. Set to `0` to disable automatic pruning. |
+
+## Where Pipelines Are Stored
+
+Pipelines are stored in the database (`pipe_pipelines`, `pipe_triggers`), **not** in Craft Project Config. This lets authorized editors create, edit, pause, or resume workflows directly on production even when `allowAdminChanges` is disabled.
+
+> **Tip:** Because pipelines live in the database, they are not automatically versioned in Git or synced across environments via `project-config/apply`.

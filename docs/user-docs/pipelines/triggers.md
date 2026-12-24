@@ -1,0 +1,64 @@
+# Triggers
+
+Every pipeline must have **at least one trigger**. You can add multiple triggers to a single pipeline (for example, running both on a schedule and manually on demand).
+
+## Trigger Types
+
+| Trigger | Source | Available settings |
+| :------ | :----- | :----------------- |
+| **Entry created** | First save of a new entry (`firstSave`) | Sections, entry types, sites |
+| **Entry saved** | Any save of a matching entry | Sections, entry types, sites |
+| **Entry removed** | Entry deleted, or a save that disables the entry | Sections, entry types, sites |
+| **Schedule** | Laravel scheduler | One-off date & time, repeat interval, or cron expression |
+| **Manual** | "Run now" button in the control panel | Optional target entry |
+
+## Entry Triggers
+
+**Entry created**, **Entry saved**, and **Entry removed** listen to Craft entry lifecycle events.
+
+### Filtering
+
+Each entry trigger can optionally filter by:
+
+- **Sections**
+- **Entry types**
+- **Sites**
+
+When no filter is selected for a dimension, the trigger matches **all** values in that dimension.
+
+### Ignored Saves
+
+To prevent accidental or infinite runs, entry triggers automatically ignore:
+
+- Drafts and provisional drafts
+- Revisions
+- Multi-site propagation saves
+- Bulk resaves (`resaving`)
+- Any save made inside an active pipeline run (see [Loop Safety](../safety/loop-safety.md))
+
+> **Note:** **Entry created** checks Craft's `firstSave` flag, so publishing a brand-new entry from an initial draft fires **Entry created** once as expected.
+
+### Syncing Entry Removals
+
+To sync deletions or unpublishes to an external system (such as a search index or webhook), use the **Entry removed** trigger with an [HTTP request](../steps/data-and-messaging.md#http-request) step. The queued job loads trashed entries so `{{ entry.id }}` and other fields remain available.
+
+## Schedule
+
+Schedule triggers run a pipeline automatically on a timetable powered by the Laravel scheduler. You can configure:
+
+- **Date and time** — run once at a specific timestamp.
+- **Repeat interval** — run periodically at a chosen interval.
+- **Cron expression** — standard 5-field cron schedule.
+
+Craft Pipeline claims due schedules atomically so multiple scheduler processes never start duplicate runs for the same tick, and skips a scheduled run if the previous run of that pipeline is still active.
+
+> **Requirement:** Make sure your server executes `php artisan schedule:run` every minute.
+
+## Manual
+
+Manual triggers let editors run a pipeline on demand from:
+
+- The **Run now** action in the pipeline editor.
+- The **play button** in the Pipelines index table.
+
+You can optionally supply a target entry so steps can reference `{{ entry }}` during the manual run.

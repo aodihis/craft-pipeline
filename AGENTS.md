@@ -17,6 +17,7 @@ Rules for any agent working in this repo. This file is constraints, not a descri
 - `docs/rules/` binds you. Follow it exactly. If a rule is wrong, change the rule first, in its own commit, then the code.
 - `docs/decision/` (engineering) and `docs/product/` (product) record why. Don't reopen an Accepted or Rejected decision. To change one, write a new numbered file and mark the old one Superseded. Never renumber, never delete.
 - A change that alters behaviour, layout, a rule or a decision updates the matching doc in the same change. Docs and code never disagree.
+- A change that adds, removes or alters user-facing behaviour (triggers, steps, settings, permissions, editor UI, run log, or public APIs like custom steps) updates `docs/user-docs/` in the same change—and refreshes any affected screenshots under `docs/user-docs/.gitbook/assets/`.
 - Keep docs short and in the existing style. Don't add a doc when an existing one fits. Don't record in docs what the code already shows.
 - Don't invent facts about Craft 6, Laravel or a library. Check the source in `vendor/` or the official docs.
 
