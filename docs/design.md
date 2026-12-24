@@ -131,8 +131,8 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 
 ## Control panel
 
-- Pipeline list: enabled state, last run, pause
-- Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer.
+- Pipeline list: enabled state, last run, pause, and a play button to queue a live run for pipelines with a manual trigger
+- Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer. The action menu offers Dry run for saved pipelines and Run now when the pipeline has a manual trigger.
   - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected); schedule triggers take a date and time, a repeat interval, or a cron expression.
   - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
   - The canvas fills the page and scrolls inside itself. Drag empty space to pan it, or its bottom corner to resize it.

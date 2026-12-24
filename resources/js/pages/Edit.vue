@@ -130,6 +130,7 @@ const props = withDefaults(
     indexUrl: string;
     saveUrl?: string;
     deleteUrl?: string | null;
+    runUrl?: string | null;
     dryRunUrl?: string | null;
     testHttpUrl?: string;
     pipeline?: SavedPipeline | null;
@@ -145,6 +146,7 @@ const props = withDefaults(
   {
     saveUrl: "",
     deleteUrl: null,
+    runUrl: null,
     dryRunUrl: null,
     testHttpUrl: "",
     pipeline: null,
@@ -400,11 +402,19 @@ const pipeline = reactive({
 
 const saving = ref(false);
 const serverErrors = ref<Record<string, string>>({});
-const dryRunOpen = ref(false);
+const openRunPanel = ref<"dry" | "live" | null>(null);
 const dryRunEntryId = ref("");
 const dryRunning = ref(false);
 const dryRunError = ref<string | null>(null);
 const dryRunResult = ref<DryRunResult | null>(null);
+const runNowEntryId = ref("");
+const runningNow = ref(false);
+const runNowError = ref<string | null>(null);
+const runNowQueuedId = ref<number | null>(null);
+
+const hasManualTrigger = computed(() =>
+  pipeline.triggers.some((trigger) => trigger.type === "manual"),
+);
 
 const selected = ref<string | null>(null);
 const adding = ref<number | null>(null);
@@ -2101,6 +2111,59 @@ async function runDryRun(): Promise<void> {
     dryRunning.value = false;
   }
 }
+
+/**
+ * Toggles the dry-run or live manual run bar so only one is open at a time.
+ */
+function toggleRunPanel(mode: "dry" | "live"): void {
+  openRunPanel.value = openRunPanel.value === mode ? null : mode;
+}
+
+/**
+ * Queues a live run for the pipeline's manual trigger.
+ */
+async function runNow(): Promise<void> {
+  if (!props.runUrl || runningNow.value) {
+    return;
+  }
+
+  runningNow.value = true;
+  runNowError.value = null;
+  runNowQueuedId.value = null;
+
+  const parsed = Number(String(runNowEntryId.value).trim());
+  const entryId = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+
+  try {
+    const response = await fetch(props.runUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...csrfHeaders(),
+      },
+      body: JSON.stringify({ entryId }),
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      id?: number;
+      error?: string;
+    } | null;
+
+    if (!response.ok) {
+      runNowError.value = payload?.error ?? `Run failed (${response.status}).`;
+
+      return;
+    }
+
+    runNowQueuedId.value = payload?.id ?? null;
+  } catch {
+    runNowError.value = "Could not reach the server to queue the run.";
+  } finally {
+    runningNow.value = false;
+  }
+}
 </script>
 
 <template>
@@ -2145,10 +2208,18 @@ async function runDryRun(): Promise<void> {
               </craft-button>
               <div slot="content">
                 <craft-action-item
+                  v-if="runUrl && hasManualTrigger"
+                  icon="play"
+                  class="run-now-toggle"
+                  @click="toggleRunPanel('live')"
+                >
+                  Run now
+                </craft-action-item>
+                <craft-action-item
                   v-if="dryRunUrl"
                   icon="play"
                   class="dry-run-toggle"
-                  @click="dryRunOpen = !dryRunOpen"
+                  @click="toggleRunPanel('dry')"
                 >
                   Dry run
                 </craft-action-item>
@@ -2180,7 +2251,34 @@ async function runDryRun(): Promise<void> {
         </p>
       </div>
     </div>
-    <section v-if="dryRunOpen && dryRunUrl" class="dry-run">
+    <section v-if="openRunPanel === 'live' && runUrl && hasManualTrigger" class="dry-run run-now">
+      <div class="dry-run-bar">
+        <label class="dry-run-entry">
+          Entry ID (optional)
+          <input
+            v-model="runNowEntryId"
+            type="number"
+            min="1"
+            class="native-input"
+            placeholder="e.g. 42"
+          />
+        </label>
+        <craft-button
+          type="button"
+          variant="primary"
+          class="run-now-submit"
+          :disabled="runningNow"
+          @click="runNow"
+        >
+          {{ runningNow ? "Queueing..." : "Run now" }}
+        </craft-button>
+      </div>
+      <p v-if="runNowError" class="problem">{{ runNowError }}</p>
+      <p v-else-if="runNowQueuedId !== null" class="run-now-queued">
+        Queued run #{{ runNowQueuedId }}.
+      </p>
+    </section>
+    <section v-if="openRunPanel === 'dry' && dryRunUrl" class="dry-run">
       <div class="dry-run-bar">
         <label class="dry-run-entry">
           Entry ID (optional)
