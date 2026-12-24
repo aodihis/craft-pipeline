@@ -41,25 +41,6 @@ final class Runs
             $query->where('dateCreated', '<=', $toDate->endOfDay()->utc());
         }
 
-        if ($filters->search !== null) {
-            $term = $filters->search;
-
-            $query->where(static function ($nested) use ($term): void {
-                $like = '%' . $term . '%';
-                $nested->where('error', 'like', $like)->orWhereHas('pipeline', static fn($pipeline) => $pipeline->where(
-                    'name',
-                    'like',
-                    $like,
-                ));
-
-                $numeric = ltrim($term, characters: '#');
-
-                if (ctype_digit($numeric)) {
-                    $nested->orWhere('id', (int) $numeric);
-                }
-            });
-        }
-
         return $query->paginate($perPage)->withQueryString();
     }
 
