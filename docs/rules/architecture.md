@@ -4,7 +4,7 @@
 - A **pipeline** has one or more triggers and an ordered list of steps. A **run** is one execution. A **run step** records one step. See [../design.md](../design.md).
 - Layout:
   - `src/Models/` Eloquent models (`Pipeline`, `Trigger`, `Run`, `RunStep`, relations and casts only) and `Settings` (`PluginSettings`).
-  - `src/Services/` business logic: `Pipelines` (find and save), `Runner` (execute), `LoopRunner` (loop blocks), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `EditorOptions`, `FieldSchema`, `FieldNormalizer`, `TriggerDispatcher`, `TriggerConflictGuard`, `EntryTriggerFilter`, `Scheduler`, `LoopGuard`, `CircuitBreaker`.
+  - `src/Services/` business logic: `Pipelines` (find and save), `Runs` (filter and load runs), `RunRetrier` (queue retries), `RunResumer` (seed resumed runs), `Runner` (execute), `LoopRunner` (loop blocks), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `EditorOptions`, `FieldSchema`, `FieldNormalizer`, `TriggerDispatcher`, `TriggerConflictGuard`, `EntryTriggerFilter`, `Scheduler`, `LoopGuard`, `CircuitBreaker`.
   - `src/Steps/` built-in steps implementing `Contracts\Step`.
   - `src/Listeners/` Craft event listeners that forward to services.
   - `src/Contracts/` interfaces. `Step` is the extension point.
@@ -12,13 +12,14 @@
   - `src/Http/Controllers/` single-action controllers that call a service and return a `CpScreenResponse`, Inertia, redirect, or JSON response.
   - `database/migrations/Install.php` creates the tables.
   - `routes/cp.php` control panel routes, loaded by Craft.
+  - `resources/views/` Blade templates for server-rendered control panel markup (run detail screen and runs index filter bar).
   - `resources/js/` frontend source. `public/build/` is the built output, committed.
   - `tools/` copied lint rules. Don't edit.
   - `docs/` documentation.
 - Flow: controller or trigger, then a service, then models. Models never call services. Services don't know about HTTP.
 - A new step is a class implementing `Contracts\Step` (or extending `Steps\CustomStep` to declare editor fields and outputs), registered with `Steps::register()`. Don't edit `Runner` to add one.
 - See [decision 0009](../decision/0009-follow-craft-6-domain-layout.md).
-- Simple control panel tables and settings screens use Craft 6's `CpScreenResponse` and `CraftCms\Cms\Ui` nodes. Interactive control panel screens live in Vue and Inertia. No Twig for the control panel. See [decision 0012](../decision/0012-craft-ui-screens-for-simple-cp-pages.md).
+- Simple control panel tables and settings screens use Craft 6's `CpScreenResponse::ui()` and `CraftCms\Cms\Ui` nodes. Server-rendered pages with custom filters or detail views use `CpScreenResponse::contentTemplate()` with Blade templates in `resources/views/`. Rich interactive control panel screens live in Vue and Inertia. No Twig for the control panel. See [decision 0013](../decision/0013-blade-templates-for-server-rendered-cp-pages.md).
 - Triggers dispatch a queued job after the database transaction commits. The job reloads the entry, then runs the steps in order.
 - Every trigger path goes through the loop guards in [../loop-safety.md](../loop-safety.md). A new trigger or write step is not done until it does.
 - Pipelines live in the database. See [decision 0008](../decision/0008-pipelines-stored-in-database.md).

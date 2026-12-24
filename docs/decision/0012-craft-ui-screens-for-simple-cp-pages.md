@@ -1,6 +1,6 @@
 # 0012: Craft UI screens for simple control panel pages
 
-- **Status:** Accepted
+- **Status:** Superseded by [0013](0013-blade-templates-for-server-rendered-cp-pages.md)
 - **Date:** 2026-12-23
 - **Supersedes:** [0002](0002-vue-inertia-vite-frontend.md)
 - **Affects:** `src/Http/Controllers/`, `resources/js/`, `vite.config.ts`, `package.json`, `public/build/`, [rules/frontend.md](../rules/frontend.md), [rules/backend.md](../rules/backend.md), [rules/architecture.md](../rules/architecture.md)

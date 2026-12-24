@@ -96,16 +96,6 @@ final class Pipelines
         $pipeline->delete();
     }
 
-    /** @return Collection<int, Run> */
-    public function recentRuns(int $limit = 50): Collection
-    {
-        return Run::query()
-            ->with(['pipeline', 'steps' => static fn($query) => $query->orderBy('position')->orderBy('id')])
-            ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
-    }
-
     public function pruneRuns(int $days): int
     {
         if ($days <= 0) {

@@ -8,6 +8,8 @@ use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
 use aodihis\craftpipeline\Http\Controllers\PausePipelineController;
 use aodihis\craftpipeline\Http\Controllers\ResumePipelineController;
+use aodihis\craftpipeline\Http\Controllers\RetryRunController;
+use aodihis\craftpipeline\Http\Controllers\RunController;
 use aodihis\craftpipeline\Http\Controllers\RunPipelineController;
 use aodihis\craftpipeline\Http\Controllers\RunsController;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
@@ -22,6 +24,10 @@ Route::post('pipeline', SavePipelineController::class)->name('pipeline.store');
 Route::get('pipeline/new', EditController::class)->name('pipeline.new');
 
 Route::get('pipeline/runs', RunsController::class)->name('pipeline.runs');
+
+Route::get('pipeline/runs/{id}', RunController::class)->whereNumber('id')->name('pipeline.runs.show');
+
+Route::post('pipeline/runs/{id}/retry', RetryRunController::class)->whereNumber('id')->name('pipeline.runs.retry');
 
 Route::get('pipeline/settings', SettingsController::class)->name('pipeline.settings');
 

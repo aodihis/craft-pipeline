@@ -6,7 +6,6 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
-use aodihis\craftpipeline\Http\Controllers\RunsController;
 use aodihis\craftpipeline\Http\Controllers\SettingsController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
@@ -173,6 +172,8 @@ it('registers the control panel routes', function (): void {
         'dryRun',
         'testHttp',
         'runs',
+        'runs.show',
+        'runs.retry',
         'settings',
     ] as $name) {
         expect(Route::has("pipeline.{$name}"))->toBeTrue();
@@ -293,48 +294,6 @@ it('exposes pause and resume URLs in the editor only for saved pipelines', funct
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/pause'))
         ->and($existing['resumeUrl'])
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/resume'));
-});
-
-it('renders recent runs with steps and dry-run flag', function (): void {
-    $pipeline = Pipeline::query()->create(['name' => 'LogTest', 'enabled' => true, 'steps' => []]);
-    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
-
-    $run = $pipeline
-        ->runs()
-        ->create([
-            'triggerId' => $trigger->id,
-            'dryRun' => true,
-            'status' => RunStatus::Succeeded,
-            'startedAt' => now(),
-        ]);
-
-    $run->steps()->create([
-        'handle' => 'step_one',
-        'position' => 0,
-        'status' => RunStatus::Succeeded->value,
-        'input' => ['value' => 'hi'],
-        'output' => ['value' => 'hi'],
-        'durationMs' => 5,
-    ]);
-
-    $response = app(RunsController::class)(app(Pipelines::class));
-
-    $page = new ReflectionClass($response)
-        ->getProperty('props')
-        ->getValue($response);
-
-    expect($page['runs'])
-        ->toHaveCount(1)
-        ->and($page['runs'][0]['pipeline'])
-        ->toBe('LogTest')
-        ->and($page['runs'][0]['dryRun'])
-        ->toBeTrue()
-        ->and($page['runs'][0]['steps'][0])
-        ->toMatchArray([
-            'handle' => 'step_one',
-            'status' => 'succeeded',
-            'durationMs' => 5,
-        ]);
 });
 
 it('renders the settings screen as editable when admin changes are allowed and read-only when disallowed', function (): void {
