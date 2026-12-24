@@ -1,7 +1,7 @@
-<form method="get" action="{{ $indexUrl }}" class="pline-run-filters">
-    <div class="pline-filter-field">
-        <label for="pline-filter-pipeline">Pipeline</label>
-        <select id="pline-filter-pipeline" name="pipeline" class="pline-select">
+<form method="get" action="{{ $indexUrl }}" class="pipe-run-filters">
+    <div class="pipe-filter-field">
+        <label for="pipe-filter-pipeline">Pipeline</label>
+        <select id="pipe-filter-pipeline" name="pipeline" class="pipe-select">
             <option value="">All pipelines</option>
             @foreach ($pipelines as $pipeline)
                 <option value="{{ $pipeline->id }}" @selected($filters['pipeline'] === $pipeline->id)>
@@ -11,9 +11,9 @@
         </select>
     </div>
 
-    <div class="pline-filter-field">
-        <label for="pline-filter-status">Status</label>
-        <select id="pline-filter-status" name="status" class="pline-select">
+    <div class="pipe-filter-field">
+        <label for="pipe-filter-status">Status</label>
+        <select id="pipe-filter-status" name="status" class="pipe-select">
             <option value="">All statuses</option>
             @foreach ($statuses as $status)
                 <option value="{{ $status->value }}" @selected($filters['status'] === $status->value)>
@@ -23,36 +23,36 @@
         </select>
     </div>
 
-    <div class="pline-filter-field">
-        <label for="pline-filter-from">From</label>
-        <input id="pline-filter-from" type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="pline-input">
+    <div class="pipe-filter-field">
+        <label for="pipe-filter-from">From</label>
+        <input id="pipe-filter-from" type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="pipe-input">
     </div>
 
-    <div class="pline-filter-field">
-        <label for="pline-filter-to">To</label>
-        <input id="pline-filter-to" type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="pline-input">
+    <div class="pipe-filter-field">
+        <label for="pipe-filter-to">To</label>
+        <input id="pipe-filter-to" type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="pipe-input">
     </div>
 
-    <div class="pline-filter-actions">
+    <div class="pipe-filter-actions">
         @if ($hasFilters)
-            <a href="{{ $indexUrl }}" class="pline-btn pline-btn--secondary">Reset</a>
+            <a href="{{ $indexUrl }}" class="pipe-btn pipe-btn--secondary">Reset</a>
         @endif
-        <button type="submit" class="pline-btn pline-btn--primary">Apply filters</button>
+        <button type="submit" class="pipe-btn pipe-btn--primary">Apply filters</button>
     </div>
 </form>
 
 <style>
-.cp-content-view--constrained:has(.pline-run-filters) {
+.cp-content-view--constrained:has(.pipe-run-filters) {
     max-width: none;
     width: 100%;
     margin-inline: 0;
 }
 
-.cp-container:has(.pline-run-filters) {
+.cp-container:has(.pipe-run-filters) {
     grid-template-columns: 1.5rem minmax(0, 1fr) 1.5rem;
 }
 
-.pline-run-filters {
+.pipe-run-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -63,21 +63,21 @@
     border-radius: 8px;
 }
 
-.pline-filter-field {
+.pipe-filter-field {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
     min-width: 10rem;
 }
 
-.pline-filter-field label {
+.pipe-filter-field label {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--c-text-muted, #57606a);
 }
 
-.pline-select,
-.pline-input {
+.pipe-select,
+.pipe-input {
     height: 2.25rem;
     padding: 0 0.625rem;
     font-size: 0.875rem;
@@ -87,14 +87,14 @@
     color: inherit;
 }
 
-.pline-filter-actions {
+.pipe-filter-actions {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     margin-inline-start: auto;
 }
 
-.pline-btn {
+.pipe-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -109,22 +109,22 @@
     white-space: nowrap;
 }
 
-.pline-btn--primary {
+.pipe-btn--primary {
     background: var(--c-accent, #2563eb);
     color: #fff;
 }
 
-.pline-btn--primary:hover {
+.pipe-btn--primary:hover {
     filter: brightness(0.95);
 }
 
-.pline-btn--secondary {
+.pipe-btn--secondary {
     background: var(--c-surface-raised, #fff);
     border-color: var(--craft-border-color, #d0d7de);
     color: inherit;
 }
 
-.pline-btn--secondary:hover {
+.pipe-btn--secondary:hover {
     background: var(--c-surface-hover, #f3f4f6);
 }
 </style>

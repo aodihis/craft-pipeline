@@ -71,7 +71,7 @@ final class LoopGuard
             return true;
         }
 
-        $key = "pline:debounce:{$pipeline->id}:{$entryId}";
+        $key = "pipe:debounce:{$pipeline->id}:{$entryId}";
 
         if (Cache::has($key)) {
             return false;

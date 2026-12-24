@@ -356,12 +356,12 @@ it('adds the sections to the plugin nav', function (): void {
 });
 
 it('installs the pipeline tables', function (): void {
-    expect(Schema::hasTable('pline_pipelines'))
+    expect(Schema::hasTable('pipe_pipelines'))
         ->toBeTrue()
-        ->and(Schema::hasTable('pline_triggers'))
+        ->and(Schema::hasTable('pipe_triggers'))
         ->toBeTrue()
-        ->and(Schema::hasTable('pline_runs'))
+        ->and(Schema::hasTable('pipe_runs'))
         ->toBeTrue()
-        ->and(Schema::hasTable('pline_run_steps'))
+        ->and(Schema::hasTable('pipe_run_steps'))
         ->toBeTrue();
 });

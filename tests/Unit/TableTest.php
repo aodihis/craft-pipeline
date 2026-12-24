@@ -6,11 +6,11 @@ use aodihis\craftpipeline\Database\Table;
 
 it('names the tables', function (): void {
     expect(Table::PIPELINES)
-        ->toBe('pline_pipelines')
+        ->toBe('pipe_pipelines')
         ->and(Table::TRIGGERS)
-        ->toBe('pline_triggers')
+        ->toBe('pipe_triggers')
         ->and(Table::RUNS)
-        ->toBe('pline_runs')
+        ->toBe('pipe_runs')
         ->and(Table::RUN_STEPS)
-        ->toBe('pline_run_steps');
+        ->toBe('pipe_run_steps');
 });

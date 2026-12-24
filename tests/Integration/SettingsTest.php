@@ -96,7 +96,7 @@ it('prunes runs older than the retention window and registers the daily pruning 
             'startedAt' => now()->subDays(40),
         ]);
 
-    DB::table('pline_runs')
+    DB::table('pipe_runs')
         ->where('id', $old->id)
         ->update(['dateCreated' => now()->subDays(40)]);
 
