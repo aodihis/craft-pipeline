@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Data\RunFormatting;
+use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Url;
+
+use function CraftCms\Cms\currentUser;
 
 /**
  * Renders an individual pipeline run with step data and retry actions.
@@ -23,8 +26,10 @@ final class RunController
             abort(404);
         }
 
-        $retryDisabledReason = $retrier->retryBlockedReason($run);
-        $canRetry = $retryDisabledReason === null;
+        $user = currentUser();
+        $canManage = $user === null || $user->can(Plugin::PERMISSION_MANAGE_PIPELINES);
+        $retryDisabledReason = $canManage ? $retrier->retryBlockedReason($run) : null;
+        $canRetry = $canManage && $retryDisabledReason === null;
         $canRetryFromFailed = $canRetry && $retrier->canRetryFromFailed($run);
         $totalTokens = (int) $run->steps->sum('tokens');
 
@@ -36,6 +41,7 @@ final class RunController
             ])
             ->contentTemplate('pipeline/runs/show', [
                 'run' => $run,
+                'canManage' => $canManage,
                 'canRetry' => $canRetry,
                 'canRetryFromFailed' => $canRetryFromFailed,
                 'retryDisabledReason' => $retryDisabledReason,

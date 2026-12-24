@@ -29,14 +29,21 @@ use CraftCms\Cms\Ui\Controls\Number;
 use CraftCms\Cms\Ui\Nodes\Field;
 use CraftCms\Cms\Ui\Ui;
 use CraftCms\Cms\Ui\UiContext;
+use CraftCms\Cms\User\Data\Permission;
 use Illuminate\Console\Scheduling\Schedule;
 use Override;
+
+use function CraftCms\Cms\currentUser;
 
 /**
  * Registers triggers, steps, settings and listeners.
  */
 class Plugin extends BasePlugin
 {
+    public const string PERMISSION_MANAGE_PIPELINES = 'pipeline:managePipelines';
+
+    public const string PERMISSION_VIEW_RUNS = 'pipeline:viewRuns';
+
     public bool $hasCpSection = true;
 
     public bool $hasCpSettings = true;
@@ -64,6 +71,24 @@ class Plugin extends BasePlugin
             HttpRequestStep::class,
             SendEmailStep::class,
         );
+    }
+
+    #[Override]
+    protected function getPermissions(): array
+    {
+        return [
+            new Permission(
+                key: self::PERMISSION_MANAGE_PIPELINES,
+                label: 'Manage pipelines',
+                info: 'Create, edit, enable, pause, delete and run pipelines.',
+                warning: 'Allows changing content that steps reach and sending content to outside URLs or by email.',
+            ),
+            new Permission(
+                key: self::PERMISSION_VIEW_RUNS,
+                label: 'View runs',
+                info: 'Read the pipeline run log and step history.',
+            ),
+        ];
     }
 
     #[Override]
@@ -122,22 +147,40 @@ class Plugin extends BasePlugin
             ->name('pipeline:prune-runs');
     }
 
-    public function getCpNavItem(): NavItem
+    #[Override]
+    public function getCpNavItem(): ?NavItem
     {
+        $user = currentUser();
+        $subnav = [];
+
+        if ($user === null || $user->can(self::PERMISSION_MANAGE_PIPELINES)) {
+            $subnav['pipelines'] = new NavItem()
+                ->label('Pipelines')
+                ->href('pipeline');
+        }
+
+        if ($user === null || $user->can(self::PERMISSION_VIEW_RUNS)) {
+            $subnav['runs'] = new NavItem()
+                ->label('Runs')
+                ->href('pipeline/runs');
+        }
+
+        if ($user === null || $user->isAdmin()) {
+            $subnav['settings'] = new NavItem()
+                ->label('Settings')
+                ->href('pipeline/settings');
+        }
+
+        if ($subnav === []) {
+            return null;
+        }
+
+        $first = array_first($subnav);
+
         return new NavItem()
             ->label('Pipeline')
-            ->href('pipeline')
+            ->href($first->href)
             ->icon($this->cpNavIconPath())
-            ->subnav([
-                'pipelines' => new NavItem()
-                    ->label('Pipelines')
-                    ->href('pipeline'),
-                'runs' => new NavItem()
-                    ->label('Runs')
-                    ->href('pipeline/runs'),
-                'settings' => new NavItem()
-                    ->label('Settings')
-                    ->href('pipeline/settings'),
-            ]);
+            ->subnav($subnav);
     }
 }

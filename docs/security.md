@@ -6,7 +6,7 @@ Twig is the only code typed into the control panel, and it is always sandboxed, 
 
 The allowed tags, filters and methods come from Craft's `craft.twig-sandbox` config, which the whole site shares. A site that loosens it also loosens pipelines.
 
-To verify before release: the default policy doesn't let a template save or delete elements, read environment variables or reach the database.
+Verified by integration tests: the default policy blocks saving or deleting elements, reading environment variables or Craft config, querying the database, unsafe tags (`include`, `source`), and re-rendering step output or entry data as Twig.
 
 ## Agent output
 
@@ -22,12 +22,12 @@ Auto-publish is safe only when the pipeline's input comes from trusted people.
 
 ## Permissions
 
-| Permission       | Allows                       |
-| :--------------- | :--------------------------- |
-| Manage pipelines | Create, edit, enable and run |
-| View runs        | Read the run log             |
+| Permission | Key | Allows |
+| :--------- | :-- | :----- |
+| Manage pipelines | `pipeline:managePipelines` | Create, edit, enable, pause, delete, run, dry-run and retry pipelines |
+| View runs | `pipeline:viewRuns` | Read the run log and step history |
 
-Both are admin only by default. Someone who can manage pipelines can change any content the steps reach, and can send content to outside URLs or by email, so it is a highly trusted permission.
+Both are admin only by default, and plugin settings (`pipeline/settings`) are admin only. Someone who can manage pipelines can change any content the steps reach, and can send content to outside URLs or by email, so it is a highly trusted permission.
 
 ## Secrets and logs
 

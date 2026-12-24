@@ -10,42 +10,46 @@
             @if ($run->dryRun)
                 <craft-badge fill="gray">Dry run</craft-badge>
             @endif
-            <a href="{{ $pipelineUrl }}" class="pline-edit-link">Edit {{ $run->pipeline->name ?? 'pipeline' }}</a>
-        </div>
-
-        <div class="pline-run-actions">
-            <form method="post" action="{{ $retryUrl }}" class="pline-inline-form">
-                {!! Html::csrfInput() !!}
-                <input type="hidden" name="mode" value="all">
-                <craft-button
-                    type="submit"
-                    variant="outline"
-                    size="small"
-                    @disabled(!$canRetry)
-                    @if ($retryDisabledReason !== null) title="{{ $retryDisabledReason }}" @endif
-                >
-                    Retry all
-                </craft-button>
-            </form>
-
-            @if ($run->status->value === 'failed')
-                <form method="post" action="{{ $retryUrl }}" class="pline-inline-form">
-                    {!! Html::csrfInput() !!}
-                    <input type="hidden" name="mode" value="failed">
-                    <craft-button
-                        type="submit"
-                        variant="primary"
-                        size="small"
-                        @disabled(!$canRetryFromFailed)
-                        @if (!$canRetryFromFailed)
-                            title="{{ $retryDisabledReason ?? 'Failed step no longer exists in the pipeline.' }}"
-                        @endif
-                    >
-                        Retry from failed step
-                    </craft-button>
-                </form>
+            @if ($canManage)
+                <a href="{{ $pipelineUrl }}" class="pline-edit-link">Edit {{ $run->pipeline->name ?? 'pipeline' }}</a>
             @endif
         </div>
+
+        @if ($canManage)
+            <div class="pline-run-actions">
+                <form method="post" action="{{ $retryUrl }}" class="pline-inline-form">
+                    {!! Html::csrfInput() !!}
+                    <input type="hidden" name="mode" value="all">
+                    <craft-button
+                        type="submit"
+                        variant="outline"
+                        size="small"
+                        @disabled(!$canRetry)
+                        @if ($retryDisabledReason !== null) title="{{ $retryDisabledReason }}" @endif
+                    >
+                        Retry all
+                    </craft-button>
+                </form>
+
+                @if ($run->status->value === 'failed')
+                    <form method="post" action="{{ $retryUrl }}" class="pline-inline-form">
+                        {!! Html::csrfInput() !!}
+                        <input type="hidden" name="mode" value="failed">
+                        <craft-button
+                            type="submit"
+                            variant="primary"
+                            size="small"
+                            @disabled(!$canRetryFromFailed)
+                            @if (!$canRetryFromFailed)
+                                title="{{ $retryDisabledReason ?? 'Failed step no longer exists in the pipeline.' }}"
+                            @endif
+                        >
+                            Retry from failed step
+                        </craft-button>
+                    </form>
+                @endif
+            </div>
+        @endif
     </div>
 
     @if ($run->error)
@@ -57,7 +61,13 @@
     <dl class="pline-meta-grid">
         <div class="pline-meta-item">
             <dt>Pipeline</dt>
-            <dd><a href="{{ $pipelineUrl }}">{{ $run->pipeline->name ?? '—' }}</a></dd>
+            <dd>
+                @if ($canManage)
+                    <a href="{{ $pipelineUrl }}">{{ $run->pipeline->name ?? '—' }}</a>
+                @else
+                    {{ $run->pipeline->name ?? '—' }}
+                @endif
+            </dd>
         </div>
         <div class="pline-meta-item">
             <dt>Trigger</dt>
