@@ -20,7 +20,6 @@ final readonly class RunFilters
         public ?RunStatus $status = null,
         public ?string $from = null,
         public ?string $to = null,
-        public ?string $search = null,
     ) {}
 
     public static function fromRequest(Request $request): self
@@ -36,7 +35,6 @@ final readonly class RunFilters
             status: $status,
             from: self::trimmedQuery($request, 'from'),
             to: self::trimmedQuery($request, 'to'),
-            search: self::trimmedQuery($request, 'search'),
         );
     }
 
@@ -49,21 +47,10 @@ final readonly class RunFilters
 
     public function hasAny(): bool
     {
-        return (
-            $this->pipelineId !== null
-            || $this->status !== null
-            || $this->from !== null
-            || $this->to !== null
-            || $this->search !== null
-        );
+        return $this->pipelineId !== null || $this->status !== null || $this->from !== null || $this->to !== null;
     }
 
-    public function hasBarFilters(): bool
-    {
-        return $this->pipelineId !== null || $this->from !== null || $this->to !== null;
-    }
-
-    /** @return array{pipeline: ?int, status: ?string, from: ?string, to: ?string, search: ?string} */
+    /** @return array{pipeline: ?int, status: ?string, from: ?string, to: ?string} */
     public function toViewArray(): array
     {
         return [
@@ -71,7 +58,6 @@ final readonly class RunFilters
             'status' => $this->status?->value,
             'from' => $this->from,
             'to' => $this->to,
-            'search' => $this->search,
         ];
     }
 
