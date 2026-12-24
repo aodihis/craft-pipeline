@@ -1,11 +1,11 @@
 {
   "resources/js/pipeline.ts": {
-    "file": "assets/pipeline-D-7hbAHg.js",
+    "file": "assets/pipeline-BKJfw_V4.js",
     "name": "pipeline",
     "src": "resources/js/pipeline.ts",
     "isEntry": true,
     "css": [
-      "assets/pipeline-R-ZdscoX.css"
+      "assets/pipeline-CPOlSmJt.css"
     ]
   }
 }

@@ -439,7 +439,9 @@ const modalOptions = computed(() => {
   }
 
   const source =
-    filterModal.value === "sections" ? props.sections : availableEntryTypes(selectedTrigger.value);
+    filterModal.value === "sections"
+      ? selectableTriggerSections(selectedTrigger.value)
+      : availableEntryTypes(selectedTrigger.value);
 
   const query = filterSearch.value.trim().toLowerCase();
 
@@ -562,13 +564,103 @@ function nodeServerError(kind: "steps" | "triggers", index: number): string | nu
   return null;
 }
 
+const isNameMissing = computed(() => pipeline.name.trim() === "");
+
+const saveDisabledReason = computed(() => {
+  if (saving.value) {
+    return null;
+  }
+
+  if (isNameMissing.value) {
+    return "Enter a pipeline name";
+  }
+
+  if (!pipeline.triggers.every((trigger) => triggerStatus(trigger) === "ok")) {
+    return "Finish configuring all triggers";
+  }
+
+  if (attention.value > 0) {
+    return "Finish setting up all steps";
+  }
+
+  return null;
+});
+
 const canSave = computed(
   () =>
     !saving.value &&
-    pipeline.name.trim() !== "" &&
+    !isNameMissing.value &&
     attention.value === 0 &&
     pipeline.triggers.every((trigger) => triggerStatus(trigger) === "ok"),
 );
+
+/**
+ * Returns whether a required step field is missing or invalid.
+ */
+function isFieldMissing(step: Step, field: Field): boolean {
+  if (
+    step.type === "loopStart" &&
+    field.key === "maxIterations" &&
+    hasSettingValue(step, field.key)
+  ) {
+    const raw = String(step.settings.maxIterations).trim();
+
+    return !/^\d+$/.test(raw) || Number(raw) <= 0;
+  }
+
+  return !field.optional && !hasSettingValue(step, field.key);
+}
+
+/**
+ * Returns whether a Find entries step has a missing or invalid limit.
+ */
+function isFindEntriesLimitMissing(step: Step): boolean {
+  const limit = Number(step.settings.limit);
+
+  return !Number.isInteger(limit) || limit <= 0;
+}
+
+/**
+ * Returns whether a Create entry step requires a title and does not have one yet.
+ */
+function isCreateEntryTitleMissing(step: Step): boolean {
+  if (step.type !== "createEntry") {
+    return false;
+  }
+
+  const entryType = createEntryType(step);
+
+  return entryType !== null && entryType.hasTitleField !== false && !hasSettingValue(step, "title");
+}
+
+/**
+ * Returns sections eligible for a trigger (excluding Single sections for entryCreated).
+ */
+function selectableTriggerSections(trigger: Trigger): SectionOption[] {
+  return trigger.type === "entryCreated"
+    ? props.sections.filter((section) => section.type !== "single")
+    : props.sections;
+}
+
+/**
+ * Removes Single sections when a trigger switches to entryCreated.
+ */
+function onTriggerTypeChange(trigger: Trigger): void {
+  if (trigger.type !== "entryCreated") {
+    return;
+  }
+
+  const allowed = new Set(selectableTriggerSections(trigger).map((section) => section.id));
+  const filtered = trigger.settings.sections.filter((id) => allowed.has(id));
+
+  if (filtered.length !== trigger.settings.sections.length) {
+    trigger.settings.sections = filtered;
+
+    const validTypes = new Set(availableEntryTypes(trigger).map((type) => type.id));
+
+    trigger.settings.entryTypes = trigger.settings.entryTypes.filter((id) => validTypes.has(id));
+  }
+}
 
 const selectedHandleError = computed(() =>
   selectedStep.value ? handleError(selectedStep.value) : null,
@@ -1275,7 +1367,13 @@ function findOptionByRef<T extends Option>(options: T[], value: unknown): T | nu
  * Returns the selected section option for an entry write step.
  */
 function createEntrySection(step: Step): SectionOption | null {
-  return findOptionByRef(props.sections, step.settings.section);
+  const section = findOptionByRef(props.sections, step.settings.section);
+
+  if (step.type === "createEntry" && section?.type === "single") {
+    return null;
+  }
+
+  return section;
 }
 
 /**
@@ -2010,7 +2108,12 @@ async function runDryRun(): Promise<void> {
     <Head :title="pipeline.name.trim() || 'New pipeline'" />
     <div class="bar">
       <div class="bar-main">
-        <craft-input v-model="pipeline.name" class="name" placeholder="Pipeline name" />
+        <craft-input
+          v-model="pipeline.name"
+          class="name"
+          :class="{ 'is-missing': isNameMissing }"
+          placeholder="Pipeline name"
+        />
         <div class="controls">
           <label class="enabled">
             <craft-switch
@@ -2025,6 +2128,7 @@ async function runDryRun(): Promise<void> {
               variant="primary"
               class="save-pipeline"
               :disabled="!canSave"
+              :title="saveDisabledReason ?? undefined"
               @click="savePipeline"
             >
               {{ saving ? "Saving..." : "Save" }}
@@ -2277,7 +2381,12 @@ async function runDryRun(): Promise<void> {
                 {{ selectedTriggerServerError }}
               </p>
               <craft-field label="Runs when">
-                <select slot="input" v-model="selectedTrigger.type" class="native">
+                <select
+                  slot="input"
+                  v-model="selectedTrigger.type"
+                  class="native"
+                  @change="onTriggerTypeChange(selectedTrigger)"
+                >
                   <option v-for="trigger in triggers" :key="trigger.value" :value="trigger.value">
                     {{ trigger.label }}
                   </option>
@@ -2285,7 +2394,11 @@ async function runDryRun(): Promise<void> {
               </craft-field>
               <template v-if="isEntryTrigger(selectedTrigger.type)">
                 <craft-field label="Sections" required>
-                  <div slot="input" class="filter-summary">
+                  <div
+                    slot="input"
+                    class="filter-summary"
+                    :class="{ 'is-missing': selectedTrigger.settings.sections.length === 0 }"
+                  >
                     <div v-if="selectedTrigger.settings.sections.length > 0" class="chips">
                       <craft-badge
                         v-for="section in selectedOptions(
@@ -2382,6 +2495,7 @@ async function runDryRun(): Promise<void> {
                     slot="input"
                     v-model="selectedTrigger.settings.runAt"
                     class="native-input"
+                    :class="{ 'is-missing': selectedTrigger.settings.runAt.trim() === '' }"
                     type="datetime-local"
                   />
                 </craft-field>
@@ -2407,6 +2521,11 @@ async function runDryRun(): Promise<void> {
                     slot="input"
                     v-model.number="selectedTrigger.settings.dayOfMonth"
                     class="native-input"
+                    :class="{
+                      'is-missing':
+                        selectedTrigger.settings.dayOfMonth < 1 ||
+                        selectedTrigger.settings.dayOfMonth > 31,
+                    }"
                     type="number"
                     min="1"
                     max="31"
@@ -2425,6 +2544,7 @@ async function runDryRun(): Promise<void> {
                     slot="input"
                     v-model="selectedTrigger.settings.time"
                     class="native-input"
+                    :class="{ 'is-missing': selectedTrigger.settings.time.trim() === '' }"
                     type="time"
                   />
                 </craft-field>
@@ -2437,6 +2557,7 @@ async function runDryRun(): Promise<void> {
                   <craft-input
                     slot="input"
                     v-model="selectedTrigger.settings.cron"
+                    :class="{ 'is-missing': selectedTrigger.settings.cron.trim() === '' }"
                     placeholder="0 9 * * *"
                   />
                 </craft-field>
@@ -2467,7 +2588,10 @@ async function runDryRun(): Promise<void> {
               </p>
               <template v-if="selectedStep.type === 'findEntries'">
                 <dl class="entry-summary">
-                  <div class="entry-summary-row">
+                  <div
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': isFindEntriesLimitMissing(selectedStep) }"
+                  >
                     <dt>Limit</dt>
                     <dd>
                       <template v-if="stringSetting(selectedStep, 'limit') !== ''">
@@ -2522,7 +2646,11 @@ async function runDryRun(): Promise<void> {
               </template>
               <template v-if="isEntryWriteStep(selectedStep)">
                 <dl class="entry-summary">
-                  <div v-if="selectedStep.type === 'updateEntry'" class="entry-summary-row">
+                  <div
+                    v-if="selectedStep.type === 'updateEntry'"
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': !hasSettingValue(selectedStep, 'entry') }"
+                  >
                     <dt>Entry ID</dt>
                     <dd>
                       <template v-if="stringSetting(selectedStep, 'entry').trim() !== ''">
@@ -2531,7 +2659,14 @@ async function runDryRun(): Promise<void> {
                       <span v-else class="hint">Not set</span>
                     </dd>
                   </div>
-                  <div class="entry-summary-row">
+                  <div
+                    class="entry-summary-row"
+                    :class="{
+                      'is-missing':
+                        selectedStep.type === 'createEntry' &&
+                        (!createEntrySection(selectedStep) || !createEntryType(selectedStep)),
+                    }"
+                  >
                     <dt>Destination</dt>
                     <dd>
                       <template
@@ -2553,9 +2688,21 @@ async function runDryRun(): Promise<void> {
                     <dt>Save</dt>
                     <dd>{{ entrySaveSummary(selectedStep) }}</dd>
                   </div>
-                  <div v-if="stringSetting(selectedStep, 'title')" class="entry-summary-row">
+                  <div
+                    v-if="
+                      stringSetting(selectedStep, 'title') ||
+                      isCreateEntryTitleMissing(selectedStep)
+                    "
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': isCreateEntryTitleMissing(selectedStep) }"
+                  >
                     <dt>Title</dt>
-                    <dd>{{ stringSetting(selectedStep, "title") }}</dd>
+                    <dd>
+                      <template v-if="stringSetting(selectedStep, 'title')">
+                        {{ stringSetting(selectedStep, "title") }}
+                      </template>
+                      <span v-else class="hint">Not set</span>
+                    </dd>
                   </div>
                   <div class="entry-summary-row">
                     <dt>Fields</dt>
@@ -2595,7 +2742,10 @@ async function runDryRun(): Promise<void> {
                     <dt>Output</dt>
                     <dd>{{ agentOutputSummary(selectedStep) }}</dd>
                   </div>
-                  <div class="entry-summary-row">
+                  <div
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': !hasSettingValue(selectedStep, 'prompt') }"
+                  >
                     <dt>Prompt</dt>
                     <dd>
                       <template v-if="stringSetting(selectedStep, 'prompt').trim() !== ''">
@@ -2620,7 +2770,10 @@ async function runDryRun(): Promise<void> {
                     <dt>Method</dt>
                     <dd>{{ stringSetting(selectedStep, "method").toUpperCase() || "GET" }}</dd>
                   </div>
-                  <div class="entry-summary-row">
+                  <div
+                    class="entry-summary-row"
+                    :class="{ 'is-missing': !hasSettingValue(selectedStep, 'url') }"
+                  >
                     <dt>URL</dt>
                     <dd>
                       <template v-if="stringSetting(selectedStep, 'url').trim() !== ''">
@@ -2663,7 +2816,12 @@ async function runDryRun(): Promise<void> {
                   Configure
                 </craft-button>
               </template>
-              <div v-for="field in fieldsFor(selectedStep)" :key="field.key" class="setting">
+              <div
+                v-for="field in fieldsFor(selectedStep)"
+                :key="field.key"
+                class="setting"
+                :class="{ 'is-missing': isFieldMissing(selectedStep, field) }"
+              >
                 <craft-field
                   :label="field.label"
                   :required="!field.optional"
@@ -3290,6 +3448,27 @@ async function runDryRun(): Promise<void> {
   color: var(--c-color-danger-on-quiet);
   background: var(--c-color-danger-fill-quiet);
   border-radius: 6px;
+}
+
+.name.is-missing,
+.setting.is-missing craft-input,
+.setting.is-missing craft-textarea,
+.native-input.is-missing,
+craft-input.is-missing {
+  border-radius: var(--c-radius-md);
+  outline: 1.5px solid var(--c-color-warning-fill-loud);
+}
+
+.filter-summary.is-missing,
+.entry-summary-row.is-missing {
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--c-color-warning-fill-loud);
+}
+
+.filter-summary.is-missing .hint,
+.entry-summary-row.is-missing .hint {
+  color: var(--c-color-warning-on-quiet);
 }
 
 .setting {

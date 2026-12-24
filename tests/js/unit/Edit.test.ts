@@ -1572,4 +1572,50 @@ describe("Edit page", () => {
       expect.any(Object),
     );
   });
+
+  it("highlights missing required fields and excludes Single sections from entryCreated triggers", async () => {
+    const sections = [
+      { id: 1, name: "Blog", handle: "blog", type: "channel" as const, entryTypeIds: [10] },
+      { id: 2, name: "Homepage", handle: "homepage", type: "single" as const, entryTypeIds: [20] },
+    ];
+
+    const entryTypes = [
+      { id: 10, name: "Post", handle: "post" },
+      { id: 20, name: "Home", handle: "home" },
+    ];
+
+    const wrapper = mount(Edit, {
+      props: { ...props, sections, entryTypes },
+    });
+
+    expect(wrapper.get(".name").classes()).toContain("is-missing");
+    await enter(wrapper.get(".name"), "Valid name");
+    expect(wrapper.get(".name").classes()).not.toContain("is-missing");
+
+    await wrapper.get(".node.trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("entrySaved");
+    expect(wrapper.get(".filter-summary").classes()).toContain("is-missing");
+
+    await wrapper.get(".choose-sections").trigger("click");
+    expect(wrapper.findAll(".filter-modal .choice").map((node) => node.text())).toEqual([
+      "Blog",
+      "Homepage",
+    ]);
+    await wrapper.findAll('.filter-modal input[type="checkbox"]')[1].setValue(true);
+    await wrapper.get(".filter-modal .modal-apply").trigger("click");
+    expect(wrapper.get(".filter-summary").classes()).not.toContain("is-missing");
+
+    await wrapper.get(".inspector select.native").setValue("entryCreated");
+    expect(wrapper.get(".filter-summary").classes()).toContain("is-missing");
+
+    await wrapper.get(".choose-sections").trigger("click");
+    expect(wrapper.findAll(".filter-modal .choice").map((node) => node.text())).toEqual(["Blog"]);
+    await wrapper.get(".filter-modal .modal-cancel").trigger("click");
+
+    await addStep(wrapper, 0, "Transform");
+    expect(wrapper.get(".setting").classes()).toContain("is-missing");
+
+    await enter(wrapper.get(".setting craft-textarea"), "Hello");
+    expect(wrapper.get(".setting").classes()).not.toContain("is-missing");
+  });
 });

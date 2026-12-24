@@ -507,6 +507,7 @@ function apply(): void {
               <input
                 v-model="draftUrl"
                 class="native-input full-input http-url-input"
+                :class="{ 'is-missing': draftUrl.trim() === '' }"
                 type="text"
                 placeholder="https://api.example.com/items/{{ entry.id }}"
                 @focus="activeTextField = 'url'"
@@ -1203,6 +1204,10 @@ function apply(): void {
   background: var(--c-surface-raised);
   border: 1px solid var(--c-color-border-quiet);
   border-radius: 6px;
+}
+
+.is-missing {
+  border-color: var(--c-color-warning-fill-loud);
 }
 
 .modal-footer {

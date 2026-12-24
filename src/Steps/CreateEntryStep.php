@@ -10,6 +10,7 @@ use aodihis\craftpipeline\Services\EntryWriter;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Section\Data\Section;
+use CraftCms\Cms\Section\Enums\SectionType;
 use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
@@ -87,6 +88,10 @@ final class CreateEntryStep implements Step
 
         if ($section === null) {
             throw new InvalidArgumentException('Section is required and must exist.');
+        }
+
+        if ($section->type === SectionType::Single) {
+            throw new InvalidArgumentException('Cannot create an entry in a Single section.');
         }
 
         return $section;

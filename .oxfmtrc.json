@@ -1,4 +1,12 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["public/build", "docs", "tools", "vendor", "node_modules", "package-lock.json"]
+  "ignorePatterns": [
+    "public/build",
+    "docs",
+    "tools",
+    "vendor",
+    "node_modules",
+    "package-lock.json",
+    ".github/workflows/pullfrog.yml"
+  ]
 }

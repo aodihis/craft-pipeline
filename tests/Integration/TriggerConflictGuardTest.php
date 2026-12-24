@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
+use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
+use aodihis\craftpipeline\Steps\CreateEntryStep;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
@@ -357,4 +361,72 @@ it('returns a validation error on steps when SavePipelineController rejects a tr
     }
 
     expect($failed)->toBeTrue();
+});
+
+it('rejects Single sections on entryCreated triggers and createEntry steps', function (): void {
+    $type = new EntryType(['name' => 'Homepage', 'handle' => 'homepageSingle']);
+    EntryTypes::saveEntryType($type);
+
+    $siteId = Sites::getPrimarySite()->id;
+
+    $single = new Section([
+        'name' => 'Homepage',
+        'handle' => 'homepageSingle',
+        'type' => SectionType::Single,
+        'siteSettings' => [
+            $siteId => new SectionSiteSettings([
+                'siteId' => $siteId,
+                'enabledByDefault' => true,
+                'hasUrls' => false,
+            ]),
+        ],
+    ]);
+
+    $single->setEntryTypes([$type]);
+    Sections::saveSection($single);
+
+    $described = collect(app(EditorOptions::class)->sections())->firstWhere('id', $single->id);
+
+    expect($described['type'])->toBe('single');
+
+    $pipelines = app(Pipelines::class);
+
+    expect(static fn() => $pipelines->save(null, [
+        'name' => 'Single created trigger',
+        'enabled' => true,
+        'triggers' => [
+            ['type' => 'entryCreated', 'settings' => ['sections' => [$single->id]]],
+        ],
+        'steps' => [],
+    ]))
+        ->toThrow(InvalidArgumentException::class, 'Single section "Homepage" cannot use the "entryCreated" trigger.');
+
+    expect(static fn() => $pipelines->save(null, [
+        'name' => 'Single create step',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            ['handle' => 'make_home', 'type' => 'createEntry', 'settings' => ['section' => $single->id]],
+        ],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Step "make_home" cannot create an entry in Single section "Homepage".',
+        );
+
+    expect(static fn() => app(CreateEntryStep::class)->run(new RunContext(TriggerType::Manual), [
+        'section' => $single->id,
+        'title' => 'Nope',
+    ]))->toThrow(InvalidArgumentException::class, 'Cannot create an entry in a Single section.');
+
+    $allowed = $pipelines->save(null, [
+        'name' => 'Single saved trigger',
+        'enabled' => true,
+        'triggers' => [
+            ['type' => 'entrySaved', 'settings' => ['sections' => [$single->id]]],
+        ],
+        'steps' => [],
+    ]);
+
+    expect($allowed->id)->not->toBeNull();
 });

@@ -8,6 +8,7 @@ export interface Option {
 }
 
 export interface SectionOption extends Option {
+  type?: "single" | "channel" | "structure";
   entryTypeIds?: number[];
 }
 
@@ -138,8 +139,14 @@ function resolveId<T extends Option>(options: T[], value: unknown): number | nul
     : null;
 }
 
+const selectableSections = computed(() =>
+  props.stepType === "createEntry"
+    ? props.sections.filter((section) => section.type !== "single")
+    : props.sections,
+);
+
 const selectedSection = computed(
-  () => props.sections.find((section) => section.id === draftSectionId.value) ?? null,
+  () => selectableSections.value.find((section) => section.id === draftSectionId.value) ?? null,
 );
 
 const availableEntryTypes = computed(() => {
@@ -164,8 +171,8 @@ const filteredSections = computed(() => {
   const query = sectionSearch.value.trim().toLowerCase();
 
   return query === ""
-    ? props.sections
-    : props.sections.filter((section) => section.name.toLowerCase().includes(query));
+    ? selectableSections.value
+    : selectableSections.value.filter((section) => section.name.toLowerCase().includes(query));
 });
 
 const filteredEntryTypes = computed(() => {
@@ -249,7 +256,7 @@ watch(
       typeof props.settings.entry === "string" || typeof props.settings.entry === "number"
         ? String(props.settings.entry)
         : "";
-    draftSectionId.value = resolveId(props.sections, props.settings.section);
+    draftSectionId.value = resolveId(selectableSections.value, props.settings.section);
     draftEntryTypeId.value = resolveId(availableEntryTypes.value, props.settings.entryType);
     draftAuthorId.value = resolveId(props.authors, props.settings.authorId);
     draftPublish.value = props.settings.publish === true;
@@ -738,6 +745,7 @@ function apply(): void {
               <input
                 v-model="draftEntryId"
                 class="native-input mapping-input entry-id-input"
+                :class="{ 'is-missing': draftEntryId.trim() === '' }"
                 type="text"
                 required
                 placeholder="{{ entry.id }}"
@@ -758,7 +766,10 @@ function apply(): void {
               placeholder="Search sections"
               aria-label="Search sections"
             />
-            <div class="picker-list">
+            <div
+              class="picker-list"
+              :class="{ 'is-missing': stepType === 'createEntry' && draftSectionId === null }"
+            >
               <label
                 v-for="section in filteredSections"
                 :key="section.id"
@@ -788,7 +799,10 @@ function apply(): void {
                 placeholder="Search entry types"
                 aria-label="Search entry types"
               />
-              <div class="picker-list">
+              <div
+                class="picker-list"
+                :class="{ 'is-missing': stepType === 'createEntry' && draftEntryTypeId === null }"
+              >
                 <label
                   v-for="entryType in filteredEntryTypes"
                   :key="entryType.id"
@@ -901,6 +915,7 @@ function apply(): void {
             <input
               v-model="draftTitle"
               class="native-input mapping-input entry-title-input"
+              :class="{ 'is-missing': stepType === 'createEntry' && draftTitle.trim() === '' }"
               type="text"
               placeholder="{{ entry.title }}"
             />
@@ -1732,6 +1747,10 @@ function apply(): void {
     calc(100% - 0.8rem) center;
   background-size: 0.3rem 0.3rem;
   background-repeat: no-repeat;
+}
+
+.is-missing {
+  border-color: var(--c-color-warning-fill-loud);
 }
 
 .modal-footer {

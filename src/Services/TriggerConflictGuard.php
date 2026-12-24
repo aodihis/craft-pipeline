@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline\Services;
 use aodihis\craftpipeline\Data\EntryTriggerScope;
 use aodihis\craftpipeline\Data\EntryWriteScope;
 use aodihis\craftpipeline\Data\PipelineDefinition;
+use aodihis\craftpipeline\Data\SingleSectionGuard;
 use aodihis\craftpipeline\Models\Pipeline;
 use Illuminate\Container\Attributes\Scoped;
 
@@ -19,6 +20,12 @@ final class TriggerConflictGuard
     /** @return array{key: string, message: string}|null */
     public function findConflict(PipelineDefinition $definition, ?int $ignorePipelineId = null): ?array
     {
+        $singleError = SingleSectionGuard::validate($definition);
+
+        if ($singleError !== null) {
+            return $singleError;
+        }
+
         $triggers = EntryTriggerScope::fromArray($definition->triggers);
         $writes = EntryWriteScope::forSteps($definition->steps, $triggers);
         $self = $this->firstOverlap($writes, $triggers);
