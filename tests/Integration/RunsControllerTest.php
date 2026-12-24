@@ -64,7 +64,7 @@ function query_runs_index(array $query = []): array
     return extract_runs_ui($response);
 }
 
-it('renders the runs index as a Craft admin table with columns, status filter and pagination', function (): void {
+it('renders the runs index as a Craft admin table with columns and pagination', function (): void {
     $alpha = Pipeline::query()->create(['name' => 'Alpha', 'enabled' => true, 'steps' => []]);
     $alphaTrigger = $alpha->triggers()->create(['type' => TriggerType::Manual]);
 
@@ -115,14 +115,14 @@ it('renders the runs index as a Craft admin table with columns, status filter an
         ->and($table['rows'][1]['duration'])
         ->toBe('5.00 s')
         ->and($table['searchable'])
-        ->toBeTrue()
+        ->toBeFalse()
         ->and($table['statusFilterOptions'])
-        ->toHaveCount(5)
+        ->toBeEmpty()
         ->and($table['pagination']['total'])
         ->toBe(2);
 });
 
-it('filters runs by pipeline, status, date range and search', function (): void {
+it('filters runs by pipeline, status and date range', function (): void {
     $alpha = Pipeline::query()->create(['name' => 'Alpha', 'enabled' => true, 'steps' => []]);
     $alphaTrigger = $alpha->triggers()->create(['type' => TriggerType::Manual]);
 
@@ -168,20 +168,6 @@ it('filters runs by pipeline, status, date range and search', function (): void 
     ]);
 
     expect($byDate['table']['rows'])->toHaveCount(1)->and($byDate['table']['rows'][0]['id'])->toBe($recentFailure->id);
-
-    $bySearch = query_runs_index(['search' => 'Timeout']);
-
-    expect($bySearch['table']['rows'])
-        ->toHaveCount(1)
-        ->and($bySearch['table']['rows'][0]['id'])
-        ->toBe($recentFailure->id);
-
-    $byIdSearch = query_runs_index(['search' => '#' . $oldSuccess->id]);
-
-    expect($byIdSearch['table']['rows'])
-        ->toHaveCount(1)
-        ->and($byIdSearch['table']['rows'][0]['id'])
-        ->toBe($oldSuccess->id);
 
     $empty = query_runs_index(['status' => 'queued']);
 

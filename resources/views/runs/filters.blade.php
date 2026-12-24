@@ -1,11 +1,4 @@
 <form method="get" action="{{ $indexUrl }}" class="pline-run-filters">
-    @if ($filters['status'] !== null)
-        <input type="hidden" name="status" value="{{ $filters['status'] }}">
-    @endif
-    @if ($filters['search'] !== null)
-        <input type="hidden" name="search" value="{{ $filters['search'] }}">
-    @endif
-
     <div class="pline-filter-field">
         <label for="pline-filter-pipeline">Pipeline</label>
         <select id="pline-filter-pipeline" name="pipeline" class="pline-select">
@@ -13,6 +6,18 @@
             @foreach ($pipelines as $pipeline)
                 <option value="{{ $pipeline->id }}" @selected($filters['pipeline'] === $pipeline->id)>
                     {{ $pipeline->name }}
+                </option>
+            @endforeach
+        </select>
+    </div>
+
+    <div class="pline-filter-field">
+        <label for="pline-filter-status">Status</label>
+        <select id="pline-filter-status" name="status" class="pline-select">
+            <option value="">All statuses</option>
+            @foreach ($statuses as $status)
+                <option value="{{ $status->value }}" @selected($filters['status'] === $status->value)>
+                    {{ $status->label() }}
                 </option>
             @endforeach
         </select>
@@ -29,10 +34,10 @@
     </div>
 
     <div class="pline-filter-actions">
-        <craft-button type="submit" variant="primary" size="small">Filter</craft-button>
         @if ($hasFilters)
-            <a href="{{ $indexUrl }}" class="pline-reset-link">Reset</a>
+            <a href="{{ $indexUrl }}" class="pline-btn pline-btn--secondary">Reset</a>
         @endif
+        <button type="submit" class="pline-btn pline-btn--primary">Apply filters</button>
     </div>
 </form>
 
@@ -52,10 +57,10 @@
     flex-wrap: wrap;
     align-items: flex-end;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    padding: 0.875rem 1rem;
     background: var(--c-surface-sunken, #f6f8fa);
     border: 1px solid var(--craft-border-color, #d8dee6);
-    border-radius: 6px;
+    border-radius: 8px;
 }
 
 .pline-filter-field {
@@ -73,29 +78,53 @@
 
 .pline-select,
 .pline-input {
-    height: 2rem;
-    padding: 0 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.625rem;
     font-size: 0.875rem;
     background: var(--c-surface-raised, #fff);
     border: 1px solid var(--craft-border-color, #d0d7de);
-    border-radius: 4px;
+    border-radius: 6px;
     color: inherit;
 }
 
 .pline-filter-actions {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem;
     margin-inline-start: auto;
 }
 
-.pline-reset-link {
+.pline-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.25rem;
+    padding: 0 1rem;
     font-size: 0.875rem;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid transparent;
     text-decoration: none;
-    color: var(--c-text-muted, #57606a);
+    cursor: pointer;
+    white-space: nowrap;
 }
 
-.pline-reset-link:hover {
-    text-decoration: underline;
+.pline-btn--primary {
+    background: var(--c-accent, #2563eb);
+    color: #fff;
+}
+
+.pline-btn--primary:hover {
+    filter: brightness(0.95);
+}
+
+.pline-btn--secondary {
+    background: var(--c-surface-raised, #fff);
+    border-color: var(--craft-border-color, #d0d7de);
+    color: inherit;
+}
+
+.pline-btn--secondary:hover {
+    background: var(--c-surface-hover, #f3f4f6);
 }
 </style>

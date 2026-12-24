@@ -38,8 +38,9 @@ final class RunsController
             'pipeline/runs/filters',
             [
                 'pipelines' => $pipelines->all(),
+                'statuses' => RunStatus::cases(),
                 'filters' => $filters->toViewArray(),
-                'hasFilters' => $filters->hasBarFilters(),
+                'hasFilters' => $filters->hasAny(),
                 'indexUrl' => Url::cpUrl('pipeline/runs'),
             ],
             templateMode: TemplateMode::Cp,
@@ -81,12 +82,6 @@ final class RunsController
                 'from',
                 'to',
             ]))
-            ->searchable('Search runs…')
-            ->statusFilter(array_map(static fn(RunStatus $case): array => [
-                'value' => $case->value,
-                'label' => $case->label(),
-                'fill' => $case->badgeFill(),
-            ], RunStatus::cases()))
             ->appearance(TableAppearance::Flush)
             ->emptyMessage($filters->hasAny() ? 'No runs match the current filters.' : 'No runs yet.');
     }
