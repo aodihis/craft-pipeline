@@ -1202,6 +1202,89 @@ describe("Edit page", () => {
     expect(wrapper.get(".dry-run .problem").text()).toContain("Could not reach the server");
   });
 
+  it("shows Run now only for manual triggers and posts to runUrl", async () => {
+    document.cookie = "XSRF-TOKEN=abc%3D123";
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 12, status: "queued", dryRun: false }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Pipeline is disabled." }), {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockRejectedValueOnce(new Error("offline"));
+
+    const nonManual = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        runUrl: "/admin/pipeline/7/run",
+        pipeline: {
+          id: 7,
+          name: "Entry only",
+          enabled: true,
+          triggers: [{ id: 1, type: "entrySaved", settings: { sections: [1] } }],
+          steps: [],
+        },
+      },
+    });
+
+    expect(nonManual.find(".run-now-toggle").exists()).toBe(false);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        runUrl: "/admin/pipeline/7/run",
+        dryRunUrl: "/admin/pipeline/7/dry-run",
+        pipeline: {
+          id: 7,
+          name: "Manual one",
+          enabled: true,
+          triggers: [{ id: 1, type: "manual", settings: {} }],
+          steps: [],
+        },
+      },
+    });
+
+    await wrapper.get(".run-now-toggle").trigger("click");
+    await wrapper.get(".run-now input[type='number']").setValue("42");
+    await wrapper.get(".run-now-submit").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/admin/pipeline/7/run",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        headers: expect.objectContaining({
+          "X-XSRF-TOKEN": "abc=123",
+        }),
+        body: JSON.stringify({ entryId: 42 }),
+      }),
+    );
+    expect(wrapper.get(".run-now-queued").text()).toContain("Queued run #12.");
+
+    await wrapper.get(".run-now-submit").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".run-now .problem").text()).toBe("Pipeline is disabled.");
+
+    await wrapper.get(".run-now-submit").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".run-now .problem").text()).toContain("Could not reach the server");
+
+    await wrapper.get(".dry-run-toggle").trigger("click");
+    expect(wrapper.find(".run-now").exists()).toBe(false);
+    expect(wrapper.find(".dry-run").exists()).toBe(true);
+  });
+
   it("sets the browser title via Inertia Head from the pipeline name or falls back to New pipeline", async () => {
     const wrapper = mount(Edit, { props: { ...props, title: null } });
 

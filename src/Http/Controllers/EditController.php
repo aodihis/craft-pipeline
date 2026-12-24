@@ -39,6 +39,7 @@ final class EditController
             'indexUrl' => Url::cpUrl('pipeline'),
             'saveUrl' => $pipeline === null ? Url::cpUrl('pipeline') : Url::cpUrl('pipeline/' . $pipeline->id),
             'deleteUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id),
+            'runUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/run'),
             'dryRunUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/dry-run'),
             'testHttpUrl' => Url::cpUrl('pipeline/test-http'),
             'pipeline' => $pipeline === null

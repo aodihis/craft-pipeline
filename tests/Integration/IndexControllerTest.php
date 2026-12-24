@@ -105,8 +105,63 @@ it('renders the index screen as a Craft UI table with pipelines, statuses and la
         ->toContain('Disabled');
 });
 
+it('shows a play button on the index only for pipelines with a manual trigger', function (): void {
+    $enabled = Pipeline::query()->create(['name' => 'Alpha', 'enabled' => true, 'steps' => []]);
+    $enabled->triggers()->create(['type' => TriggerType::Manual]);
+
+    $nonManual = Pipeline::query()->create(['name' => 'Beta', 'enabled' => true, 'steps' => []]);
+    $nonManual->triggers()->create(['type' => TriggerType::EntrySaved]);
+
+    $disabled = Pipeline::query()->create(['name' => 'Delta', 'enabled' => false, 'steps' => []]);
+    $disabled->triggers()->create(['type' => TriggerType::Manual]);
+
+    $paused = Pipeline::query()->create([
+        'name' => 'Gamma',
+        'enabled' => true,
+        'steps' => [],
+        'pausedAt' => now(),
+        'pausedReason' => 'Cap reached',
+    ]);
+
+    $paused->triggers()->create(['type' => TriggerType::Manual]);
+
+    $response = app(IndexController::class)(app(Pipelines::class));
+
+    $props = new ReflectionClass($response)
+        ->getProperty('inertiaProps')
+        ->getValue($response);
+
+    $rows = $props['ui']->nodes[0]->props['rows'];
+
+    expect($rows[0]['run']['html'])
+        ->toContain(Url::cpUrl('pipeline/' . $enabled->id . '/run'))
+        ->toContain('name="play"')
+        ->not
+        ->toContain('disabled')
+        ->and($rows[1]['run'])
+        ->toBeNull()
+        ->and($rows[2]['run']['html'])
+        ->toContain('disabled')
+        ->toContain('Enable pipeline to run')
+        ->and($rows[3]['run']['html'])
+        ->toContain('disabled')
+        ->toContain('Cap reached');
+});
+
 it('registers the control panel routes', function (): void {
-    foreach (['index', 'store', 'new', 'edit', 'update', 'delete', 'dryRun', 'testHttp', 'runs', 'settings'] as $name) {
+    foreach ([
+        'index',
+        'store',
+        'new',
+        'edit',
+        'update',
+        'delete',
+        'run',
+        'dryRun',
+        'testHttp',
+        'runs',
+        'settings',
+    ] as $name) {
         expect(Route::has("pipeline.{$name}"))->toBeTrue();
     }
 });
@@ -161,6 +216,8 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBe(Url::cpUrl('pipeline'))
         ->and($new['deleteUrl'])
         ->toBeNull()
+        ->and($new['runUrl'])
+        ->toBeNull()
         ->and($new['dryRunUrl'])
         ->toBeNull()
         ->and($new['testHttpUrl'])
@@ -179,6 +236,8 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
         ->and($existing['deleteUrl'])
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
+        ->and($existing['runUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/run'))
         ->and($existing['dryRunUrl'])
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/dry-run'))
         ->and($existing['pipeline']['triggers'][0]['id'])

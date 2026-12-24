@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
+use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Pipelines;
@@ -34,6 +35,7 @@ final class IndexController
                 'lastRun' => $pipeline->latestRun !== null
                     ? ['html' => Html::tag('craft-badge', Html::encode($pipeline->latestRun->status->value))]
                     : null,
+                'run' => self::runButton($pipeline),
                 '_status' => $pipeline->pausedAt !== null ? 'warning' : $pipeline->enabled,
                 '_deleteUrl' => $url,
                 '_deleteConfirmMessage' => 'Are you sure you want to delete “' . $pipeline->name . '”?',
@@ -46,6 +48,7 @@ final class IndexController
                 ['key' => 'trigger', 'label' => 'Trigger'],
                 ['key' => 'status', 'label' => 'Status'],
                 ['key' => 'lastRun', 'label' => 'Last Run'],
+                ['key' => 'run', 'label' => 'Run', 'thin' => true, 'headerSrOnly' => true],
             ])
             ->rows($rows)
             ->searchable()
@@ -74,5 +77,48 @@ final class IndexController
         }
 
         return Html::tag('craft-badge', 'Disabled', ['fill' => 'gray']);
+    }
+
+    /** @return array{html: string}|null */
+    private static function runButton(Pipeline $pipeline): ?array
+    {
+        $hasManual = $pipeline->triggers->contains(
+            static fn(Trigger $trigger): bool => $trigger->type === TriggerType::Manual,
+        );
+
+        if (!$hasManual) {
+            return null;
+        }
+
+        $canRun = $pipeline->enabled && $pipeline->pausedAt === null;
+
+        $title = match (true) {
+            $canRun => 'Run now',
+            $pipeline->pausedAt !== null => $pipeline->pausedReason ?? 'Pipeline is paused',
+            default => 'Enable pipeline to run',
+        };
+
+        $button = Html::tag(
+            'craft-button',
+            Html::tag('craft-icon', '', [
+                'name' => 'play',
+                'label' => 'Run ' . $pipeline->name,
+            ]),
+            [
+                'type' => 'submit',
+                'variant' => 'plain',
+                'size' => 'small',
+                'icon' => true,
+                'disabled' => !$canRun,
+                'title' => $title,
+            ],
+        );
+
+        return [
+            'html' => Html::tag('form', Html::csrfInput() . $button, [
+                'method' => 'post',
+                'action' => Url::cpUrl('pipeline/' . $pipeline->id . '/run'),
+            ]),
+        ];
     }
 }

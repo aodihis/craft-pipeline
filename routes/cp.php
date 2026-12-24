@@ -6,6 +6,7 @@ use aodihis\craftpipeline\Http\Controllers\DeletePipelineController;
 use aodihis\craftpipeline\Http\Controllers\DryRunController;
 use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
+use aodihis\craftpipeline\Http\Controllers\RunPipelineController;
 use aodihis\craftpipeline\Http\Controllers\RunsController;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
 use aodihis\craftpipeline\Http\Controllers\SettingsController;
@@ -27,6 +28,8 @@ Route::get('pipeline/{id}', EditController::class)->whereNumber('id')->name('pip
 Route::put('pipeline/{id}', SavePipelineController::class)->whereNumber('id')->name('pipeline.update');
 
 Route::delete('pipeline/{id}', DeletePipelineController::class)->whereNumber('id')->name('pipeline.delete');
+
+Route::post('pipeline/{id}/run', RunPipelineController::class)->whereNumber('id')->name('pipeline.run');
 
 Route::post('pipeline/{id}/dry-run', DryRunController::class)->whereNumber('id')->name('pipeline.dryRun');
 
