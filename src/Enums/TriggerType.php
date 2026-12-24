@@ -11,4 +11,15 @@ enum TriggerType: string
     case EntryRemoved = 'entryRemoved';
     case Schedule = 'schedule';
     case Manual = 'manual';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::EntryCreated => 'Entry created',
+            self::EntrySaved => 'Entry saved',
+            self::EntryRemoved => 'Entry removed',
+            self::Schedule => 'Schedule',
+            self::Manual => 'Manual',
+        };
+    }
 }

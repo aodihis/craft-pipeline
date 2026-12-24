@@ -83,7 +83,7 @@ it('renders the index screen as a Craft UI table with pipelines, statuses and la
                 'label' => 'Alpha',
                 'url' => Url::cpUrl('pipeline/' . $paused->id),
             ],
-            'trigger' => 'entrySaved, manual',
+            'trigger' => 'Entry saved, Manual',
             '_deleteUrl' => Url::cpUrl('pipeline/' . $paused->id),
         ])
         ->and($table['rows'][0]['_status']['value'])

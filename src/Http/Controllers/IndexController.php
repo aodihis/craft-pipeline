@@ -28,7 +28,7 @@ final class IndexController
                 'name' => ['label' => $pipeline->name, 'url' => $url],
                 'trigger' => $pipeline
                     ->triggers
-                    ->map(static fn(Trigger $trigger): string => $trigger->type->value)
+                    ->map(static fn(Trigger $trigger): string => $trigger->type->label())
                     ->implode(', '),
                 'status' => ['html' => self::statusBadge($pipeline)],
                 'lastRun' => $pipeline->latestRun !== null
