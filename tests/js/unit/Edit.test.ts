@@ -1808,4 +1808,49 @@ describe("Edit page", () => {
       "Could not reach the server to resume the pipeline.",
     );
   });
+
+  it("configures an AI image step and updates its status and inspector summary", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        volumes: [{ id: 3, name: "Generated", handle: "generated" }],
+        aiImage: {
+          defaultProvider: "openai",
+          defaultModel: "gpt-image-1",
+          providers: [
+            {
+              handle: "openai",
+              driver: "openai",
+              missingKey: false,
+              models: [{ value: "gpt-image-1", hint: "Default" }],
+            },
+          ],
+        },
+      },
+    });
+
+    await addStep(wrapper, 0, "AI image");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Craft default (openai)");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Volume root");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("ai-image (auto)");
+
+    await wrapper.get(".configure-ai-image-step").trigger("click");
+    await wrapper.get(".ai-image-prompt-input").setValue("Banner for {{ entry.title }}");
+
+    const modalTabs = wrapper.findAll(".ai-image-step-modal .modal-tab");
+
+    await modalTabs[1].trigger("click");
+    await wrapper.get(".ai-image-volume-select").setValue("generated");
+    await wrapper.get(".ai-image-folder-input").setValue("banners");
+    await wrapper.get(".ai-image-filename-input").setValue("hero");
+    await wrapper.get(".ai-image-format-select").setValue("webp");
+    await wrapper.get(".ai-image-modal-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Generated");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("banners");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("hero.webp");
+  });
 });

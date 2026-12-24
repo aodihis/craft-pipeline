@@ -48,6 +48,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | Create entry | Writes mapped fields to a new entry                               |
 | Update entry | Writes mapped fields to an existing entry                         |
 | Agent        | Sends a prompt through `laravel/ai` and returns structured output |
+| AI image     | Generates an image through `laravel/ai` and saves it as a Craft asset in a chosen volume and optional folder, with configurable filename and format |
 | Transform    | Builds a value with sandboxed Twig                                |
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
@@ -98,6 +99,7 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` |
 | Agent        | `text` (and declared schema fields) |
+| AI image     | `assetId`, `filename`, `volume`, `folder`, `url` |
 | HTTP request | `status`, `body`     |
 
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
@@ -127,7 +129,7 @@ Old runs are pruned after a configurable number of days.
 
 Failed runs aren't retried automatically in v1, because a retry could repeat a write or an email. Operators can trigger a manual retry from a run's detail page (either retrying all steps or resuming from the failed step), which queues a new `Run` record. See [product 0009](product/0009-manual-run-retries.md).
 
-**Dry run** executes a pipeline without entry writes, email or non-GET requests, and shows what would have happened. Agent steps still call the model and cost tokens.
+**Dry run** executes a pipeline without entry writes, asset saves, email or non-GET requests, and shows what would have happened. Agent steps still call the model and cost tokens.
 
 ## Control panel
 

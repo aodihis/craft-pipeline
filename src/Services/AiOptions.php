@@ -10,13 +10,14 @@ use CraftCms\Cms\Ai\Settings as AiSettings;
 use CraftCms\Cms\Support\Env;
 use Illuminate\Container\Attributes\Scoped;
 use Laravel\Ai\AiManager;
+use Laravel\Ai\Contracts\Providers\ImageProvider;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Throwable;
 
 use function CraftCms\Cms\enum_value;
 
 /**
- * Loads Craft's configured text AI providers, models and defaults.
+ * Loads Craft's configured AI providers, models and defaults.
  */
 #[Scoped]
 final class AiOptions
@@ -28,7 +29,7 @@ final class AiOptions
     ) {}
 
     /**
-     * Returns providers, known models and Craft's text defaults for the editor.
+     * Returns providers, known models and Craft's defaults for a modality.
      *
      * @return array{
      *     defaultProvider: string|null,
@@ -41,20 +42,20 @@ final class AiOptions
      *     }>,
      * }
      */
-    public function forEditor(): array
+    public function forEditor(Modality $modality = Modality::Text): array
     {
-        [$defaultProvider, $defaultModel] = $this->defaults();
+        [$defaultProvider, $defaultModel] = $this->defaults($modality);
 
-        $providers = array_map(function (string $handle): array {
+        $providers = array_map(function (string $handle) use ($modality): array {
             $driver = enum_value(config("ai.providers.{$handle}.driver"));
 
             return [
                 'handle' => $handle,
                 'driver' => is_string($driver) ? $driver : null,
                 'missingKey' => $this->ai->missingKey($handle),
-                'models' => $this->models($handle),
+                'models' => $this->models($handle, $modality),
             ];
-        }, $this->ai->providers(Modality::Text));
+        }, $this->ai->providers($modality));
 
         return [
             'defaultProvider' => $defaultProvider,
@@ -64,11 +65,11 @@ final class AiOptions
     }
 
     /**
-     * Resolves a step's provider and model, falling back to Craft's text defaults.
+     * Resolves a step's provider and model, falling back to Craft's defaults.
      *
      * @return array{string|null, string|null}
      */
-    public function resolve(mixed $provider, mixed $model): array
+    public function resolve(mixed $provider, mixed $model, Modality $modality = Modality::Text): array
     {
         $resolvedProvider = $this->trimmed($provider);
         $resolvedModel = $this->trimmed($model);
@@ -77,7 +78,7 @@ final class AiOptions
             return [$resolvedProvider, $resolvedModel];
         }
 
-        [$defaultProvider, $defaultModel] = $this->defaults();
+        [$defaultProvider, $defaultModel] = $this->defaults($modality);
 
         return [$defaultProvider, $defaultProvider !== null ? $resolvedModel ?? $defaultModel : $resolvedModel];
     }
@@ -92,9 +93,9 @@ final class AiOptions
     /**
      * @return array{string|null, string|null}
      */
-    private function defaults(): array
+    private function defaults(Modality $modality): array
     {
-        $default = $this->settings->defaults[Modality::Text->value] ?? [];
+        $default = $this->settings->defaults[$modality->value] ?? [];
 
         return [
             $this->parsed($default['provider'] ?? null),
@@ -105,20 +106,22 @@ final class AiOptions
     /**
      * @return list<array{value: string, hint: string}>
      */
-    private function models(string $provider): array
+    private function models(string $provider, Modality $modality): array
     {
         try {
             $instance = $this->aiManager->instance($provider);
 
-            if (!$instance instanceof TextProvider) {
-                return [];
-            }
-
-            $models = [
-                'Default' => $instance->defaultTextModel(),
-                'Cheapest' => $instance->cheapestTextModel(),
-                'Smartest' => $instance->smartestTextModel(),
-            ];
+            $models = match (true) {
+                $modality === Modality::Image && $instance instanceof ImageProvider => [
+                    'Default' => $instance->defaultImageModel(),
+                ],
+                $modality === Modality::Text && $instance instanceof TextProvider => [
+                    'Default' => $instance->defaultTextModel(),
+                    'Cheapest' => $instance->cheapestTextModel(),
+                    'Smartest' => $instance->smartestTextModel(),
+                ],
+                default => [],
+            };
         } catch (Throwable) {
             return [];
         }
