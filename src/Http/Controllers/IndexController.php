@@ -35,6 +35,7 @@ final class IndexController
                 'lastRun' => $pipeline->latestRun !== null
                     ? ['html' => Html::tag('craft-badge', Html::encode($pipeline->latestRun->status->value))]
                     : null,
+                'pause' => self::pauseButton($pipeline),
                 'run' => self::runButton($pipeline),
                 '_status' => $pipeline->pausedAt !== null ? 'warning' : $pipeline->enabled,
                 '_deleteUrl' => $url,
@@ -48,6 +49,7 @@ final class IndexController
                 ['key' => 'trigger', 'label' => 'Trigger'],
                 ['key' => 'status', 'label' => 'Status'],
                 ['key' => 'lastRun', 'label' => 'Last Run'],
+                ['key' => 'pause', 'label' => 'Pause', 'thin' => true, 'headerSrOnly' => true],
                 ['key' => 'run', 'label' => 'Run', 'thin' => true, 'headerSrOnly' => true],
             ])
             ->rows($rows)
@@ -77,6 +79,30 @@ final class IndexController
         }
 
         return Html::tag('craft-badge', 'Disabled', ['fill' => 'gray']);
+    }
+
+    /** @return array{html: string}|null */
+    private static function pauseButton(Pipeline $pipeline): ?array
+    {
+        $isPaused = $pipeline->pausedAt !== null;
+
+        if (!$isPaused && !$pipeline->enabled) {
+            return null;
+        }
+
+        $button = Html::tag('craft-button', $isPaused ? 'Resume' : 'Pause', [
+            'type' => 'submit',
+            'variant' => 'plain',
+            'size' => 'small',
+            'title' => $isPaused ? $pipeline->pausedReason ?? 'Resume pipeline' : 'Pause pipeline',
+        ]);
+
+        return [
+            'html' => Html::tag('form', Html::csrfInput() . $button, [
+                'method' => 'post',
+                'action' => Url::cpUrl('pipeline/' . $pipeline->id . ($isPaused ? '/resume' : '/pause')),
+            ]),
+        ];
     }
 
     /** @return array{html: string}|null */

@@ -48,11 +48,19 @@ final class CircuitBreaker
         $this->pause($pipeline, "Paused after {$maxFailures} consecutive failures.");
     }
 
-    public function pause(Pipeline $pipeline, string $reason): void
+    public function pause(Pipeline $pipeline, string $reason = 'Paused manually.'): void
     {
         $pipeline->update([
             'pausedAt' => now(),
             'pausedReason' => $reason,
+        ]);
+    }
+
+    public function resume(Pipeline $pipeline): void
+    {
+        $pipeline->update([
+            'pausedAt' => null,
+            'pausedReason' => null,
         ]);
     }
 
