@@ -1,6 +1,6 @@
 {
   "name": "aodihis/craft-pipeline",
-  "description": "A lite, n8n-style automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.",
+  "description": "A lightweight workflow automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.",
   "type": "craft-plugin",
   "license": "proprietary",
   "require": {
@@ -15,11 +15,14 @@
   },
   "minimum-stability": "dev",
   "prefer-stable": true,
+  "support": {
+    "docs": "https://aodihis.gitbook.io/craft-pipeline/"
+  },
   "extra": {
     "handle": "pipeline",
     "name": "Pipeline",
     "developer": "aodihis",
-    "documentationUrl": "docs/README.md",
+    "documentationUrl": "https://aodihis.gitbook.io/craft-pipeline/",
     "class": "aodihis\\craftpipeline\\Plugin"
   },
   "config": {

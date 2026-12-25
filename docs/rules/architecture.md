@@ -5,7 +5,8 @@
 - Layout:
   - `src/Models/` Eloquent models (`Pipeline`, `Trigger`, `Run`, `RunStep`, relations and casts only) and `Settings` (`PluginSettings`).
   - `src/Services/` business logic: `Pipelines` (find and save), `Runs` (filter and load runs), `RunRetrier` (queue retries), `RunResumer` (seed resumed runs), `Runner` (execute), `LoopRunner` (loop blocks), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `AssetWriter`, `EditorOptions`, `FieldSchema`, `FieldNormalizer`, `TriggerDispatcher`, `TriggerConflictGuard`, `EntryTriggerFilter`, `Scheduler`, `LoopGuard`, `CircuitBreaker`.
-  - `src/Steps/` built-in steps implementing `Contracts\Step`.
+  - `src/Steps/` built-in steps extending `BaseStep` (which implements `Contracts\Step` and provides `beforeRun`/`afterRun` hooks) plus `CustomStep`.
+  - `src/Events/` Craft 6 events (`StepExecuting`, `StepExecuted`).
   - `src/Listeners/` Craft event listeners that forward to services.
   - `src/Contracts/` interfaces. `Step` is the extension point.
   - `src/Enums/`, `src/Data/`, `src/Exceptions/`, `src/Jobs/`, `src/Database/Table.php`.

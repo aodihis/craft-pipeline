@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\Twig;
 
 /**
  * Stops the run unless a sandboxed Twig expression evaluates to true.
  */
-final class ContinueIfStep implements Step
+final class ContinueIfStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,

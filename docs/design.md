@@ -53,7 +53,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
 
-Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps; when omitted, the entry is saved with no author.
+Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps, and when omitted the entry is saved with no author.
 
 Find entries returns a list. An entry write step can take that list as its target, or a Loop start / Loop end pair can repeat any sequence of steps over a list or range (for example `steps.find_entries.entries` or `1..5`), capped by a max-iterations limit (default 100). Nested loops are not allowed.
 
@@ -76,7 +76,9 @@ Ready-made connectors for specific services can come later, as custom steps.
 
 ### Custom steps
 
-Developers register a PHP class implementing `Contracts\Step` (or extending `Steps\CustomStep`) with `Steps::register()` from a plugin or service provider's `boot()` method. A step declares its type, label, and `run()` method that receives `RunContext` and settings and returns an array. Extending `CustomStep` adds optional editor metadata (`about()`, `group()`, `icon()`, `fields()`, and `outputs()`) so the step appears in the control panel picker, renders its settings form, and exposes its outputs to later steps' Insert data list.
+Developers register a PHP class implementing `Contracts\Step` (or extending `Steps\BaseStep` / `Steps\CustomStep`) with `Steps::register()` from a plugin or service provider's `boot()` method. A step declares its type, label, and `run()` method that receives `RunContext` and settings and returns an array. Extending `BaseStep` adds optional `beforeRun(StepExecuting $event)` and `afterRun(StepExecuted $event)` hooks. Extending `CustomStep` also adds optional editor metadata (`about()`, `group()`, `icon()`, `fields()`, and `outputs()`) so the step appears in the control panel picker, renders its settings form, and exposes its outputs to later steps' Insert data list.
+
+Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events `Events\StepExecuting` (validatable via `$isValid`, mutable `$settings`) and `Events\StepExecuted` (mutable `$output`, dispatched on success only).
 
 ## Data between steps
 
@@ -85,7 +87,7 @@ Every step has a handle. Settings are Twig strings rendered against:
 - `entry`: the triggering entry, if any
 - `trigger`: trigger type and time
 - `steps.<handle>`: output of an earlier step, for example `{{ steps.summary.text }}`
-- `loop`: inside a loop only — `item`, `index`, `count`, `first`, `last`
+- `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 
 The editor's Insert data list offers only outputs defined here. A step type with no row offers none until its output is documented.
 
@@ -135,12 +137,12 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 
 - Pipeline list: enabled state, last run, pause/resume, and a play button to queue a live run for pipelines with a manual trigger
 - Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer. The action menu offers Pause or Resume and Dry run for saved pipelines, and Run now when the pipeline has a manual trigger. Paused pipelines show a banner with the reason and a Resume button.
-  - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected); schedule triggers take a date and time, a repeat interval, or a cron expression.
+  - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected). Schedule triggers take a date and time, a repeat interval, or a cron expression.
   - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
   - The canvas fills the page and scrolls inside itself. Drag empty space to pan it, or its bottom corner to resize it.
   - A handle is letters, numbers and underscores, cannot start with a number, and is unique in the pipeline. A new step is named after its type, with a number added only when that handle is taken. The backend must enforce the same rule.
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
-- Runs: paginated index filterable by date range, pipeline and status; individual run detail screen showing trigger, metadata, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
+- Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
 - Settings: loop-safety limits and run retention
 - Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.

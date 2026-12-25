@@ -18,6 +18,6 @@ Dry run executes the pipeline synchronously against your configured steps and re
 | **AI image** | Renders the prompt and target volume/folder/filename **without** calling the image model or saving an asset. |
 | **HTTP request** | Renders the method, URL, header names, and body **without** sending the request. |
 | **Send email** | Renders recipients, subject, and body **without** sending email. |
-| **AI text** | **Calls the configured AI model** so downstream steps receive realistic output—this **does consume tokens**. |
+| **AI text** | **Calls the configured AI model** so downstream steps receive realistic output. This **does consume tokens**. |
 
 > **Warning:** **AI text** steps still invoke the configured `laravel/ai` provider during a dry run and consume tokens.

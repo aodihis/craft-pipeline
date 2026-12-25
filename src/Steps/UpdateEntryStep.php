@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
 use aodihis\craftpipeline\Data\EntryTargets;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\EntryWriter;
@@ -17,7 +16,7 @@ use Throwable;
 /**
  * Writes mapped fields to one or more entries, saved as drafts by default.
  */
-final class UpdateEntryStep implements Step
+final class UpdateEntryStep extends BaseStep
 {
     public function __construct(
         private readonly Twig $twig,

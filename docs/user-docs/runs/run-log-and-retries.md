@@ -28,8 +28,8 @@ Failed runs are **not** retried automatically, because retrying blindly could du
 
 When a run fails, users with the **Manage pipelines** permission can retry it from the run detail screen:
 
-- **Retry all steps** — queues a new run from the first step using the original trigger context.
-- **Retry from failed step** — queues a new run reusing outputs from previously succeeded steps and resuming at the failed step.
+- **Retry all steps:** queues a new run from the first step using the original trigger context.
+- **Retry from failed step:** queues a new run reusing outputs from previously succeeded steps and resuming at the failed step.
 
 Each retry creates a new `Run` record so the original failure remains in the audit log.
 

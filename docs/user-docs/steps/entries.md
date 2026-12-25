@@ -12,12 +12,12 @@ Queries Craft entries by section, entry type, site, status, and query criteria, 
 
 ### Settings
 
-- **Limit** *(required)* — maximum number of entries to return (positive integer).
-- **Sections** *(optional)* — filter to one or more sections.
-- **Entry types** *(optional)* — filter to one or more entry types.
-- **Site** *(optional)* — restrict query to a specific site.
-- **Status** *(optional)* — filter by status (or `any` for all statuses).
-- **Additional criteria** *(optional)* — Twig-rendered query parameters such as `relatedTo`, `search`, `orderBy`, etc.
+- **Limit** *(required)*: maximum number of entries to return (positive integer).
+- **Sections** *(optional)*: filter to one or more sections.
+- **Entry types** *(optional)*: filter to one or more entry types.
+- **Site** *(optional)*: restrict query to a specific site.
+- **Status** *(optional)*: filter by status (or `any` for all statuses).
+- **Additional criteria** *(optional)*: Twig-rendered query parameters such as `relatedTo`, `search`, `orderBy`, etc.
 
 ### Output
 
@@ -37,12 +37,12 @@ Creates a new entry in a chosen section and entry type, mapping values rendered 
 
 ### Settings
 
-- **Section** *(required)* — target section (Channel or Structure; Single sections cannot have new entries created).
-- **Entry type** *(required)* — target entry type within the section.
-- **Site** *(optional)* — defaults to the triggering entry's site, or the primary site.
-- **Author** *(optional)* — author user ID; when omitted, the entry is saved with no author.
-- **Publish** *(optional, default: off)* — save as a published entry instead of a draft.
-- **Fields** — map title, slug, and custom fields using Twig expressions.
+- **Section** *(required)*: target section (Channel or Structure, since Single sections cannot have new entries created).
+- **Entry type** *(required)*: target entry type within the section.
+- **Site** *(optional)*: defaults to the triggering entry's site, or the primary site.
+- **Author** *(optional)*: author user ID. When omitted, the entry is saved with no author.
+- **Publish** *(optional, default: off)*: save as a published entry instead of a draft.
+- **Fields:** map title, slug, and custom fields using Twig expressions.
 
 ### Output
 
@@ -59,10 +59,10 @@ Updates one entry or a list of entries (for example, the result of a **Find entr
 
 ### Settings
 
-- **Entry / Entries** — target a single entry ID (defaults to the triggering entry) or a list of entries from an earlier step.
-- **Author** *(optional)* — draft creator ID when saving a draft.
-- **Publish** *(optional, default: off)* — save changes directly to the live entry instead of creating a draft.
-- **Fields** — map title, slug, and custom fields using Twig expressions.
+- **Entry / Entries:** target a single entry ID (defaults to the triggering entry) or a list of entries from an earlier step.
+- **Author** *(optional)*: draft creator ID when saving a draft.
+- **Publish** *(optional, default: off)*: save changes directly to the live entry instead of creating a draft.
+- **Fields:** map title, slug, and custom fields using Twig expressions.
 
 ### Output
 

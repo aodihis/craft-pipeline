@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
-use aodihis\craftpipeline\Contracts\Step;
-
 /**
  * Optional base class for custom steps that declare editor metadata, fields and outputs.
  */
-abstract class CustomStep implements Step
+abstract class CustomStep extends BaseStep
 {
     public static function about(): string
     {

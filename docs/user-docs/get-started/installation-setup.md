@@ -28,9 +28,9 @@ After requiring the package with Composer, you can also install it in the Craft 
 
 Once installed, **Pipeline** appears in the control panel sidebar with three sections:
 
-- **Pipelines** (`/admin/pipeline`) — create, edit, enable, pause, and run pipelines.
-- **Runs** (`/admin/pipeline/runs`) — inspect execution history, step outputs, errors, token usage, and retry failed runs.
-- **Settings** (`/admin/pipeline/settings`) — configure loop-safety limits, timeouts, and run retention.
+- **Pipelines** (`/admin/pipeline`): create, edit, enable, pause, and run pipelines.
+- **Runs** (`/admin/pipeline/runs`): inspect execution history, step outputs, errors, token usage, and retry failed runs.
+- **Settings** (`/admin/pipeline/settings`): configure loop-safety limits, timeouts, and run retention.
 
 ![Pipelines index in the Craft control panel](../.gitbook/assets/pipeline-list.png)
 

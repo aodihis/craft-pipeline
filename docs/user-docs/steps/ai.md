@@ -2,7 +2,7 @@
 
 Craft Pipeline integrates with `laravel/ai` to run structured text prompts and generate images saved directly as Craft assets.
 
-Provider credentials and default models are managed in your application's `laravel/ai` configuration—never stored by Craft Pipeline. Token usage from both steps is recorded on each run step and enforced against your daily token cap (`tokensPerDay`).
+Provider credentials and default models are managed in your application's `laravel/ai` configuration and are never stored by Craft Pipeline. Token usage from both steps is recorded on each run step and enforced against your daily token cap (`tokensPerDay`).
 
 ---
 
@@ -12,10 +12,10 @@ Sends a Twig-rendered prompt (and optional system instructions) to a configured 
 
 ### Settings
 
-- **Prompt** *(required)* — Twig template sent to the model.
-- **Instructions** *(optional)* — system instructions rendered with Twig.
-- **Provider / Model** *(optional)* — override your default `laravel/ai` text provider and model.
-- **Output format** — plain text, JSON (`outputFormat: json`), or a **structured schema** defining typed fields, allowed values, and maximum lengths.
+- **Prompt** *(required)*: Twig template sent to the model.
+- **Instructions** *(optional)*: system instructions rendered with Twig.
+- **Provider / Model** *(optional)*: override your default `laravel/ai` text provider and model.
+- **Output format**: plain text, JSON (`outputFormat: json`), or a **structured schema** defining typed fields, allowed values, and maximum lengths.
 
 ### Output
 
@@ -35,14 +35,14 @@ Generates an image through `laravel/ai` and saves it directly as a Craft asset i
 
 ### Settings
 
-- **Prompt** *(required)* — Twig template describing the image to generate.
-- **Volume** *(required)* — target Craft asset volume.
-- **Folder** *(optional)* — subfolder path within the volume.
-- **Filename** *(optional)* — Twig template for the saved filename.
-- **Format** *(optional)* — output image format (e.g. `png`, `jpg`, `webp`).
-- **Size** *(optional)* — requested image dimensions supported by your provider.
-- **Quality** *(optional)* — `low`, `medium`, or `high`.
-- **Provider / Model** *(optional)* — override your default `laravel/ai` image provider and model.
+- **Prompt** *(required)*: Twig template describing the image to generate.
+- **Volume** *(required)*: target Craft asset volume.
+- **Folder** *(optional)*: subfolder path within the volume.
+- **Filename** *(optional)*: Twig template for the saved filename.
+- **Format** *(optional)*: output image format (e.g. `png`, `jpg`, `webp`).
+- **Size** *(optional)*: requested image dimensions supported by your provider.
+- **Quality** *(optional)*: `low`, `medium`, or `high`.
+- **Provider / Model** *(optional)*: override your default `laravel/ai` image provider and model.
 
 ### Output
 
