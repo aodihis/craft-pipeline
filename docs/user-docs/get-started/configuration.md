@@ -4,7 +4,7 @@ Global defaults for loop safety, step limits, and run retention are configured i
 
 > **Note:** Plugin settings are restricted to administrators.
 
-![Craft Pipeline plugin settings](../.gitbook/assets/plugin-settings.png)
+![Pipeline plugin settings](../.gitbook/assets/plugin-settings.png)
 
 ## Available Settings
 

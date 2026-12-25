@@ -50,7 +50,7 @@ If you plan to use **Schedule** triggers, ensure your server runs the Laravel sc
 
 ### 3. Configure AI Providers (Optional)
 
-Craft Pipeline uses `laravel/ai` for **AI text** and **AI image** steps. Configure your provider API keys and default models in your Craft/Laravel `config/ai.php` and `.env` file. Craft Pipeline reads available providers and models from `laravel/ai` and never stores provider keys in the database.
+Pipeline uses `laravel/ai` for **AI text** and **AI image** steps. Configure your provider API keys and default models in your Craft/Laravel `config/ai.php` and `.env` file. Pipeline reads available providers and models from `laravel/ai` and never stores provider keys in the database.
 
 ### 4. Review Permissions & Limits
 

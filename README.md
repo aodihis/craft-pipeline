@@ -1,4 +1,4 @@
-# Craft Pipeline
+# Pipeline
 
 A lightweight workflow automation plugin for Craft CMS 6. Build workflows directly in the Craft control panel with one or more **triggers** followed by an ordered list of **steps**, with no external workflow server required.
 

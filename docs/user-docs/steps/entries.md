@@ -1,6 +1,6 @@
 # Entries
 
-Craft Pipeline includes three steps for querying, creating, and updating Craft entries.
+Pipeline includes three steps for querying, creating, and updating Craft entries.
 
 > **Drafts by default:** Both **Create entry** and **Update entry** save entries as **drafts** by default. Publishing live is an explicit opt-in setting on the step.
 

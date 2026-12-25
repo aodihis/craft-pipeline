@@ -1,4 +1,4 @@
-# Craft Pipeline docs
+# Pipeline docs
 
 A lightweight workflow automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.
 
