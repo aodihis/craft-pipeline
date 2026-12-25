@@ -52,6 +52,29 @@ it('casts columns and sets a uid', function (): void {
         ->toBeTrue()
         ->and($pipeline->steps)
         ->toHaveCount(1)
+        ->and($pipeline->version)
+        ->toBe(Pipeline::SCHEMA_VERSION)
         ->and($pipeline->uid)
         ->not->toBeEmpty();
+});
+
+it('stamps the current schema version when saving a pipeline', function (): void {
+    $service = app(Pipelines::class);
+
+    $payload = [
+        'name' => 'Versioned',
+        'enabled' => true,
+        'triggers' => [['type' => TriggerType::Manual->value, 'settings' => []]],
+        'steps' => [],
+    ];
+
+    $created = $service->save(null, $payload);
+
+    expect($created->version)->toBe(Pipeline::SCHEMA_VERSION);
+
+    $created->update(['version' => 0]);
+
+    $updated = $service->save($created, $payload);
+
+    expect($updated->version)->toBe(Pipeline::SCHEMA_VERSION);
 });

@@ -76,6 +76,7 @@ final class Pipelines
             'name' => $definition->name,
             'enabled' => $definition->enabled,
             'steps' => $definition->steps,
+            'version' => Pipeline::SCHEMA_VERSION,
         ];
 
         return DB::transaction(function () use ($pipeline, $attributes, $definition): Pipeline {
