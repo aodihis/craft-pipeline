@@ -1,6 +1,6 @@
 # Permissions
 
-Craft Pipeline registers two user permissions. Both are **admin-only by default**.
+Pipeline registers two user permissions. Both are **admin-only by default**.
 
 | Permission | Handle | What it allows |
 | :--------- | :----- | :------------- |

@@ -1,8 +1,8 @@
 # AI Steps
 
-Craft Pipeline integrates with `laravel/ai` to run structured text prompts and generate images saved directly as Craft assets.
+Pipeline integrates with `laravel/ai` to run structured text prompts and generate images saved directly as Craft assets.
 
-Provider credentials and default models are managed in your application's `laravel/ai` configuration and are never stored by Craft Pipeline. Token usage from both steps is recorded on each run step and enforced against your daily token cap (`tokensPerDay`).
+Provider credentials and default models are managed in your application's `laravel/ai` configuration and are never stored by Pipeline. Token usage from both steps is recorded on each run step and enforced against your daily token cap (`tokensPerDay`).
 
 ---
 

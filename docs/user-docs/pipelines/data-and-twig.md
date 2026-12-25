@@ -1,6 +1,6 @@
 # Data & Twig Expressions
 
-Step settings in Craft Pipeline accept **sandboxed Twig** strings and expressions, allowing you to pass data from the trigger and earlier steps into later steps.
+Step settings in Pipeline accept **sandboxed Twig** strings and expressions, allowing you to pass data from the trigger and earlier steps into later steps.
 
 ## Available Variables
 

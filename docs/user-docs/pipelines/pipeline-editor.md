@@ -20,7 +20,7 @@ A pipeline consists of **one or more triggers** at the start, followed by an **o
 Every step has a **handle** used to reference its output in later steps (for example, `{{ steps.transform.value }}`).
 
 - Handles may contain letters, numbers, and underscores (`_`), cannot start with a number, and must be unique within the pipeline.
-- When you add a step, Craft Pipeline automatically generates a handle from its type (e.g. `transform`, `transform_2`).
+- When you add a step, Pipeline automatically generates a handle from its type (e.g. `transform`, `transform_2`).
 - Both the editor and the backend enforce handle rules.
 
 ## Live Node Validation

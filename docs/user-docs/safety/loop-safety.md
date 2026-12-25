@@ -1,6 +1,6 @@
 # Loop Safety
 
-Automation plugins carry a classic hazard: an entry save triggers a pipeline, which edits the entry, which triggers the pipeline again, potentially burning through AI tokens or flooding email and APIs. Craft Pipeline prevents infinite loops at multiple layers.
+Automation plugins carry a classic hazard: an entry save triggers a pipeline, which edits the entry, which triggers the pipeline again, potentially burning through AI tokens or flooding email and APIs. Pipeline prevents infinite loops at multiple layers.
 
 ## 1. Ignored Saves
 
@@ -21,7 +21,7 @@ When the run finishes, the chain context is cleared so unrelated later saves in 
 
 ## 3. Save-Time Conflict Guard
 
-When saving a pipeline, Craft Pipeline checks for conflicting entry triggers and entry-write steps (`Create entry` and `Update entry`, whether saving drafts or publishing):
+When saving a pipeline, Pipeline checks for conflicting entry triggers and entry-write steps (`Create entry` and `Update entry`, whether saving drafts or publishing):
 
 - A pipeline cannot save an entry-write step whose section, entry type, and site overlap its own entry triggers.
 - An enabled pipeline cannot save a step that overlaps another enabled pipeline's entry triggers, or a trigger that overlaps another enabled pipeline's entry-write steps.

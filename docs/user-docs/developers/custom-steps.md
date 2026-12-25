@@ -1,6 +1,6 @@
 # Custom Steps
 
-Developers can extend Craft Pipeline with custom PHP steps from any Craft plugin or Laravel service provider. Custom steps appear in the control panel's step picker, render their own settings form in the side drawer, and expose their outputs to later steps' **Insert data** helper.
+Developers can extend Pipeline with custom PHP steps from any Craft plugin or Laravel service provider. Custom steps appear in the control panel's step picker, render their own settings form in the side drawer, and expose their outputs to later steps' **Insert data** helper.
 
 ## Implementing a Custom Step
 
@@ -118,7 +118,7 @@ Your `run(RunContext $context, array $settings): array` method receives the curr
 
 ## Step Execution Events & Lifecycle Hooks
 
-Before and after every step runs, Craft Pipeline dispatches standard Craft 6 / Laravel events:
+Before and after every step runs, Pipeline dispatches standard Craft 6 / Laravel events:
 
 - `aodihis\craftpipeline\Events\StepExecuting`: dispatched before `run()`. Uses Craft's `ValidatableEvent` (`$event->isValid`). Listeners can inspect `$runStep` (including `$runStep->handle` and `$runStep->run`), `$step`, `$context`, modify `$event->settings`, or set `$event->isValid = false` to skip the step.
 - `aodihis\craftpipeline\Events\StepExecuted`: dispatched after `run()` succeeds. Listeners can inspect `$runStep`, `$step`, `$context`, `$settings`, and modify `$event->output` before it is recorded and passed to later steps.

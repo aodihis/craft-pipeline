@@ -50,7 +50,7 @@ Schedule triggers run a pipeline automatically on a timetable powered by the Lar
 - **Repeat interval:** run periodically at a chosen interval.
 - **Cron expression:** standard 5-field cron schedule.
 
-Craft Pipeline claims due schedules atomically so multiple scheduler processes never start duplicate runs for the same tick, and skips a scheduled run if the previous run of that pipeline is still active.
+Pipeline claims due schedules atomically so multiple scheduler processes never start duplicate runs for the same tick, and skips a scheduled run if the previous run of that pipeline is still active.
 
 > **Requirement:** Make sure your server executes `php artisan schedule:run` every minute.
 
