@@ -15,7 +15,7 @@ Every Twig field is rendered against the current run context:
 
 ## Using Insert Data
 
-Fields that accept Twig include an **Insert data** helper in the step drawer. It lists available trigger values, loop variables (when inside a loop), and outputs from earlier steps—so you don't have to memorize handle names or output keys.
+Fields that accept Twig include an **Insert data** helper in the step drawer. It lists available trigger values, loop variables (when inside a loop), and outputs from earlier steps so you don't have to memorize handle names or output keys.
 
 ![Step settings drawer with Twig fields and Insert data helper](../.gitbook/assets/step-drawer.png)
 

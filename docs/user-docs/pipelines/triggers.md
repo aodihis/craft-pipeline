@@ -46,9 +46,9 @@ To sync deletions or unpublishes to an external system (such as a search index o
 
 Schedule triggers run a pipeline automatically on a timetable powered by the Laravel scheduler. You can configure:
 
-- **Date and time** — run once at a specific timestamp.
-- **Repeat interval** — run periodically at a chosen interval.
-- **Cron expression** — standard 5-field cron schedule.
+- **Date and time:** run once at a specific timestamp.
+- **Repeat interval:** run periodically at a chosen interval.
+- **Cron expression:** standard 5-field cron schedule.
 
 Craft Pipeline claims due schedules atomically so multiple scheduler processes never start duplicate runs for the same tick, and skips a scheduled run if the previous run of that pipeline is still active.
 

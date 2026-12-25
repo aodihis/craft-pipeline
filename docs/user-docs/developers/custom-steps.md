@@ -76,7 +76,7 @@ final class SlugifyStep extends CustomStep
 }
 ```
 
-> **Tip:** Steps are resolved through Laravel's service container (`app($class)`), so you can type-hint Craft/Laravel services—including `aodihis\craftpipeline\Services\Twig`—directly in `__construct()`.
+> **Tip:** Steps are resolved through Laravel's service container (`app($class)`), so you can type-hint Craft/Laravel services (including `aodihis\craftpipeline\Services\Twig`) directly in `__construct()`.
 
 ## Registering Your Step
 
@@ -106,22 +106,22 @@ Each entry returned by `CustomStep::fields()` supports:
 
 Your `run(RunContext $context, array $settings): array` method receives the current `RunContext`:
 
-- `$context->entry` — the triggering Craft `Entry` (or `null`)
-- `$context->entryId` — the triggering entry ID (or `null`)
-- `$context->trigger` — `TriggerType` enum
-- `$context->triggeredAt` — `DateTimeInterface` (or `null`)
-- `$context->dryRun` — `true` during a [Dry Run](../pipelines/dry-run.md); **always check this before performing external writes, HTTP calls, or emails**
-- `$context->outputs()` — array of earlier steps' outputs keyed by handle
-- `$context->loop` — current loop metadata (`item`, `index`, `count`, `first`, `last`) when inside a loop, otherwise `null`
-- `$context->stop()` — cleanly stops the rest of the pipeline (or skips the current loop iteration)
-- `$context->recordTokens(int $tokens)` — records AI token usage against the run step and daily token cap
+- `$context->entry`: the triggering Craft `Entry` (or `null`)
+- `$context->entryId`: the triggering entry ID (or `null`)
+- `$context->trigger`: `TriggerType` enum
+- `$context->triggeredAt`: `DateTimeInterface` (or `null`)
+- `$context->dryRun`: `true` during a [Dry Run](../pipelines/dry-run.md). **Always check this before performing external writes, HTTP calls, or emails.**
+- `$context->outputs()`: array of earlier steps' outputs keyed by handle
+- `$context->loop`: current loop metadata (`item`, `index`, `count`, `first`, `last`) when inside a loop, otherwise `null`
+- `$context->stop()`: cleanly stops the rest of the pipeline (or skips the current loop iteration)
+- `$context->recordTokens(int $tokens)`: records AI token usage against the run step and daily token cap
 
 ## Step Execution Events & Lifecycle Hooks
 
 Before and after every step runs, Craft Pipeline dispatches standard Craft 6 / Laravel events:
 
-- `aodihis\craftpipeline\Events\StepExecuting` — dispatched before `run()`. Uses Craft's `ValidatableEvent` (`$event->isValid`). Listeners can inspect `$runStep` (including `$runStep->handle` and `$runStep->run`), `$step`, `$context`, modify `$event->settings`, or set `$event->isValid = false` to skip the step.
-- `aodihis\craftpipeline\Events\StepExecuted` — dispatched after `run()` succeeds. Listeners can inspect `$runStep`, `$step`, `$context`, `$settings`, and modify `$event->output` before it is recorded and passed to later steps.
+- `aodihis\craftpipeline\Events\StepExecuting`: dispatched before `run()`. Uses Craft's `ValidatableEvent` (`$event->isValid`). Listeners can inspect `$runStep` (including `$runStep->handle` and `$runStep->run`), `$step`, `$context`, modify `$event->settings`, or set `$event->isValid = false` to skip the step.
+- `aodihis\craftpipeline\Events\StepExecuted`: dispatched after `run()` succeeds. Listeners can inspect `$runStep`, `$step`, `$context`, `$settings`, and modify `$event->output` before it is recorded and passed to later steps.
 
 ```php
 use aodihis\craftpipeline\Events\StepExecuted;

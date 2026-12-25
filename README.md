@@ -1,6 +1,6 @@
 # Craft Pipeline
 
-A lite, n8n-style automation plugin for Craft CMS 6. Build workflows directly in the Craft control panel with one or more **triggers** followed by an ordered list of **steps**—no external workflow server required.
+A lightweight workflow automation plugin for Craft CMS 6. Build workflows directly in the Craft control panel with one or more **triggers** followed by an ordered list of **steps**, with no external workflow server required.
 
 ## What You Can Build
 
@@ -25,7 +25,7 @@ A lite, n8n-style automation plugin for Craft CMS 6. Build workflows directly in
 ### Built-in Steps
 
 - **Flow control:** `Continue if`, `Loop start`, `Loop end`
-- **Entries:** `Find entries`, `Create entry`, `Update entry` (writes save as drafts by default; publishing is opt-in)
+- **Entries:** `Find entries`, `Create entry`, `Update entry` (writes save as drafts by default, and publishing is opt-in)
 - **AI:** `Agent` (structured output via `laravel/ai`), `AI image` (generates and saves an image to a Craft volume)
 - **Data & messaging:** `Transform` (sandboxed Twig), `HTTP request`, `Send email` (via Laravel mail)
 - **Custom steps:** Register your own PHP steps via `Steps::register()`
@@ -34,10 +34,10 @@ A lite, n8n-style automation plugin for Craft CMS 6. Build workflows directly in
 
 Step settings accept sandboxed Twig expressions with an **Insert data** helper in the editor:
 
-- `entry` — the triggering entry, if any
-- `trigger` — trigger type and timestamp
-- `steps.<handle>` — outputs from earlier steps (e.g. `{{ steps.summary.text }}`, `{{ steps.http_request.body.id }}`)
-- `loop` — inside loops: `item`, `index`, `count`, `first`, `last`
+- `entry`: the triggering entry, if any
+- `trigger`: trigger type and timestamp
+- `steps.<handle>`: outputs from earlier steps (e.g. `{{ steps.summary.text }}`, `{{ steps.http_request.body.id }}`)
+- `loop`: inside loops: `item`, `index`, `count`, `first`, `last`
 
 ### Safety, Testing & Observability
 

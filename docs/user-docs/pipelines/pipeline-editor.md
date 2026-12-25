@@ -27,16 +27,16 @@ Every step has a **handle** used to reference its output in later steps (for exa
 
 Each node on the canvas displays its current readiness state:
 
-- **Ready** — required settings are filled and references are valid.
-- **Needs setup** — one or more required settings are missing.
-- **Invalid handle** — the handle does not match the allowed pattern or duplicates another step.
-- **Invalid reference** — a Twig expression references a step handle that does not exist earlier in the pipeline (for example, after reordering steps).
+- **Ready:** required settings are filled and references are valid.
+- **Needs setup:** one or more required settings are missing.
+- **Invalid handle:** the handle does not match the allowed pattern or duplicates another step.
+- **Invalid reference:** a Twig expression references a step handle that does not exist earlier in the pipeline (for example, after reordering steps).
 
 ## Actions: Pause, Resume, Run Now & Dry Run
 
 For saved pipelines, the action menu in the editor header lets you:
 
-- **Pause / Resume** — temporarily stop a pipeline from firing on triggers. Paused pipelines display a banner showing the reason (including automatic pauses from [loop safety](../safety/loop-safety.md)) and a **Resume** button.
-- **Dry run** — preview execution without writing entries, saving assets, sending emails, or sending HTTP requests. See [Dry Run](dry-run.md).
-- **Run now** — queue an immediate live run when the pipeline includes a **Manual** trigger (also available as a play button on the pipeline index).
-- **Delete** — permanently remove the pipeline.
+- **Pause / Resume:** temporarily stop a pipeline from firing on triggers. Paused pipelines display a banner showing the reason (including automatic pauses from [loop safety](../safety/loop-safety.md)) and a **Resume** button.
+- **Dry run:** preview execution without writing entries, saving assets, sending emails, or sending HTTP requests. See [Dry Run](dry-run.md).
+- **Run now:** queue an immediate live run when the pipeline includes a **Manual** trigger (also available as a play button on the pipeline index).
+- **Delete:** permanently remove the pipeline.

@@ -6,7 +6,7 @@ Renders a sandboxed Twig template and exposes the resulting value for later step
 
 ### Settings
 
-- **Value** *(required)* — sandboxed Twig template.
+- **Value** *(required)*: sandboxed Twig template.
 
 ### Output
 
@@ -22,10 +22,10 @@ Sends an HTTP request to an external API and makes the response status and body 
 
 ### Settings
 
-- **Method** — `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
-- **URL** *(required)* — Twig string, e.g. `https://api.example.com/items/{{ entry.id }}`.
-- **Authentication & Headers** — header name/value pairs (which can reference environment variables; resolved secret values are never logged).
-- **Body** — key/value pairs sent as JSON, or a raw Twig template.
+- **Method:** `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
+- **URL** *(required)*: Twig string, e.g. `https://api.example.com/items/{{ entry.id }}`.
+- **Authentication & Headers:** header name/value pairs that can reference environment variables (resolved secret values are never logged).
+- **Body:** key/value pairs sent as JSON, or a raw Twig template.
 
 > **Tip:** In a raw JSON body template, pass dynamic values through `json_encode` so quotes or newlines in entry content don't break the JSON.
 
@@ -49,11 +49,11 @@ Sends an email rendered from Twig templates using Laravel's configured mail driv
 
 ### Settings
 
-- **To** *(required)* — one or more comma-separated recipient email addresses (supports Twig).
-- **CC / BCC** *(optional)* — comma-separated email addresses (supports Twig).
-- **Subject** *(required)* — Twig string (newlines are automatically stripped).
-- **Body** *(required)* — Twig template for the message body.
-- **HTML** *(optional)* — send the body as HTML instead of plain text.
+- **To** *(required)*: one or more comma-separated recipient email addresses (supports Twig).
+- **CC / BCC** *(optional)*: comma-separated email addresses (supports Twig).
+- **Subject** *(required)*: Twig string (newlines are automatically stripped).
+- **Body** *(required)*: Twig template for the message body.
+- **HTML** *(optional)*: send the body as HTML instead of plain text.
 
 ### Output
 
