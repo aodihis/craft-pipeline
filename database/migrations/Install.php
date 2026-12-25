@@ -52,6 +52,7 @@ return new class extends Migration {
             $table->dateTime('dateUpdated');
             $table->uuid('uid');
             $table->unique(['triggerId', 'scheduledFor']);
+            $table->index('dateCreated');
             $table->index(['pipelineId', 'dateCreated']);
             $table->index(['pipelineId', 'entryId', 'status']);
         });
