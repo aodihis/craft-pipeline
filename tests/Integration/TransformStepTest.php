@@ -131,3 +131,74 @@ it('loads trashed entries into context so entryRemoved pipelines can transform t
         ->and($run->steps()->first()->output)
         ->toBe(['value' => 'Gone soon']);
 });
+
+it('parses JSON output so later steps can access nested keys and lists', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = transform_fixture('transform_json');
+
+    $entry = new Entry();
+    $entry->sectionId = $section->id;
+    $entry->typeId = $type->id;
+    $entry->setAuthorId($author->id);
+    $entry->title = 'Tom & "Jerry"';
+    Elements::saveElement($entry);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Transform JSON',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'payload',
+                'type' => 'transform',
+                'settings' => [
+                    'outputFormat' => 'json',
+                    'value' => '{"title": "{{ entry.title|e(\'js\') }}", "tags": ["news", "featured"], "meta": {"count": 2}}',
+                ],
+            ],
+            [
+                'handle' => 'read',
+                'type' => 'transform',
+                'settings' => [
+                    'value' => '{{ steps.payload.value.title }}|{{ steps.payload.value.tags[1] }}|{{ steps.payload.value.meta.count }}',
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]), $entry->id);
+    $records = $run->steps()->orderBy('id')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[0]->output)
+        ->toBe([
+            'value' => [
+                'title' => 'Tom & "Jerry"',
+                'tags' => ['news', 'featured'],
+                'meta' => ['count' => 2],
+            ],
+        ])
+        ->and($records[1]->output)
+        ->toBe(['value' => 'Tom & "Jerry"|featured|2']);
+});
+
+it('fails the step when outputFormat is json and rendered output is not valid JSON', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Invalid transform JSON',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'bad',
+                'type' => 'transform',
+                'settings' => [
+                    'outputFormat' => 'json',
+                    'value' => '{not valid json}',
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $step = $run->steps()->first();
+
+    expect($run->status)->toBe(RunStatus::Failed)->and($step->error)->toContain('Transform output is not valid JSON');
+});

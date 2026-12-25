@@ -2,17 +2,18 @@
 
 ## Transform
 
-Renders a sandboxed Twig template and exposes the resulting value for later steps. Useful for formatting strings, building payloads, or combining data from multiple earlier steps.
+Renders a sandboxed Twig template and exposes the resulting value (as plain text or parsed JSON) for later steps. Useful for formatting strings, building structured JSON payloads, or combining data from multiple earlier steps.
 
 ### Settings
 
-- **Value** *(required)*: sandboxed Twig template.
+- **Value** *(required)*: sandboxed Twig template (e.g. `{{ entry.title|upper }}` or `{"title": "{{ entry.title|e('js') }}", "id": {{ entry.id }}}`). Use `|e('js')` inside JSON strings so quotes and newlines don't break the JSON.
+- **Output format** *(optional)*: `Text` (default) or `JSON`. When set to `JSON`, the rendered output is parsed as JSON so later steps can access nested keys directly (e.g. `{{ steps.transform.value.title }}`) or iterate lists in a Loop step. Invalid JSON fails the step.
 
 ### Output
 
 | Key | Description |
 | :-- | :---------- |
-| `value` | Rendered string |
+| `value` | Rendered string (when format is `Text`) or parsed JSON value (when format is `JSON`) |
 
 ---
 

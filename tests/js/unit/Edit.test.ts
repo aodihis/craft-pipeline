@@ -1828,4 +1828,40 @@ describe("Edit page", () => {
     expect(wrapper.get(".inspector .entry-summary").text()).toContain("banners");
     expect(wrapper.get(".inspector .entry-summary").text()).toContain("hero.webp");
   });
+
+  it("lets a transform step switch output format to JSON and saves it", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, { props: { ...props, saveUrl: "/admin/pipeline" } });
+
+    await enter(wrapper.get(".name"), "JSON transform");
+    await addStep(wrapper, 0, "Transform");
+
+    const formatSelect = wrapper.get(".setting select.native");
+
+    expect((formatSelect.element as HTMLSelectElement).value).toBe("text");
+
+    await formatSelect.setValue("json");
+    await enter(wrapper.get(".setting craft-textarea"), '{"title": "{{ entry.title|e(\'js\') }}"}');
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          expect.objectContaining({
+            type: "transform",
+            settings: {
+              outputFormat: "json",
+              value: '{"title": "{{ entry.title|e(\'js\') }}"}',
+            },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
 });

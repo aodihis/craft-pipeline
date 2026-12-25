@@ -49,7 +49,7 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | Update entry | Writes mapped fields to an existing entry                         |
 | Agent        | Sends a prompt through `laravel/ai` and returns structured output |
 | AI image     | Generates an image through `laravel/ai` and saves it as a Craft asset in a chosen volume and optional folder, with configurable filename and format |
-| Transform    | Builds a value with sandboxed Twig                                |
+| Transform    | Builds a text or parsed JSON value with sandboxed Twig            |
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
 

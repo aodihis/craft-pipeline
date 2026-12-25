@@ -97,6 +97,7 @@ interface Field {
   plain?: boolean;
   optional?: boolean;
   editor?: "expression" | "template";
+  options?: { value: string; label: string }[];
   help?: string;
 }
 
@@ -314,7 +315,18 @@ const fieldsByType: Record<string, Field[]> = {
       key: "value",
       label: "Value",
       editor: "template",
-      help: "Twig template, e.g. {{ entry.title|upper }}",
+      help: 'Twig template, e.g. {{ entry.title|upper }} or {"title": "{{ entry.title|e(\'js\') }}"}',
+    },
+    {
+      key: "outputFormat",
+      label: "Output format",
+      plain: true,
+      optional: true,
+      options: [
+        { value: "text", label: "Text" },
+        { value: "json", label: "JSON" },
+      ],
+      help: "Choose JSON to parse the rendered output into structured data for later steps.",
     },
   ],
   findEntries: [],
@@ -3129,8 +3141,25 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                   :required="!field.optional"
                   :help-text="fieldHelpText(field)"
                 >
+                  <select
+                    v-if="field.options"
+                    slot="input"
+                    class="native"
+                    :value="stringSetting(selectedStep, field.key) || field.options[0]?.value || ''"
+                    @change="
+                      selectedStep.settings[field.key] = ($event.target as HTMLSelectElement).value
+                    "
+                  >
+                    <option
+                      v-for="option in field.options"
+                      :key="option.value"
+                      :value="option.value"
+                    >
+                      {{ option.label }}
+                    </option>
+                  </select>
                   <craft-textarea
-                    v-if="field.editor"
+                    v-else-if="field.editor"
                     slot="input"
                     monospace
                     :rows="3"
