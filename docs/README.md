@@ -9,7 +9,6 @@ Status: early build. The runner, entry and schedule triggers, loop-safety guards
 | [design.md](design.md)           | Scope, triggers, steps, data, storage, execution         |
 | [loop-safety.md](loop-safety.md) | How a pipeline is kept from running forever              |
 | [security.md](security.md)       | Twig sandbox, agent output, permissions                  |
-| [roadmap.md](roadmap.md)         | Build order and open questions                           |
 | [decision/](decision/README.md)  | Engineering decisions, with status and what each affects |
 | [product/](product/README.md)    | Product decisions, in the same format                    |
 | [rules/](rules/README.md)        | Constraints and how to work in this codebase             |
