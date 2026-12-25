@@ -15,10 +15,13 @@ use Override;
  * Triggers and an ordered list of steps.
  *
  * @property list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
+ * @property int $version
  */
 class Pipeline extends BaseModel
 {
     use HasUid;
+
+    public const int SCHEMA_VERSION = 1;
 
     #[Override]
     protected $table = Table::PIPELINES;
@@ -31,6 +34,7 @@ class Pipeline extends BaseModel
             'enabled' => 'bool',
             'steps' => 'array',
             'limits' => 'array',
+            'version' => 'int',
             'pausedAt' => 'datetime',
         ];
     }
