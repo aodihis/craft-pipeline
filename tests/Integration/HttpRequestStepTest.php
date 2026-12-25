@@ -350,3 +350,57 @@ it('runs a single test HTTP request with sample data, infers nested JSON schema,
 
     expect(app(EditorOptions::class)->envVars())->toBeArray();
 });
+
+it('supports GET and PATCH methods with associative header maps', function (): void {
+    Http::fake([
+        'https://api.example.com/status' => Http::response(['healthy' => true], 200),
+        'https://api.example.com/items/1' => Http::response(['patched' => true], 200),
+    ]);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'GET and PATCH',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'check',
+                'type' => 'httpRequest',
+                'settings' => [
+                    'method' => 'GET',
+                    'url' => 'https://api.example.com/status',
+                    'headers' => ['X-Source' => 'pipeline'],
+                ],
+            ],
+            [
+                'handle' => 'patch',
+                'type' => 'httpRequest',
+                'settings' => [
+                    'method' => 'PATCH',
+                    'url' => 'https://api.example.com/items/1',
+                    'body' => ['healthy' => '{{ steps.check.body.healthy }}'],
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $records = $run->steps()->orderBy('position')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[0]->output)
+        ->toBe(['status' => 200, 'body' => ['healthy' => true]])
+        ->and($records[1]->output)
+        ->toBe(['status' => 200, 'body' => ['patched' => true]]);
+
+    Http::assertSent(
+        static fn(HttpClientRequest $request): bool => $request->method() === 'GET'
+        && $request->url() === 'https://api.example.com/status'
+        && $request->hasHeader('X-Source', 'pipeline'),
+    );
+    Http::assertSent(
+        static fn(HttpClientRequest $request): bool => (
+            $request->method() === 'PATCH'
+            && $request->url() === 'https://api.example.com/items/1'
+        ),
+    );
+});

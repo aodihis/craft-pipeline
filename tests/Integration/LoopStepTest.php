@@ -5,6 +5,7 @@ declare(strict_types=1);
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Runner;
 use aodihis\craftpipeline\Services\Steps;
@@ -223,3 +224,45 @@ it('rejects invalid loop items, maxIterations caps and unclosed loops', function
         'Nested loops are not supported.',
     ],
 ]);
+
+it('falls back to plugin defaultLoopMaxIterations when maxIterations is omitted and supports dry runs', function (): void {
+    $settings = Settings::current();
+    $previous = $settings->defaultLoopMaxIterations;
+    $settings->defaultLoopMaxIterations = 2;
+
+    try {
+        $exceedsDefault = loop_trigger([
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '1..3', 'maxIterations' => '']],
+            ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
+        ]);
+
+        $failedRun = app(Runner::class)->run($exceedsDefault);
+
+        expect($failedRun->status)
+            ->toBe(RunStatus::Failed)
+            ->and($failedRun->error)
+            ->toBe('Loop items (3) exceed the maximum of 2 iterations.');
+
+        $dryTrigger = loop_trigger([
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '1..2']],
+            ['handle' => 'item', 'type' => 'transform', 'settings' => ['value' => 'dry:{{ loop.item }}']],
+            ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
+        ]);
+
+        $dryRun = app(Runner::class)->dryRun($dryTrigger);
+        $records = $dryRun->steps()->orderBy('position')->orderBy('id')->get();
+
+        expect($dryRun->status)
+            ->toBe(RunStatus::Succeeded)
+            ->and($dryRun->dryRun)
+            ->toBeTrue()
+            ->and($records[1]->output)
+            ->toBe(['value' => 'dry:1'])
+            ->and($records[2]->output)
+            ->toBe(['value' => 'dry:2'])
+            ->and($records[3]->output)
+            ->toBe(['iterations' => 2, 'skipped' => 0]);
+    } finally {
+        $settings->defaultLoopMaxIterations = $previous;
+    }
+});

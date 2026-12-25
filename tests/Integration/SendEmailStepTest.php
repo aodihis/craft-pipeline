@@ -130,3 +130,55 @@ it('previews the email without sending on dry run', function (): void {
 
     Mail::assertNothingSent();
 });
+
+it('escapes plain text with line breaks by default and sends raw HTML when html is true', function (): void {
+    Mail::fake();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'HTML and plain mail',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'recipient', 'type' => 'transform', 'settings' => ['value' => 'twig@example.com']],
+            [
+                'handle' => 'plain_mail',
+                'type' => 'sendEmail',
+                'settings' => [
+                    'to' => '{{ steps.recipient.value }}',
+                    'subject' => 'Plain test',
+                    'body' => "<b>Hello</b>\nLine 2",
+                ],
+            ],
+            [
+                'handle' => 'html_mail',
+                'type' => 'sendEmail',
+                'settings' => [
+                    'to' => '{{ steps.recipient.value }}',
+                    'subject' => 'HTML test',
+                    'body' => '<h1>Hello</h1><p>World</p>',
+                    'html' => true,
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+    expect($run->status)->toBe(RunStatus::Succeeded);
+
+    Mail::assertSent(
+        PipelineMessage::class,
+        static fn(PipelineMessage $mail): bool => (
+            $mail->envelope()->subject === 'Plain test'
+            && $mail->hasTo('twig@example.com')
+            && str_contains((string) $mail->content()->htmlString, '&lt;b&gt;Hello&lt;/b&gt;<br />')
+        ),
+    );
+
+    Mail::assertSent(
+        PipelineMessage::class,
+        static fn(PipelineMessage $mail): bool => (
+            $mail->envelope()->subject === 'HTML test'
+            && $mail->content()->htmlString === '<h1>Hello</h1><p>World</p>'
+        ),
+    );
+});

@@ -277,3 +277,68 @@ it('finds entries with multi-section scope, status, date filter, and Twig array 
         ->and($badRun->error)
         ->toBe('Unsupported entry query criterion: where.');
 });
+
+it('supports siteId, status any, orderBy, offset, and slug criteria', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('ordered_find');
+    $siteId = Sites::getPrimarySite()->id;
+
+    foreach ([
+        ['title' => 'Alpha', 'slug' => 'alpha-slug', 'enabled' => true],
+        ['title' => 'Beta', 'slug' => 'beta-slug', 'enabled' => false],
+        ['title' => 'Gamma', 'slug' => 'gamma-slug', 'enabled' => true],
+    ] as $row) {
+        $entry = new Entry();
+        $entry->sectionId = $section->id;
+        $entry->typeId = $type->id;
+        $entry->setAuthorId($author->id);
+        $entry->title = $row['title'];
+        $entry->slug = $row['slug'];
+        $entry->enabled = $row['enabled'];
+        Elements::saveElement($entry);
+    }
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Find with scope and ordering',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'any_ordered',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => $section->id,
+                    'siteId' => $siteId,
+                    'status' => 'any',
+                    'limit' => 2,
+                    'criteria' => [
+                        'orderBy' => 'title asc',
+                        'offset' => 1,
+                    ],
+                ],
+            ],
+            [
+                'handle' => 'by_slug',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => $section->handle,
+                    'status' => 'any',
+                    'limit' => 5,
+                    'criteria' => ['slug' => 'beta-slug'],
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $records = $run->steps()->orderBy('position')->get();
+
+    expect($run->error)
+        ->toBeNull()
+        ->and($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and(array_column($records[0]->output['entries'], 'title'))
+        ->toBe(['Beta', 'Gamma'])
+        ->and($records[1]->output['count'])
+        ->toBe(1)
+        ->and($records[1]->output['entries'][0]['slug'])
+        ->toBe('beta-slug');
+});
