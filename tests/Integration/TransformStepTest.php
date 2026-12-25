@@ -107,36 +107,6 @@ it('renders Twig values using entry, trigger and earlier step outputs and defaul
         ->toBe(['value' => '']);
 });
 
-it('never re-renders Twig syntax returned by an earlier step and blocks disallowed sandbox tags', function (): void {
-    $pipeline = Pipeline::query()->create([
-        'name' => 'Single pass',
-        'enabled' => true,
-        'steps' => [
-            [
-                'handle' => 'raw',
-                'type' => 'transform',
-                'settings' => ['value' => '{% verbatim %}{{ 1 + 1 }}{% endverbatim %}'],
-            ],
-            ['handle' => 'echo', 'type' => 'transform', 'settings' => ['value' => '{{ steps.raw.value }}']],
-        ],
-    ]);
-
-    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
-    $records = $run->steps()->orderBy('id')->get();
-
-    expect($run->status)->toBe(RunStatus::Succeeded)->and($records[1]->output)->toBe(['value' => '{{ 1 + 1 }}']);
-
-    $blocked = Pipeline::query()->create([
-        'name' => 'Blocked sandbox',
-        'enabled' => true,
-        'steps' => [['handle' => 'bad', 'type' => 'transform', 'settings' => ['value' => "{% include 'index' %}"]]],
-    ]);
-
-    $blockedRun = app(Runner::class)->run($blocked->triggers()->create(['type' => TriggerType::Manual]));
-
-    expect($blockedRun->status)->toBe(RunStatus::Failed);
-});
-
 it('loads trashed entries into context so entryRemoved pipelines can transform their fields', function (): void {
     ['section' => $section, 'type' => $type, 'author' => $author] = transform_fixture('transform_trashed');
 

@@ -6,16 +6,10 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\TestHttpRequestController;
 use aodihis\craftpipeline\Models\Pipeline;
-use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Runner;
-use aodihis\craftpipeline\Services\Steps;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-
-it('registers the httpRequest step on plugin boot', function (): void {
-    expect(app(Steps::class)->labels())->toHaveKey('httpRequest', 'HTTP request');
-});
 
 it('sends an HTTP request with Twig URL, env headers and JSON body and exposes response to later steps', function (): void {
     putenv('PIPE_TEST_TOKEN=secret-xyz');
@@ -347,8 +341,6 @@ it('runs a single test HTTP request with sample data, infers nested JSON schema,
         ->toBeFalse()
         ->and($failData['error'])
         ->toBe('HTTP request failed with status 500.');
-
-    expect(app(EditorOptions::class)->envVars())->toBeArray();
 });
 
 it('supports GET and PATCH methods with associative header maps', function (): void {

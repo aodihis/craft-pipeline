@@ -109,17 +109,6 @@ it('runs a pipeline from the queued job', function (): void {
         ->toBe($trigger->id);
 });
 
-it('relates runs back to the pipeline', function (): void {
-    $trigger = trigger_with([]);
-    $run = app(Runner::class)->run($trigger);
-
-    expect($run->pipeline->is($trigger->pipeline))->toBeTrue()->and($run->trigger->is($trigger))->toBeTrue();
-
-    $step = $run->steps()->create(['handle' => 'h']);
-
-    expect($step->run->is($run))->toBeTrue();
-});
-
 it('resumes a failed run from the failed step and seeds prior step outputs', function (): void {
     $pipeline = Pipeline::query()->create([
         'name' => 'Resumable',

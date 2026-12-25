@@ -120,6 +120,9 @@ describe("FindEntriesModal", () => {
     await wrapper.get(".mode-twig").trigger("click");
     await wrapper.get(".twig-criteria-input").setValue("{ search: ");
     await wrapper.get(".twig-filter-token").trigger("click");
+    expect((wrapper.get(".twig-criteria-input").element as HTMLTextAreaElement).value).toBe(
+      "{ search: trigger.type",
+    );
     await wrapper.get(".twig-criteria-input").setValue("{ search: trigger.type }");
 
     await wrapper.get(".find-modal-apply").trigger("click");

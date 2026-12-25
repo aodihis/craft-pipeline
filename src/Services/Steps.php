@@ -70,12 +70,6 @@ final class Steps
         return app($class);
     }
 
-    /** @return array<string, string> Labels keyed by type. */
-    public function labels(): array
-    {
-        return array_map(static fn(string $class): string => $class::label(), $this->types);
-    }
-
     /**
      * Returns editor definitions for custom (non-built-in) registered steps.
      *

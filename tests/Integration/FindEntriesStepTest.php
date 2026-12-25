@@ -6,7 +6,6 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Runner;
-use aodihis\craftpipeline\Services\Steps;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Field\PlainText;
@@ -80,10 +79,6 @@ function find_fixture(string $handle = 'catalog'): array
 
     return ['section' => $section, 'type' => $type, 'author' => $author];
 }
-
-it('registers the findEntries step on plugin boot', function (): void {
-    expect(app(Steps::class)->labels())->toHaveKey('findEntries', 'Find entries');
-});
 
 it('finds entries by section, type and criteria with a required limit', function (): void {
     ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('news');

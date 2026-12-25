@@ -269,6 +269,14 @@ describe("EntryStepModal", () => {
     await wrapper.get(".mapping-remove").trigger("click");
     await wrapper.get(".mapping-remove").trigger("click");
 
+    await wrapper.get(".entry-modal-apply").trigger("click");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+      entry: "{{ entry.id }}",
+      section: 1,
+      entryType: 10,
+      enabled: true,
+    });
+
     await wrapper.get(".tab-setup").trigger("click");
     await wrapper.findAll('input[name="entry-step-section"]')[1].trigger("change");
     await wrapper.findAll('input[name="entry-step-type"]')[0].trigger("change");
@@ -276,7 +284,7 @@ describe("EntryStepModal", () => {
     expect(wrapper.text()).toContain("no custom fields");
 
     await wrapper.get(".entry-modal-apply").trigger("click");
-    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+    expect(wrapper.emitted("apply")?.[1]?.[0]).toEqual({
       entry: "{{ entry.id }}",
       section: 2,
       entryType: 11,

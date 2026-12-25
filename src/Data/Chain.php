@@ -14,51 +14,30 @@ final readonly class Chain
 {
     public const string CONTEXT_KEY = 'pipe.chain';
 
-    /**
-     * @param list<string> $visited
-     */
     public function __construct(
         public string $id,
         public int $depth,
-        public array $visited,
     ) {}
 
     public static function fromContext(): ?self
     {
         $data = Context::get(self::CONTEXT_KEY);
 
-        if (
-            !is_array($data)
-            || ($data['id'] ?? null) === null
-            || ($data['depth'] ?? null) === null
-            || !is_array($data['visited'] ?? null)
-        ) {
+        if (!is_array($data) || ($data['id'] ?? null) === null || ($data['depth'] ?? null) === null) {
             return null;
         }
 
-        return new self(
-            id: (string) $data['id'],
-            depth: (int) $data['depth'],
-            visited: array_values(array_map(strval(...), $data['visited'])),
-        );
+        return new self(id: (string) $data['id'], depth: (int) $data['depth']);
     }
 
-    public static function start(int $pipelineId, ?int $entryId = null, ?string $id = null): self
+    public static function start(?string $id = null): self
     {
-        return new self(id: $id ?? (string) Str::uuid(), depth: 1, visited: [self::pairKey($pipelineId, $entryId)]);
+        return new self(id: $id ?? (string) Str::uuid(), depth: 1);
     }
 
-    public function next(int $pipelineId, ?int $entryId = null): self
+    public function next(): self
     {
-        return new self(id: $this->id, depth: $this->depth + 1, visited: [
-            ...$this->visited,
-            self::pairKey($pipelineId, $entryId),
-        ]);
-    }
-
-    public function hasVisited(int $pipelineId, ?int $entryId = null): bool
-    {
-        return in_array(self::pairKey($pipelineId, $entryId), $this->visited, strict: true);
+        return new self(id: $this->id, depth: $this->depth + 1);
     }
 
     public function writeToContext(): void
@@ -66,7 +45,6 @@ final readonly class Chain
         Context::add(self::CONTEXT_KEY, [
             'id' => $this->id,
             'depth' => $this->depth,
-            'visited' => $this->visited,
         ]);
     }
 
@@ -79,10 +57,5 @@ final readonly class Chain
         }
 
         $previous->writeToContext();
-    }
-
-    private static function pairKey(int $pipelineId, ?int $entryId): string
-    {
-        return $pipelineId . ':' . ($entryId ?? 'none');
     }
 }

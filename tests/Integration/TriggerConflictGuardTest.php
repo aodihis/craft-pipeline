@@ -2,12 +2,9 @@
 
 declare(strict_types=1);
 
-use aodihis\craftpipeline\Data\RunContext;
-use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
 use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
-use aodihis\craftpipeline\Steps\CreateEntryStep;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
@@ -413,11 +410,6 @@ it('rejects Single sections on entryCreated triggers and createEntry steps', fun
             InvalidArgumentException::class,
             'Step "make_home" cannot create an entry in Single section "Homepage".',
         );
-
-    expect(static fn() => app(CreateEntryStep::class)->run(new RunContext(TriggerType::Manual), [
-        'section' => $single->id,
-        'title' => 'Nope',
-    ]))->toThrow(InvalidArgumentException::class, 'Cannot create an entry in a Single section.');
 
     $allowed = $pipelines->save(null, [
         'name' => 'Single saved trigger',

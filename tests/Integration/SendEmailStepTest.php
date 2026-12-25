@@ -7,12 +7,7 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Mail\PipelineMessage;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Runner;
-use aodihis\craftpipeline\Services\Steps;
 use Illuminate\Support\Facades\Mail;
-
-it('registers the sendEmail step on plugin boot', function (): void {
-    expect(app(Steps::class)->labels())->toHaveKey('sendEmail', 'Send email');
-});
 
 it('sends an email rendered from Twig templates via Laravel mail', function (): void {
     Mail::fake();
