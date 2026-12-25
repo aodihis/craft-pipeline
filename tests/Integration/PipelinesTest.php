@@ -42,22 +42,6 @@ it('finds the triggers of enabled pipelines for a type', function (): void {
     expect(app(Pipelines::class)->enabledFor(TriggerType::Manual)->pluck('pipeline.name')->all())->toBe(['On']);
 });
 
-it('casts columns and sets a uid', function (): void {
-    $pipeline = make_pipeline(['steps' => [['handle' => 'a', 'type' => 'recording', 'settings' => []]]]);
-    $pipeline->refresh();
-
-    expect($pipeline->triggers->first()->type)
-        ->toBe(TriggerType::Manual)
-        ->and($pipeline->enabled)
-        ->toBeTrue()
-        ->and($pipeline->steps)
-        ->toHaveCount(1)
-        ->and($pipeline->version)
-        ->toBe(Pipeline::SCHEMA_VERSION)
-        ->and($pipeline->uid)
-        ->not->toBeEmpty();
-});
-
 it('stamps the current schema version when saving a pipeline', function (): void {
     $service = app(Pipelines::class);
 

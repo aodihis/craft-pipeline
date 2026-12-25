@@ -95,7 +95,7 @@ final class RunRetrier
 
         $pipeline = $source->pipeline;
         $trigger = $source->trigger ?? $pipeline->triggers->first();
-        $chain = Chain::start($pipeline->id, $source->entryId);
+        $chain = Chain::start();
 
         $run = $pipeline
             ->runs()

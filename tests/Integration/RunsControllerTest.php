@@ -239,8 +239,8 @@ it('renders the individual run detail page with step data and retry controls, an
         ->toContain('40 tokens')
         ->toContain('Retry all')
         ->toContain('Retry from failed step')
-        ->toContain('<details class="pipe-step-details" >')
-        ->toContain('<details class="pipe-step-details"  open >')
+        ->toMatch('/<details\s+class="pipe-step-details"\s*>/')
+        ->toMatch('/<details\s+class="pipe-step-details"\s+open\s*>/')
         ->toContain('&quot;source&quot;: &quot;e2e&quot;')
         ->toContain('Line 2 for {{ trigger.type }}')
         ->toContain(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'));

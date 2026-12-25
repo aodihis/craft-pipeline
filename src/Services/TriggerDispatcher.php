@@ -61,7 +61,7 @@ final class TriggerDispatcher
         $pipeline = $trigger->pipeline;
         $parent = Chain::fromContext();
 
-        $chain = $parent !== null ? $parent->next($pipeline->id, $entryId) : Chain::start($pipeline->id, $entryId);
+        $chain = $parent !== null ? $parent->next() : Chain::start();
 
         $run = $pipeline
             ->runs()

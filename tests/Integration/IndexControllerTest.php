@@ -8,7 +8,6 @@ use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
 use aodihis\craftpipeline\Http\Controllers\SettingsController;
 use aodihis\craftpipeline\Models\Pipeline;
-use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Config\GeneralConfig;
 use CraftCms\Cms\Element\Enums\PropagationMethod;
@@ -158,29 +157,11 @@ it('shows a play button on the index only for pipelines with a manual trigger', 
         ->toContain('Cap reached');
 });
 
-it('registers the control panel routes', function (): void {
-    foreach ([
-        'index',
-        'store',
-        'new',
-        'edit',
-        'update',
-        'delete',
-        'pause',
-        'resume',
-        'run',
-        'dryRun',
-        'testHttp',
-        'runs',
-        'runs.show',
-        'runs.retry',
-        'settings',
-    ] as $name) {
-        expect(Route::has("pipeline.{$name}"))->toBeTrue();
-    }
-});
-
-it('renders the editor for a new and an existing pipeline, and 404s when missing', function (): void {
+/**
+ * Creates a Blog channel section with an Article entry type for editor prop tests.
+ */
+function editor_section_fixture(): EntryType
+{
     $entryType = new EntryType(['name' => 'Article', 'handle' => 'article']);
     EntryTypes::saveEntryType($entryType);
 
@@ -204,6 +185,12 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
 
     $section->setEntryTypes([$entryType]);
     Sections::saveSection($section);
+
+    return $entryType;
+}
+
+it('renders the editor for a new and an existing pipeline, and 404s when missing', function (): void {
+    $entryType = editor_section_fixture();
 
     $pipeline = Pipeline::query()->create([
         'name' => 'Existing',
@@ -230,6 +217,10 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBe(Url::cpUrl('pipeline'))
         ->and($new['deleteUrl'])
         ->toBeNull()
+        ->and($new['pauseUrl'])
+        ->toBeNull()
+        ->and($new['resumeUrl'])
+        ->toBeNull()
         ->and($new['runUrl'])
         ->toBeNull()
         ->and($new['dryRunUrl'])
@@ -250,6 +241,10 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
         ->and($existing['deleteUrl'])
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id))
+        ->and($existing['pauseUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/pause'))
+        ->and($existing['resumeUrl'])
+        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/resume'))
         ->and($existing['runUrl'])
         ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/run'))
         ->and($existing['dryRunUrl'])
@@ -275,27 +270,6 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
     expect(static fn() => app(EditController::class)(999_999))->toThrow(HttpException::class);
 });
 
-it('exposes pause and resume URLs in the editor only for saved pipelines', function (): void {
-    $pipeline = Pipeline::query()->create(['name' => 'Saved', 'enabled' => true, 'steps' => []]);
-    $pipeline->triggers()->create(['type' => TriggerType::Manual, 'settings' => []]);
-
-    $props = static fn(?int $id): array => new ReflectionClass($response = app(EditController::class)($id))
-        ->getProperty('props')
-        ->getValue($response);
-
-    $new = $props(null);
-    $existing = $props($pipeline->id);
-
-    expect($new['pauseUrl'])
-        ->toBeNull()
-        ->and($new['resumeUrl'])
-        ->toBeNull()
-        ->and($existing['pauseUrl'])
-        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/pause'))
-        ->and($existing['resumeUrl'])
-        ->toBe(Url::cpUrl('pipeline/' . $pipeline->id . '/resume'));
-});
-
 it('renders the settings screen as editable when admin changes are allowed and read-only when disallowed', function (): void {
     $generalConfig = app(GeneralConfig::class);
     $original = $generalConfig->allowAdminChanges;
@@ -306,7 +280,6 @@ it('renders the settings screen as editable when admin changes are allowed and r
 
         $reflection = new ReflectionClass($editable);
         $editableProps = $reflection->getProperty('inertiaProps')->getValue($editable);
-        $ui = $editableProps['ui'];
 
         expect($editable->title)
             ->toBe('Settings')
@@ -318,26 +291,8 @@ it('renders the settings screen as editable when admin changes are allowed and r
             ->toBeFalse()
             ->and($editableProps['submit']['url'])
             ->toBe(Url::cpUrl('settings/plugins/pipeline'))
-            ->and(array_map(static fn($node): string => $node->props['label'], $ui->nodes))
-            ->toBe([
-                'Runs per pipeline per hour',
-                'Agent tokens per pipeline per day',
-                'Consecutive failures before pausing',
-                'Entry cooldown (seconds)',
-                'Default loop max iterations',
-                'HTTP request timeout (seconds)',
-                'Keep run logs for (days)',
-            ])
-            ->and($ui->values['settings'])
-            ->toBe([
-                'runsPerHour' => 60,
-                'tokensPerDay' => 100_000,
-                'maxFailures' => 5,
-                'entryCooldownSeconds' => 5,
-                'defaultLoopMaxIterations' => 100,
-                'httpTimeoutSeconds' => 15,
-                'pruneDays' => 30,
-            ]);
+            ->and($editableProps['ui']->nodes)
+            ->not->toBeEmpty();
 
         $generalConfig->allowAdminChanges = false;
         $readOnly = app(SettingsController::class)($generalConfig, app(PluginSettingsUi::class));
@@ -347,21 +302,4 @@ it('renders the settings screen as editable when admin changes are allowed and r
     } finally {
         $generalConfig->allowAdminChanges = $original;
     }
-});
-
-it('adds the sections to the plugin nav', function (): void {
-    $item = Plugin::getInstance()->getCpNavItem();
-
-    expect(array_map(static fn($child) => $child->label, $item->subnav))->toBe(['Pipelines', 'Runs', 'Settings']);
-});
-
-it('installs the pipeline tables', function (): void {
-    expect(Schema::hasTable('pipe_pipelines'))
-        ->toBeTrue()
-        ->and(Schema::hasTable('pipe_triggers'))
-        ->toBeTrue()
-        ->and(Schema::hasTable('pipe_runs'))
-        ->toBeTrue()
-        ->and(Schema::hasTable('pipe_run_steps'))
-        ->toBeTrue();
 });

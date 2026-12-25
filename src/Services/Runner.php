@@ -31,9 +31,8 @@ final class Runner
 
     public function run(Trigger $trigger, ?int $entryId = null, ?Run $run = null, ?Run $resumeFrom = null): Run
     {
-        $pipeline = $trigger->pipeline;
         $previous = Chain::fromContext();
-        $chain = $this->nextChain($previous, $pipeline->id, $entryId, $run?->chainId);
+        $chain = $this->nextChain($previous, $run?->chainId);
         $started = $this->startRun($trigger, $chain, $entryId, $run);
 
         return $this->execute($trigger, $started, $chain, $previous, $resumeFrom);
@@ -43,7 +42,7 @@ final class Runner
     {
         $pipeline = $trigger->pipeline;
         $previous = Chain::fromContext();
-        $chain = $this->nextChain($previous, $pipeline->id, $entryId, null);
+        $chain = $this->nextChain($previous, null);
 
         $started = $pipeline
             ->runs()
@@ -107,11 +106,9 @@ final class Runner
         return $run;
     }
 
-    private function nextChain(?Chain $previous, int $pipelineId, ?int $entryId, ?string $chainId): Chain
+    private function nextChain(?Chain $previous, ?string $chainId): Chain
     {
-        return $previous !== null
-            ? $previous->next($pipelineId, $entryId)
-            : Chain::start($pipelineId, $entryId, $chainId);
+        return $previous !== null ? $previous->next() : Chain::start($chainId);
     }
 
     private function startRun(Trigger $trigger, Chain $chain, ?int $entryId, ?Run $run): Run

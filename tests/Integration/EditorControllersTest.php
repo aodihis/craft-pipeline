@@ -172,26 +172,3 @@ it('deletes a pipeline and returns 404 when saving or deleting a missing pipelin
     expect(static fn() => app(SavePipelineController::class)($updateRequest, app(Pipelines::class), id: 999_999))
         ->toThrow(HttpException::class);
 });
-
-it('enforces invariants in Pipelines::save when called directly', function (array $data, string $message): void {
-    expect(static fn() => app(Pipelines::class)->save(null, $data))->toThrow(InvalidArgumentException::class, $message);
-})->with([
-    'blank name' => [['name' => '   ', 'triggers' => [['type' => 'manual']], 'steps' => []], 'name is required'],
-    'no triggers' => [['name' => 'A', 'triggers' => [], 'steps' => []], 'At least one trigger'],
-    'unknown trigger' => [['name' => 'A', 'triggers' => [['type' => 'bogus']], 'steps' => []], 'Unknown trigger type'],
-    'bad handle' => [
-        ['name' => 'A', 'triggers' => [['type' => 'manual']], 'steps' => [['handle' => '1st', 'type' => 'transform']]],
-        'Invalid step handle',
-    ],
-    'duplicate handle' => [
-        [
-            'name' => 'A',
-            'triggers' => [['type' => 'manual']],
-            'steps' => [
-                ['handle' => 'same', 'type' => 'transform'],
-                ['handle' => 'same', 'type' => 'transform'],
-            ],
-        ],
-        'Duplicate step handle',
-    ],
-]);

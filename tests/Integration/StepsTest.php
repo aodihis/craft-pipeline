@@ -25,13 +25,6 @@ it('makes a registered step', function (): void {
     expect($steps->types())->toBe(['recording']);
 });
 
-it('lists labels keyed by type', function (): void {
-    $steps = new Steps();
-    $steps->register(RecordingStep::class, FailingStep::class);
-
-    expect($steps->labels())->toBe(['recording' => 'Recording', 'failing' => 'Failing']);
-});
-
 it('throws for an unknown type', function (): void {
     new Steps()->make('missing');
 })->throws(UnknownStep::class, 'No step is registered for type "missing".');

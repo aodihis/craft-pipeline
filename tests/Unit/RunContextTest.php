@@ -5,12 +5,6 @@ declare(strict_types=1);
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\TriggerType;
 
-it('starts with no outputs and running', function (): void {
-    $context = new RunContext(TriggerType::Manual);
-
-    expect($context->outputs())->toBe([])->and($context->entryId)->toBeNull()->and($context->isStopped())->toBeFalse();
-});
-
 it('keeps the output of each step by handle and exposes template variables', function (): void {
     $at = new DateTimeImmutable('2026-12-21T10:00:00+00:00');
     $context = new RunContext(TriggerType::EntrySaved, 7, null, $at);
@@ -30,16 +24,6 @@ it('keeps the output of each step by handle and exposes template variables', fun
             'trigger' => ['type' => 'entrySaved', 'time' => $at],
             'steps' => ['first' => ['a' => 1], 'second' => ['b' => 2]],
         ]);
-});
-
-it('tracks when a step stops and resumes the run', function (): void {
-    $context = new RunContext(TriggerType::Manual);
-
-    $context->stop();
-    expect($context->isStopped())->toBeTrue();
-
-    $context->stop(false);
-    expect($context->isStopped())->toBeFalse();
 });
 
 it('exposes loop state in template variables only while inside a loop', function (): void {

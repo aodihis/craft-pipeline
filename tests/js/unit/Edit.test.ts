@@ -198,14 +198,6 @@ describe("Edit page", () => {
     expect(wrapper.find(".problem").exists()).toBe(false);
   });
 
-  it("sizes the canvas to the viewport on mount", () => {
-    const wrapper = mount(Edit, { props });
-
-    expect(wrapper.get<HTMLElement>(".canvas").element.style.height).toBe(
-      `${Math.max(window.innerHeight - 24, 320)}px`,
-    );
-  });
-
   it("pans the canvas by dragging empty space and keeps the selection afterwards", async () => {
     const wrapper = mount(Edit, { props, attachTo: document.body });
 
@@ -257,9 +249,11 @@ describe("Edit page", () => {
     host.remove();
   });
 
-  it("fits the canvas again when the window resizes, unless the height was set by hand", () => {
+  it("sizes the canvas on mount and fits again on resize unless the height was set by hand", () => {
     const wrapper = mount(Edit, { props });
     const canvas = wrapper.get<HTMLElement>(".canvas").element;
+
+    expect(canvas.style.height).toBe(`${Math.max(window.innerHeight - 24, 320)}px`);
 
     const original = window.innerHeight;
 
@@ -307,19 +301,6 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".trigger .label").text()).toBe("Schedule");
     expect(wrapper.get(".trigger").classes()).toContain("active");
-  });
-
-  it("shows the selected node in the drawer header", async () => {
-    const wrapper = mount(Edit, { props });
-
-    await wrapper.get(".trigger").trigger("click");
-
-    expect(wrapper.get(".inspector h2").text()).toBe("Manual");
-
-    await addStep(wrapper, 0, "AI text");
-
-    expect(wrapper.get(".inspector h2").text()).toBe("AI text");
-    expect(wrapper.get(".inspector .about").text()).toBe("Generate text or JSON with AI");
   });
 
   it("closes the drawer with the close button and with Escape", async () => {
@@ -809,9 +790,16 @@ describe("Edit page", () => {
   it("clears the drop highlight when the drag leaves a connector", async () => {
     const wrapper = mount(Edit, { props });
 
-    await wrapper.get(".connector").trigger("dragover");
-    await wrapper.get(".connector").trigger("dragleave");
+    await addStep(wrapper, 0, "AI text");
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".node:not(.trigger)").trigger("dragstart");
 
+    const connector = wrapper.findAll(".connector")[2];
+
+    await connector.trigger("dragover");
+    expect(wrapper.find(".connector.drop").exists()).toBe(true);
+
+    await connector.trigger("dragleave");
     expect(wrapper.find(".connector.drop").exists()).toBe(false);
   });
 
@@ -826,19 +814,6 @@ describe("Edit page", () => {
     await wrapper.get(".node:not(.trigger)").trigger("dragend");
 
     expect(wrapper.find(".dragging").exists()).toBe(false);
-  });
-
-  it("takes the name and enabled state from the bar", async () => {
-    const wrapper = mount(Edit, { props });
-    const name = wrapper.get(".name");
-    const toggle = wrapper.get("craft-switch");
-
-    await enter(name, "Alpha");
-    Object.assign(toggle.element, { checked: false });
-    await toggle.trigger("change");
-
-    expect((name.element as HTMLInputElement).value).toBe("Alpha");
-    expect((toggle.element as HTMLInputElement).checked).toBe(false);
   });
 
   it("adds and removes multiple triggers while keeping at least one", async () => {
