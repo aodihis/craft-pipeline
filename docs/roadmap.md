@@ -12,18 +12,9 @@
 
 Pipelines can be defined by a seeder or test until the editor exists.
 
-## Columns not used yet
-
-These exist in the install migration but nothing reads or writes them. Look back when the named feature is built, and drop any that turn out unneeded.
-
-| Column                                          | Table                       | Built with                                    |
-| :---------------------------------------------- | :-------------------------- | :-------------------------------------------- |
-| Indexes on `pipe_runs`                          | `pipe_runs`                 | Used by run cap and active-run lock. Verify fit for pruning too |
-
-Also open: a date-field trigger (an entry's date plus an offset) needs a product decision and a `checkedAt` column claimed like `nextRunAt`.
-
 ## Open questions
 
+- Date-field trigger (an entry's date plus an offset): needs a product decision and a `checkedAt` column claimed like `nextRunAt`.
 - Which services deserve their own connector later?
 - Plugin Store release, or own sites only? This affects licensing, docs and support.
 - Is a single straight line enough, or does v2 need branches on the canvas?
