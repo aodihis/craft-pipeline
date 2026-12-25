@@ -49,7 +49,7 @@ Step settings accept sandboxed Twig expressions with an **Insert data** helper i
 ## Requirements
 
 - PHP 8.5+
-- Craft CMS 6.0.0-beta.1+
+- Craft CMS 6.0.0-beta.6+
 
 ## Installation
 

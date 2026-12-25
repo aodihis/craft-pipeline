@@ -3,7 +3,7 @@
 Before installing Craft Pipeline, make sure your environment meets these requirements:
 
 - **PHP** `8.5` or later
-- **Craft CMS** `6.0.0-beta.1` or later
+- **Craft CMS** `6.0.0-beta.6` or later
 - **Laravel AI (`laravel/ai`)** `^1.4` (installed automatically via Composer)
 
 ## Server Requirements

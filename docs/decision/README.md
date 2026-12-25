@@ -29,3 +29,4 @@ Product decisions live in [../product](../product/README.md). Constraints for wo
 | [0012](0012-craft-ui-screens-for-simple-cp-pages.md) | Craft UI screens for simple control panel pages | Superseded |
 | [0013](0013-blade-templates-for-server-rendered-cp-pages.md) | Blade templates for server-rendered control panel pages | Accepted |
 | [0014](0014-use-pipe-prefix.md) | Use `pipe` as the plugin prefix | Accepted |
+| [0015](0015-require-craft-6-beta-6.md) | Require Craft CMS `6.0.0-beta.6` | Accepted |

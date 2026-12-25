@@ -22,4 +22,4 @@ Pipelines can be defined by a seeder or test until the editor exists.
 
 ## Risk
 
-Craft 6 is in beta, with stable expected around March 2027. APIs named in these docs were checked against `6.0.0-beta.4` only where they refer to element events and the Twig sandbox.
+Craft 6 is in beta, with stable expected around March 2027. APIs named in these docs were checked against `6.0.0-beta.6` only where they refer to element events and the Twig sandbox.

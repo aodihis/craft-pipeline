@@ -7,7 +7,7 @@
 | Composer name | `aodihis/craft-pipeline`                                      |
 | Plugin handle | `pipeline`                                                    |
 | Namespace     | `aodihis\craftpipeline\`                                      |
-| Requires      | PHP `^8.5`, `craftcms/cms` `^6.0.0-beta`, `laravel/ai` `^1.4` |
+| Requires      | PHP `^8.5`, `craftcms/cms` `^6.0.0-beta.6`, `laravel/ai` `^1.4` |
 
 Laravel has its own `Pipeline` class and facade, so alias imports where both appear.
 
