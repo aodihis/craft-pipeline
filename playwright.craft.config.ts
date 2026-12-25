@@ -6,6 +6,7 @@ const config = loadCraftE2eConfig();
 export default defineConfig({
   testDir: "tests/e2e-craft",
   testMatch: "**/*.spec.ts",
+  timeout: 120_000,
   workers: 1,
   use: {
     baseURL: config.baseUrl,

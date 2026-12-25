@@ -28,6 +28,7 @@ function syncDefaultHandles(rootDir: string, schemaPath: string): void {
   const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as {
     section: { handle: string };
     entryType: { handle: string };
+    volume?: { handle: string };
     fields: Array<{ handle: string; type: string }>;
   };
 
@@ -40,6 +41,10 @@ function syncDefaultHandles(rootDir: string, schemaPath: string): void {
     CRAFT_E2E_SUMMARY_FIELD: summary,
     CRAFT_E2E_CKEDITOR_FIELD: ckeditor,
   };
+
+  if (schema.volume) {
+    updates.CRAFT_E2E_VOLUME = schema.volume.handle;
+  }
 
   const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
   const seen = new Set<string>();

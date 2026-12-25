@@ -7,6 +7,12 @@
     "name": "Pipeline E2E Article",
     "handle": "pipelineE2eArticle"
   },
+  "volume": {
+    "name": "Pipeline E2E Media",
+    "handle": "pipelineE2eMedia",
+    "disk": "local",
+    "subpath": "pipeline-e2e"
+  },
   "fields": [
     { "name": "Pipeline E2E Summary", "handle": "pipelineE2eSummary", "type": "plainText" },
     { "name": "Pipeline E2E Body", "handle": "pipelineE2eBody", "type": "multiline" },

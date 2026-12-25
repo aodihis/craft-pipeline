@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use CraftCms\Cms\Asset\Data\Volume;
+use CraftCms\Cms\Asset\Volumes;
 use CraftCms\Cms\Element\Enums\PropagationMethod;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
@@ -271,11 +273,43 @@ function ensure_seed_entry(Section $section, EntryType $type): void
 }
 
 /**
- * Removes the seeded E2E section, entry types, and custom fields.
+ * Creates or reuses the default E2E asset volume for AI image steps.
+ *
+ * @param array{name: string, handle: string, disk?: string, subpath?: string} $definition
+ */
+function ensure_volume(array $definition): Volume
+{
+    $volumes = app(Volumes::class);
+    $existing = $volumes->getVolumeByHandle($definition['handle']);
+
+    if ($existing !== null) {
+        return $existing;
+    }
+
+    $volume = new Volume([
+        'name' => $definition['name'],
+        'handle' => $definition['handle'],
+        'disk' => $definition['disk'] ?? 'local',
+        'subpath' => $definition['subpath'] ?? 'pipeline-e2e',
+        'hasUrls' => false,
+    ]);
+
+    if (!$volumes->saveVolume($volume)) {
+        fwrite(STDERR, "Failed to save volume {$definition['handle']}.\n");
+
+        exit(1);
+    }
+
+    return $volume;
+}
+
+/**
+ * Removes the seeded E2E section, entry types, custom fields, and asset volume.
  *
  * @param array{
  *     section: array{name: string, handle: string},
  *     entryType: array{name: string, handle: string},
+ *     volume?: array{name: string, handle: string, disk?: string, subpath?: string},
  *     fields: list<array<string, mixed>>,
  * } $schema
  */
@@ -291,6 +325,15 @@ function cleanup_schema(array $schema): void
 
     if ($entryType !== null) {
         EntryTypes::deleteEntryType($entryType);
+    }
+
+    if (is_array($schema['volume'] ?? null)) {
+        $volumes = app(Volumes::class);
+        $volume = $volumes->getVolumeByHandle($schema['volume']['handle']);
+
+        if ($volume !== null) {
+            $volumes->deleteVolume($volume);
+        }
     }
 
     $nestedHandles = [];
@@ -371,11 +414,17 @@ $entryType = ensure_entry_type($schema['entryType'], $fields, [new EntryTitleFie
 
 $section = ensure_section($schema['section'], $entryType);
 
+$volumeHandle = 'none';
+
+if (is_array($schema['volume'] ?? null)) {
+    $volumeHandle = ensure_volume($schema['volume'])->handle ?? 'none';
+}
+
 ensure_seed_entry($section, $entryType);
 
 $fieldCount = count($fields);
 
 fwrite(
     STDOUT,
-    "Imported Craft E2E fixtures: section={$section->handle}, entryType={$entryType->handle}, fields={$fieldCount}\n",
+    "Imported Craft E2E fixtures: section={$section->handle}, entryType={$entryType->handle}, volume={$volumeHandle}, fields={$fieldCount}\n",
 );
