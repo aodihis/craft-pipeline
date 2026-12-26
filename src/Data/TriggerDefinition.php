@@ -45,10 +45,9 @@ final readonly class TriggerDefinition extends NodeDefinition
         }
 
         $seen[] = $handle;
-        $id = $trigger['id'] ?? null;
 
         return new self(
-            id: is_int($id) ? $id : null,
+            id: FieldValueCast::positiveInt($trigger['id'] ?? null),
             handle: $handle,
             triggerType: $type,
             settings: is_array($trigger['settings'] ?? null) ? $trigger['settings'] : [],

@@ -15,6 +15,8 @@ use InvalidArgumentException;
  */
 final class LoopStartStep extends BaseStep
 {
+    private const int MAX_ITERATIONS_CEILING = 1000;
+
     public function __construct(
         private readonly Twig $twig,
     ) {}
@@ -50,14 +52,22 @@ final class LoopStartStep extends BaseStep
 
     private function maxIterations(mixed $value): int
     {
+        $default = Settings::current()->defaultLoopMaxIterations;
+
         if ($value === null || is_string($value) && trim($value) === '') {
-            return Settings::current()->defaultLoopMaxIterations;
+            return $default;
         }
 
-        return (
-            FieldValueCast::positiveInt($value) ?? throw new InvalidArgumentException(
-                'Max iterations must be a positive integer.',
-            )
+        $parsed = FieldValueCast::positiveInt($value) ?? throw new InvalidArgumentException(
+            'Max iterations must be a positive integer.',
         );
+
+        $ceiling = max(self::MAX_ITERATIONS_CEILING, $default);
+
+        if ($parsed > $ceiling) {
+            throw new InvalidArgumentException("Max iterations cannot exceed {$ceiling}.");
+        }
+
+        return $parsed;
     }
 }

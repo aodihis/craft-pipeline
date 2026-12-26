@@ -6,43 +6,46 @@ namespace aodihis\craftpipeline\Data;
 
 use aodihis\craftpipeline\Services\EntryWriter;
 use CraftCms\Cms\Entry\Elements\Entry;
-use CraftCms\Cms\Support\Facades\EntryTypes;
-use CraftCms\Cms\Support\Facades\Sections;
 use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Resolves entry IDs, sections and entry types from step settings.
+ * Resolves entry IDs and loads entries from step settings.
  */
 final class EntryTargets
 {
-    public static function sectionId(mixed $value, ?int $id): int
+    public static function load(int $entryId, ?int $siteId = null): Entry
     {
-        $section = match (true) {
-            $id !== null => Sections::getSectionById($id),
-            is_string($value) => Sections::getSectionByHandle($value),
-            default => null,
-        };
-
-        return $section->id ?? throw new InvalidArgumentException('Section must exist.');
+        return self::loadMany([$entryId], $siteId)[0];
     }
 
-    public static function entryTypeId(mixed $value, ?int $id): int
+    /**
+     * Batch-loads entries in the requested ID order and fails if any entry is missing.
+     *
+     * @param list<int> $entryIds
+     * @return list<Entry>
+     */
+    public static function loadMany(array $entryIds, ?int $siteId = null): array
     {
-        $type = match (true) {
-            $id !== null => EntryTypes::getEntryTypeById($id),
-            is_string($value) => EntryTypes::getEntryTypeByHandle($value),
-            default => null,
-        };
+        if ($entryIds === []) {
+            return [];
+        }
 
-        return $type->id ?? throw new InvalidArgumentException('Entry type must exist.');
-    }
+        $query = Entry::find()
+            ->id(array_values(array_unique($entryIds)))
+            ->siteId($siteId ?? '*')
+            ->status(null);
 
-    public static function load(int $entryId): Entry
-    {
-        $entry = Entry::find()->id($entryId)->status(null)->one();
+        $byId = [];
 
-        return $entry instanceof Entry ? $entry : throw new RuntimeException("Entry {$entryId} was not found.");
+        foreach ($query->all() as $entry) {
+            $byId[(int) $entry->id] = $entry;
+        }
+
+        return array_map(
+            static fn(int $id): Entry => $byId[$id] ?? throw new RuntimeException("Entry {$id} was not found."),
+            $entryIds,
+        );
     }
 
     /** @return list<int> */
@@ -54,22 +57,21 @@ final class EntryTargets
             throw new InvalidArgumentException('Target entries must be a list or an earlier step handle.');
         }
 
-        return array_map(static function (mixed $item) use ($writer): int {
-            $raw = is_array($item) ? $item['id'] ?? null : $item;
-
-            return (
-                $writer->positiveInt($raw) ?? throw new InvalidArgumentException(
-                    'Each target entry must provide a positive integer ID.',
-                )
-            );
-        }, array_values($source));
+        return array_map(
+            static fn(mixed $item): int => (
+                $writer->positiveInt(
+                    is_array($item) ? $item['id'] ?? null : $item,
+                ) ?? throw new InvalidArgumentException('Each target entry must provide a positive integer ID.')
+            ),
+            array_values($source),
+        );
     }
 
     /** @return list<mixed>|null */
     private static function fromStep(string $handle, RunContext $context): ?array
     {
-        $output = $context->outputs()[trim($handle)] ?? null;
-        $list = is_array($output) ? $output['ids'] ?? $output['entries'] ?? null : null;
+        $output = $context->outputs()[trim($handle)] ?? [];
+        $list = $output['ids'] ?? $output['entries'] ?? null;
 
         return is_array($list) ? array_values($list) : null;
     }

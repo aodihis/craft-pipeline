@@ -177,3 +177,36 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
         ),
     );
 });
+
+it('auto-escapes interpolated Twig values in HTML emails while keeping template markup intact', function (): void {
+    Mail::fake();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Safe HTML mail',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'untrusted', 'type' => 'transform', 'settings' => ['value' => '<script>alert(1)</script>']],
+            [
+                'handle' => 'html_mail',
+                'type' => 'sendEmail',
+                'settings' => [
+                    'to' => 'alice@example.com',
+                    'subject' => 'Safe HTML',
+                    'body' => '<p>Hello {{ untrusted.data.value }}</p>',
+                    'html' => true,
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+    expect($run->status)->toBe(RunStatus::Succeeded);
+
+    Mail::assertSent(
+        PipelineMessage::class,
+        static fn(PipelineMessage $mail): bool => (
+            $mail->content()->htmlString === '<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>'
+        ),
+    );
+});

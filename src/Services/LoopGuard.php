@@ -72,6 +72,10 @@ final class LoopGuard
 
         $key = "pipe:debounce:{$pipeline->id}:{$entryId}";
 
+        if (DB::transactionLevel() === 0) {
+            return Cache::add($key, true, $seconds);
+        }
+
         if (Cache::has($key)) {
             return false;
         }

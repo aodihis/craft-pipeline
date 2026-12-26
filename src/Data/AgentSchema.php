@@ -59,7 +59,7 @@ final readonly class AgentSchema
         }
 
         return array_map(fn(AgentField $field): Type => $this->applyBounds(
-            AgentJsonSchema::buildFieldType($field, $jsonSchema),
+            AgentFieldCompiler::toJsonSchemaType($field, $jsonSchema),
             $field,
         ), $this->fields);
     }
@@ -105,7 +105,7 @@ final readonly class AgentSchema
         $rules = [];
 
         foreach ($this->fields as $name => $field) {
-            $rules = [...$rules, ...$field->validationRules($name)];
+            $rules = [...$rules, ...AgentFieldCompiler::validationRules($field, $name)];
         }
 
         return $rules;

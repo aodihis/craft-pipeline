@@ -62,3 +62,28 @@ it('stamps the current schema version when saving a pipeline', function (): void
 
     expect($updated->version)->toBe(Pipeline::SCHEMA_VERSION);
 });
+
+it('swaps trigger handles safely when adding a trigger reusing the single existing handle', function (): void {
+    $service = app(Pipelines::class);
+
+    $created = $service->save(null, [
+        'name' => 'Handle swap',
+        'enabled' => true,
+        'triggers' => [['handle' => 'manual', 'type' => TriggerType::Manual->value, 'settings' => []]],
+        'steps' => [],
+    ]);
+
+    $existingId = $created->triggers->firstOrFail()->id;
+
+    $updated = $service->save($created, [
+        'name' => 'Handle swap',
+        'enabled' => true,
+        'triggers' => [
+            ['handle' => 'manual', 'type' => TriggerType::Manual->value, 'settings' => []],
+            ['id' => $existingId, 'handle' => 'manual_2', 'type' => TriggerType::Manual->value, 'settings' => []],
+        ],
+        'steps' => [],
+    ]);
+
+    expect($updated->triggers->pluck('handle')->all())->toBe(['manual_2', 'manual']);
+});

@@ -33,7 +33,7 @@ final readonly class EntryWriteScope
         $writes = [];
 
         foreach ($steps as $index => $step) {
-            $settings = is_array($step['settings'] ?? null) ? $step['settings'] : [];
+            $settings = $step['settings'] ?? [];
 
             $scopes = match ($step['type']) {
                 CreateEntryStep::type() => [self::forCreate($index, $step['handle'], $settings)],
@@ -104,12 +104,18 @@ final readonly class EntryWriteScope
      */
     private static function inheritsOwnTriggers(EntryStepTarget $target, array $settings, array $ownTriggers): bool
     {
+        $empty = static fn(mixed $value): bool => (
+            in_array($value, [null, '', []], strict: true)
+            || is_string($value)
+            && trim($value) === ''
+        );
+
         return (
             $target->sections === []
             && $target->entryTypes === []
             && $ownTriggers !== []
-            && trim((string) ($settings['entry'] ?? '')) === ''
-            && trim((string) ($settings['entries'] ?? '')) === ''
+            && $empty($settings['entry'] ?? null)
+            && $empty($settings['entries'] ?? null)
         );
     }
 }

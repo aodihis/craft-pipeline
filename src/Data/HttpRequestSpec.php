@@ -15,24 +15,30 @@ final readonly class HttpRequestSpec
 {
     private const array ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
+    private const string HEADER_NAME_PATTERN = '/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/';
+
     /** @param array<string, string> $headers */
     private function __construct(
         public string $method,
         public string $url,
+        public string $safeUrl,
         public array $headers,
     ) {}
 
     /** @param array<string, mixed> $settings */
     public static function fromSettings(array $settings, RunContext $context, Twig $twig): self
     {
-        $headers = [
-            ...HttpRequestAuth::headers($settings),
-            ...self::resolveHeaders($settings['headers'] ?? null),
-        ];
+        $headers = self::mergeHeaders(
+            HttpRequestAuth::headers($settings),
+            self::resolveHeaders($settings['headers'] ?? null),
+        );
+
+        [$url, $safeUrl] = HttpUrlGuard::resolve($settings['url'] ?? null, $context, $twig);
 
         return new self(
             method: self::resolveMethod($settings['method'] ?? 'GET'),
-            url: self::resolveUrl($settings['url'] ?? null, $context, $twig),
+            url: $url,
+            safeUrl: $safeUrl,
             headers: $headers,
         );
     }
@@ -40,7 +46,7 @@ final readonly class HttpRequestSpec
     private static function resolveMethod(mixed $value): string
     {
         $raw = is_string($value) ? trim($value) : '';
-        $method = $raw !== '' ? strtoupper($raw) : 'GET';
+        $method = strtoupper($raw !== '' ? $raw : 'GET');
 
         if (!in_array($method, self::ALLOWED_METHODS, strict: true)) {
             throw new InvalidArgumentException("Unsupported HTTP method: {$method}.");
@@ -49,48 +55,54 @@ final readonly class HttpRequestSpec
         return $method;
     }
 
-    private static function resolveUrl(mixed $value, RunContext $context, Twig $twig): string
+    /**
+     * @param array<string, string> $authHeaders
+     * @param array<string, string> $customHeaders
+     * @return array<string, string>
+     */
+    private static function mergeHeaders(array $authHeaders, array $customHeaders): array
     {
-        $expanded = is_string($value) ? (string) Env::parse($value) : '';
-        $url = trim($twig->render($expanded, $context));
-        $scheme = parse_url($url, PHP_URL_SCHEME);
+        $byLower = [];
 
-        if (filter_var($url, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], strict: true)) {
-            throw new InvalidArgumentException('HTTP request URL must be a valid http or https URL.');
+        foreach ([...self::entries($authHeaders), ...self::entries($customHeaders)] as [$name, $value]) {
+            if (preg_match(self::HEADER_NAME_PATTERN, $name) !== 1 || preg_match('/[\r\n\0]/', $value) === 1) {
+                throw new InvalidArgumentException("Invalid HTTP header: {$name}.");
+            }
+
+            $byLower[strtolower($name)] = [$name, $value];
         }
 
-        return $url;
+        return array_column($byLower, column_key: 1, index_key: 0);
+    }
+
+    /**
+     * @param array<string, string> $headers
+     * @return list<array{0: string, 1: string}>
+     */
+    private static function entries(array $headers): array
+    {
+        return array_map(
+            static fn(string $name, string $value): array => [$name, $value],
+            array_keys($headers),
+            $headers,
+        );
     }
 
     /** @return array<string, string> */
     private static function resolveHeaders(mixed $raw): array
     {
-        if (!is_array($raw)) {
-            return [];
-        }
-
         $headers = [];
 
-        foreach ($raw as $key => $entry) {
-            [$name, $value] = self::parseHeader($key, $entry);
+        foreach (is_array($raw) ? $raw : [] as $key => $entry) {
+            [$name, $value] = is_array($entry)
+                ? [trim((string) ($entry['name'] ?? '')), (string) ($entry['value'] ?? '')]
+                : [trim((string) $key), (string) $entry];
 
-            if ($name === '') {
-                continue;
+            if ($name !== '') {
+                $headers[$name] = (string) Env::parse($value);
             }
-
-            $headers[$name] = (string) Env::parse($value);
         }
 
         return $headers;
-    }
-
-    /** @return array{string, string} */
-    private static function parseHeader(int|string $key, mixed $entry): array
-    {
-        if (is_array($entry)) {
-            return [trim((string) ($entry['name'] ?? '')), (string) ($entry['value'] ?? '')];
-        }
-
-        return [trim((string) $key), (string) $entry];
     }
 }

@@ -80,3 +80,14 @@ it('dispatches field casting by Craft field type', function (): void {
         ->and(FieldValueCast::forField(new PlainText(), 'raw'))
         ->toBe('raw');
 });
+
+it('safely handles array values for lightswitch, nested arrays for multi-option fields, and parameterized image MIME types', function (): void {
+    expect(FieldValueCast::forField(new Lightswitch(), ['unexpected']))
+        ->toBeTrue()
+        ->and(FieldValueCast::forField(new Lightswitch(), []))
+        ->toBeFalse()
+        ->and(FieldValueCast::forField(new Checkboxes(), ['a', ['nested'], 'b']))
+        ->toBe(['a', 'b'])
+        ->and(\aodihis\craftpipeline\Data\ImageAssetSpec::formatFromMime('image/jpeg; charset=binary'))
+        ->toBe('jpg');
+});

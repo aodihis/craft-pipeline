@@ -18,6 +18,8 @@ use InvalidArgumentException;
  */
 final class FindEntriesStep extends BaseStep
 {
+    private const int MAX_LIMIT = 1000;
+
     public function __construct(
         private readonly Twig $twig,
         private readonly EntryWriter $writer,
@@ -35,10 +37,12 @@ final class FindEntriesStep extends BaseStep
 
     public function run(RunContext $context, array $settings): array
     {
-        $limit = $this->writer->positiveInt($settings['limit'] ?? null);
+        $limit = $this->writer->positiveInt($settings['limit'] ?? null) ?? throw new InvalidArgumentException(
+            'Limit is required and must be a positive integer.',
+        );
 
-        if ($limit === null) {
-            throw new InvalidArgumentException('Limit is required and must be a positive integer.');
+        if ($limit > self::MAX_LIMIT) {
+            throw new InvalidArgumentException('Limit cannot exceed ' . self::MAX_LIMIT . '.');
         }
 
         $query = Entry::find()->limit($limit);
@@ -46,8 +50,15 @@ final class FindEntriesStep extends BaseStep
         $this->applyScope($query, $settings);
 
         foreach (EntryQueryCriteria::resolve($settings, $this->twig, $context) as $key => $value) {
-            $arg =
-                $key === 'relatedTo' && (is_string($value) || is_int($value)) ? FieldValueCast::toIds($value) : $value;
+            $arg = match ($key) {
+                'relatedTo' => is_string($value) || is_int($value) ? FieldValueCast::toIds($value) : $value,
+                'offset' => in_array($value, [null, ''], strict: true)
+                    ? null
+                    : FieldValueCast::nonNegativeInt($value) ?? throw new InvalidArgumentException(
+                        'Offset must be a non-negative integer.',
+                    ),
+                default => $value,
+            };
 
             $query->{$key}($arg);
         }
@@ -76,26 +87,23 @@ final class FindEntriesStep extends BaseStep
     private function applyScope(EntryQuery $query, array $settings): void
     {
         $sectionIds = EntryQueryCriteria::sectionIds($settings, $this->writer);
+        $typeIds = EntryQueryCriteria::entryTypeIds($settings, $this->writer);
+        $siteId = $this->writer->positiveInt($settings['siteId'] ?? null);
+        $status = $settings['status'] ?? null;
 
         if ($sectionIds !== []) {
             $query->sectionId($sectionIds);
         }
 
-        $typeIds = EntryQueryCriteria::entryTypeIds($settings, $this->writer);
-
         if ($typeIds !== []) {
             $query->typeId($typeIds);
         }
-
-        $siteId = $this->writer->positiveInt($settings['siteId'] ?? null);
 
         if ($siteId !== null) {
             $query->siteId($siteId);
         }
 
-        $status = $settings['status'] ?? null;
-
-        if ($status !== null && $status !== '') {
+        if (!in_array($status, [null, ''], strict: true)) {
             $query->status($status === 'any' ? null : $status);
         }
     }

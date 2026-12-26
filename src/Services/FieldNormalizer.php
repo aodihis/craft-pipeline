@@ -70,14 +70,16 @@ final class FieldNormalizer
      */
     private function toMatrixBlocks(Matrix $field, mixed $value): array
     {
-        if (!is_array($value)) {
+        $items = is_string($value) ? json_decode(trim($value), associative: true) : $value;
+
+        if (!is_array($items)) {
             return [];
         }
 
         $typesByHandle = Collection::make($field->getEntryTypes())->keyBy('handle')->all();
         $index = 1;
 
-        return Collection::make($value)
+        return Collection::make($items)
             ->filter(static fn(mixed $block): bool => is_array($block))
             ->mapWithKeys(function (array $block, int|string $key) use (&$index, $typesByHandle): array {
                 $blockKey = is_int($key) ? "new{$index}" : $key;

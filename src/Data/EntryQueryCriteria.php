@@ -37,7 +37,7 @@ final class EntryQueryCriteria
     public static function sectionIds(array $settings, EntryWriter $writer): array
     {
         return array_map(
-            static fn(mixed $item): int => EntryTargets::sectionId($item, $writer->positiveInt($item)),
+            static fn(mixed $item): int => CraftLookup::sectionId($item, $writer->positiveInt($item)),
             self::items($settings, 'sections', 'section'),
         );
     }
@@ -49,7 +49,7 @@ final class EntryQueryCriteria
     public static function entryTypeIds(array $settings, EntryWriter $writer): array
     {
         return array_map(
-            static fn(mixed $item): int => EntryTargets::entryTypeId($item, $writer->positiveInt($item)),
+            static fn(mixed $item): int => CraftLookup::entryTypeId($item, $writer->positiveInt($item)),
             self::items($settings, 'entryTypes', 'entryType'),
         );
     }
@@ -62,11 +62,9 @@ final class EntryQueryCriteria
     {
         $twigCriteria = is_string($settings['criteriaTwig'] ?? null) ? trim($settings['criteriaTwig']) : '';
 
-        $values = match (true) {
-            $twigCriteria !== '' => self::decodeTwig($twigCriteria, $twig, $context),
-            is_array($settings['criteria'] ?? null) => $twig->renderValues($settings['criteria'], $context),
-            default => [],
-        };
+        $values = $twigCriteria !== ''
+            ? self::decodeTwig($twigCriteria, $twig, $context)
+            : $twig->renderValues(is_array($settings['criteria'] ?? null) ? $settings['criteria'] : [], $context);
 
         foreach (array_keys($values) as $key) {
             if (!self::isAllowed((string) $key)) {
@@ -83,9 +81,9 @@ final class EntryQueryCriteria
      */
     private static function items(array $settings, string $plural, string $singular): array
     {
-        $list = $settings[$plural] ?? null;
+        $list = (array) ($settings[$plural] ?? []);
 
-        if (is_array($list) && $list !== []) {
+        if ($list !== []) {
             return array_values($list);
         }
 
@@ -97,33 +95,25 @@ final class EntryQueryCriteria
      */
     private static function decodeTwig(string $trimmed, Twig $twig, RunContext $context): array
     {
-        if (preg_match('/\{[{%]/', $trimmed) === 1) {
-            $rendered = html_entity_decode(trim($twig->render($trimmed, $context)), ENT_QUOTES | ENT_HTML5);
-            $decoded = json_decode($rendered, associative: true);
+        $decoded = preg_match('/\{[{%]/', $trimmed) === 1
+            ? json_decode(trim($twig->render($trimmed, $context)), associative: true)
+            : $twig->evaluateValue($trimmed, $context);
 
-            return is_array($decoded)
-                ? $decoded
-                : throw new InvalidArgumentException('Twig criteria must evaluate to a JSON object.');
+        if (!is_array($decoded)) {
+            throw new InvalidArgumentException('Twig criteria must evaluate to a JSON object.');
         }
 
-        $source = "{% set _c = ({$trimmed}) %}{% for _k, _v in _c %}{{ _k }}\x1F{{ _v }}\x1E{% endfor %}";
-        $rendered = html_entity_decode($twig->render($source, $context), ENT_QUOTES | ENT_HTML5);
-        $result = [];
-
-        $pairs = array_filter(explode("\x1E", $rendered), static fn(string $pair): bool => str_contains($pair, "\x1F"));
-
-        foreach ($pairs as $pair) {
-            [$key, $value] = explode("\x1F", $pair, limit: 2);
-            $result[trim($key)] = $value;
-        }
-
-        return $result;
+        return array_combine(array_map(static fn(int|string $key): string => trim(
+            (string) $key,
+        ), array_keys($decoded)), array_values($decoded));
     }
 
     private static function isAllowed(string $key): bool
     {
-        $field = Fields::getFieldByHandle($key);
-
-        return in_array($key, self::ALLOWED, strict: true) || $field !== null && !$field instanceof Matrix;
+        return (
+            in_array($key, self::ALLOWED, strict: true)
+            || ($field = Fields::getFieldByHandle($key)) !== null
+            && !$field instanceof Matrix
+        );
     }
 }

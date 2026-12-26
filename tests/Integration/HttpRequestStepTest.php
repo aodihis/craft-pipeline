@@ -396,3 +396,159 @@ it('supports GET and PATCH methods with associative header maps', function (): v
         ),
     );
 });
+
+it('blocks private, loopback, and cloud metadata URLs by default and allows them when opted in', function (
+    string $url,
+): void {
+    Http::fake([
+        '*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'SSRF check',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'send', 'type' => 'httpRequest', 'settings' => ['method' => 'GET', 'url' => $url]],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $run = app(Runner::class)->run($trigger);
+
+    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toContain('private or reserved');
+    Http::assertNothingSent();
+})->with([
+    'loopback ipv4' => ['http://127.0.0.1/admin'],
+    'localhost' => ['http://localhost:8080/internal'],
+    'cloud metadata' => ['http://169.254.169.254/latest/meta-data/'],
+    'rfc1918' => ['http://10.0.0.5/secret'],
+    'ipv6 loopback' => ['http://[::1]/secret'],
+    'ipv6 mapped loopback' => ['http://[::ffff:127.0.0.1]/secret'],
+    'google metadata host' => ['http://metadata.google.internal/computeMetadata/v1/'],
+]);
+
+it('prevents env-to-twig double evaluation, twig-to-env expansion, and env secret leakage in dry run and logs', function (): void {
+    $bearerValue = 'literal-secret-bearer';
+    $headerValue = 'literal-header-secret';
+
+    putenv('PIPE_TWIG_ENV=https://api.example.com/{{1+1}}');
+    putenv('PIPE_URL_SECRET=super-secret-token');
+
+    try {
+        Http::fake([
+            '*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $pipeline = Pipeline::query()->create([
+            'name' => 'Env safety',
+            'enabled' => true,
+            'steps' => [
+                ['handle' => 'untrusted', 'type' => 'transform', 'settings' => ['value' => '$PIPE_URL_SECRET']],
+                [
+                    'handle' => 'send',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'method' => 'GET',
+                        'url' => '${PIPE_TWIG_ENV}/?q={{ untrusted.data.value }}&k=${PIPE_URL_SECRET}',
+                        'auth' => ['type' => 'bearer', 'token' => $bearerValue],
+                        'headers' => [
+                            ['name' => 'X-Api', 'value' => $headerValue],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+        $dryRun = app(Runner::class)->dryRun($trigger);
+        $dryStep = $dryRun->steps()->where('handle', 'send')->firstOrFail();
+
+        expect($dryRun->status)
+            ->toBe(RunStatus::Succeeded)
+            ->and(json_encode($dryStep->output))
+            ->not->toContain('super-secret-token')->and(json_encode($dryStep->input))
+            ->not->toContain('literal-secret-bearer')
+            ->not->toContain('literal-header-secret');
+
+        $liveRun = app(Runner::class)->run($trigger);
+        $liveStep = $liveRun->steps()->where('handle', 'send')->firstOrFail();
+
+        expect($liveRun->status)
+            ->toBe(RunStatus::Succeeded)
+            ->and(json_encode($liveStep->input))
+            ->not->toContain('literal-secret-bearer')
+            ->not->toContain('literal-header-secret');
+
+        Http::assertSent(
+            static fn(HttpClientRequest $request): bool => (
+                str_contains(rawurldecode($request->url()), '{{1+1}}')
+                && str_contains(rawurldecode($request->url()), 'q=$PIPE_URL_SECRET')
+                && str_contains(rawurldecode($request->url()), 'k=super-secret-token')
+            ),
+        );
+    } finally {
+        putenv('PIPE_TWIG_ENV');
+        putenv('PIPE_URL_SECRET');
+    }
+});
+
+it('rejects invalid CRLF headers, deduplicates headers case-insensitively, and enforces max response size', function (): void {
+    $firstBearer = 'first-token';
+
+    Http::fake([
+        'https://api.example.com/huge' => Http::response(str_repeat('a', times: 2_100_000), 200),
+        'https://api.example.com/dedup' => Http::response(['ok' => true], 200),
+    ]);
+
+    $badHeader = Pipeline::query()->create([
+        'name' => 'Bad header',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'send',
+                'type' => 'httpRequest',
+                'settings' => [
+                    'url' => 'https://api.example.com/dedup',
+                    'headers' => [['name' => 'X-Bad', 'value' => "ok\r\nX-Injected: yes"]],
+                ],
+            ],
+        ],
+    ]);
+
+    $badRun = app(Runner::class)->run($badHeader->triggers()->create(['type' => TriggerType::Manual]));
+    expect($badRun->status)->toBe(RunStatus::Failed);
+
+    $huge = Pipeline::query()->create([
+        'name' => 'Huge response',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'send', 'type' => 'httpRequest', 'settings' => ['url' => 'https://api.example.com/huge']],
+        ],
+    ]);
+
+    $hugeRun = app(Runner::class)->run($huge->triggers()->create(['type' => TriggerType::Manual]));
+    expect($hugeRun->status)->toBe(RunStatus::Failed)->and($hugeRun->error)->toContain('maximum allowed size');
+
+    $dedup = Pipeline::query()->create([
+        'name' => 'Dedup header',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'send',
+                'type' => 'httpRequest',
+                'settings' => [
+                    'url' => 'https://api.example.com/dedup',
+                    'auth' => ['type' => 'bearer', 'token' => $firstBearer],
+                    'headers' => [['name' => 'authorization', 'value' => 'Bearer override-token']],
+                ],
+            ],
+        ],
+    ]);
+
+    $dedupRun = app(Runner::class)->run($dedup->triggers()->create(['type' => TriggerType::Manual]));
+    expect($dedupRun->status)->toBe(RunStatus::Succeeded);
+
+    Http::assertSent(
+        static fn(HttpClientRequest $request): bool => $request->header('Authorization') === ['Bearer override-token'],
+    );
+});

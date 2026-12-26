@@ -41,8 +41,11 @@ final class SendEmailStep extends BaseStep
         $cc = $this->parseEmails($settings['cc'] ?? null, $context);
         $bcc = $this->parseEmails($settings['bcc'] ?? null, $context);
         $subject = $this->resolveSubject($settings['subject'] ?? null, $context);
-        $body = is_string($settings['body'] ?? null) ? $this->twig->render($settings['body'], $context) : '';
         $isHtml = (bool) ($settings['html'] ?? false);
+
+        $body = is_string($settings['body'] ?? null)
+            ? $this->twig->render($settings['body'], $context, escapeHtml: $isHtml)
+            : '';
 
         if ($context->dryRun) {
             return [

@@ -8,7 +8,6 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Enums\SectionType;
-use CraftCms\Cms\Support\Facades\Sections;
 
 /**
  * Rejects Single sections on entryCreated triggers and createEntry steps.
@@ -94,12 +93,6 @@ final class SingleSectionGuard
 
     private static function resolveSection(mixed $value): ?Section
     {
-        $id = FieldValueCast::positiveInt($value);
-
-        if ($id !== null) {
-            return Sections::getSectionById($id);
-        }
-
-        return is_string($value) ? Sections::getSectionByHandle(trim($value)) : null;
+        return CraftLookup::section($value);
     }
 }

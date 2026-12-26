@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
-use aodihis\craftpipeline\Data\LoopStructure;
 use aodihis\craftpipeline\Data\NodeDefinition;
 use aodihis\craftpipeline\Data\PipelineDefinition;
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Exceptions\PipelineConflict;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Steps;
-use aodihis\craftpipeline\Services\TriggerConflictGuard;
 use Closure;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +25,6 @@ final class SavePipelineController
 {
     public function __construct(
         private readonly Steps $steps,
-        private readonly TriggerConflictGuard $conflicts,
     ) {}
 
     public function __invoke(Request $request, Pipelines $pipelines, ?int $id = null): RedirectResponse
@@ -51,45 +49,33 @@ final class SavePipelineController
             'triggers.*.handle' => [
                 'nullable',
                 'string',
+                'max:255',
                 'regex:' . Pipelines::HANDLE_PATTERN,
                 'distinct',
                 $notReserved,
             ],
             'triggers.*.type' => ['required', 'string', Rule::enum(TriggerType::class)],
             'triggers.*.settings' => ['nullable', 'array'],
-            'steps' => [
-                'present',
-                'array',
-                static function (string $attribute, mixed $value, Closure $fail): void {
-                    if (!is_array($value)) {
-                        return;
-                    }
-
-                    $error = LoopStructure::validate(array_values($value));
-
-                    if ($error !== null) {
-                        $fail($error);
-                    }
-                },
+            'steps' => ['present', 'array'],
+            'steps.*.handle' => [
+                'required',
+                'string',
+                'max:255',
+                'regex:' . Pipelines::HANDLE_PATTERN,
+                'distinct',
+                $notReserved,
             ],
-            'steps.*.handle' => ['required', 'string', 'regex:' . Pipelines::HANDLE_PATTERN, 'distinct', $notReserved],
             'steps.*.type' => ['required', 'string', Rule::in($this->steps->types())],
             'steps.*.settings' => ['nullable', 'array'],
         ]);
 
         try {
-            $definition = PipelineDefinition::fromArray($validated);
+            $saved = $pipelines->save($pipeline, PipelineDefinition::fromArray($validated));
+        } catch (PipelineConflict $exception) {
+            throw ValidationException::withMessages([$exception->key => [$exception->getMessage()]]);
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['steps' => [$exception->getMessage()]]);
         }
-
-        $conflict = $this->conflicts->findConflict($definition, $pipeline?->id);
-
-        if ($conflict !== null) {
-            throw ValidationException::withMessages([$conflict['key'] => [$conflict['message']]]);
-        }
-
-        $saved = $pipelines->save($pipeline, $validated);
 
         return redirect(Url::cpUrl('pipeline/' . $saved->id));
     }

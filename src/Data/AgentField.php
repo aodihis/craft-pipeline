@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Data;
 
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
 /**
@@ -24,14 +23,6 @@ final readonly class AgentField
         'items' => 'string',
     ];
 
-    private const array VALIDATION_RULES = [
-        'string' => 'string',
-        'integer' => 'integer:strict',
-        'number' => 'numeric:strict',
-        'boolean' => 'boolean:strict',
-        'array' => 'list',
-    ];
-
     private const array TYPES = ['string', 'integer', 'number', 'boolean', 'array'];
 
     private const array SCALAR_TYPES = ['string', 'integer', 'number', 'boolean'];
@@ -40,7 +31,6 @@ final readonly class AgentField
         'string' => 'minLength',
         'integer' => 'min',
         'number' => 'min',
-        'boolean' => 'min',
         'array' => 'min',
     ];
 
@@ -48,7 +38,6 @@ final readonly class AgentField
         'string' => 'maxLength',
         'integer' => 'max',
         'number' => 'max',
-        'boolean' => 'max',
         'array' => 'max',
     ];
 
@@ -81,9 +70,7 @@ final readonly class AgentField
 
     public function description(): ?string
     {
-        $value = $this->definition['description'];
-
-        return is_string($value) ? $value : null;
+        return is_string($this->definition['description']) ? $this->definition['description'] : null;
     }
 
     /** @return list<mixed> */
@@ -94,12 +81,12 @@ final readonly class AgentField
 
     public function min(): int|float|null
     {
-        return $this->bound(self::MIN_KEYS[$this->type]);
+        return $this->bound(self::MIN_KEYS[$this->type] ?? null);
     }
 
     public function max(): int|float|null
     {
-        return $this->bound(self::MAX_KEYS[$this->type]);
+        return $this->bound(self::MAX_KEYS[$this->type] ?? null);
     }
 
     public function itemType(): string
@@ -110,47 +97,10 @@ final readonly class AgentField
         return in_array($value, self::SCALAR_TYPES, strict: true) ? $value : 'string';
     }
 
-    /** @return array<string, list<mixed>> */
-    public function validationRules(string $name): array
+    private function bound(?string $key): int|float|null
     {
-        $rules = [
-            $this->required() ? 'required' : 'nullable',
-            self::VALIDATION_RULES[$this->type],
-        ];
+        $value = $this->definition[$key ?? ''] ?? null;
 
-        $min = $this->min();
-        $max = $this->max();
-        $enum = $this->enum();
-
-        if ($min !== null) {
-            $rules[] = "min:{$min}";
-        }
-
-        if ($max !== null) {
-            $rules[] = "max:{$max}";
-        }
-
-        if ($enum !== []) {
-            $rules[] = Rule::in($enum);
-        }
-
-        $all = [$name => $rules];
-
-        if ($this->type === 'array') {
-            $all["{$name}.*"] = [self::VALIDATION_RULES[$this->itemType()]];
-        }
-
-        return $all;
-    }
-
-    private function bound(string $key): int|float|null
-    {
-        $value = $this->definition[$key];
-
-        if ($this->type === 'number' && is_float($value)) {
-            return $value;
-        }
-
-        return is_int($value) ? $value : null;
+        return is_int($value) || $this->type === 'number' && is_float($value) ? $value : null;
     }
 }

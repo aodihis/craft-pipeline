@@ -17,7 +17,11 @@ final readonly class StepDefinition extends NodeDefinition
      */
     public static function fromArray(array $step, array &$seen): self
     {
-        $handle = $step['handle'];
+        $handle = $step['handle'] ?? null;
+
+        if (!is_string($handle)) {
+            throw new InvalidArgumentException('Each step must declare a string handle.');
+        }
 
         self::validateHandle($handle, 'step');
 
@@ -25,11 +29,17 @@ final readonly class StepDefinition extends NodeDefinition
             throw new InvalidArgumentException("Duplicate step handle: {$handle}.");
         }
 
+        $type = $step['type'] ?? null;
+
+        if (!is_string($type) || trim($type) === '') {
+            throw new InvalidArgumentException('Each step must declare a non-empty type.');
+        }
+
         $seen[] = $handle;
 
         return new self(
             handle: $handle,
-            type: $step['type'],
+            type: $type,
             settings: is_array($step['settings'] ?? null) ? $step['settings'] : [],
         );
     }

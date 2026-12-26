@@ -33,7 +33,6 @@ class Pipeline extends BaseModel
         return [
             'enabled' => 'bool',
             'steps' => 'array',
-            'limits' => 'array',
             'version' => 'int',
             'pausedAt' => 'datetime',
         ];

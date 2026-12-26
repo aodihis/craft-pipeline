@@ -26,10 +26,15 @@ Language models cannot reliably separate instructions from untrusted content (su
 
 > **Recommendation:** Enable **Publish** on entry-write steps only when the pipeline's input comes strictly from trusted editors.
 
+## Outbound HTTP & Email
+
+- **SSRF protection:** `HTTP request` steps block loopback, private network, link-local, and cloud metadata addresses by default, disable automatic redirects, and enforce a 2 MiB response size cap. Enable **Allow private network URLs** (`allowPrivateUrls`) only when local or internal hosts are intentionally required.
+- **HTML email autoescaping:** When `Send email` uses HTML mode, interpolated Twig values are automatically HTML-escaped while literal HTML tags in the template remain intact.
+
 ## Secrets & Logs
 
 - **AI provider keys** stay in your application's `laravel/ai` configuration. Pipeline never stores them.
-- **HTTP request headers** can reference environment variables. Resolved header values are never written to run logs.
+- **HTTP request headers and auth** should reference environment variables (`$MY_API_KEY`). Resolved environment values are never written to run logs, and literal auth/header secrets are redacted in recorded step inputs.
 - **Run log retention:** Because run logs record step inputs and outputs (which may include entry content or personal data), configure `pruneDays` in [Plugin Settings](../get-started/configuration.md) appropriately.
 
 ## Permissions

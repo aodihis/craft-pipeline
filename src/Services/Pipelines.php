@@ -7,6 +7,7 @@ namespace aodihis\craftpipeline\Services;
 use aodihis\craftpipeline\Data\PipelineDefinition;
 use aodihis\craftpipeline\Data\ScheduleExpression;
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Exceptions\PipelineConflict;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
@@ -14,7 +15,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 /**
  * Finds and persists pipelines.
@@ -24,6 +24,8 @@ final class Pipelines
 {
     public const string HANDLE_PATTERN = PipelineDefinition::HANDLE_PATTERN;
 
+    private const int PRUNE_CHUNK_SIZE = 500;
+
     public function __construct(
         private readonly TriggerConflictGuard $conflicts,
     ) {}
@@ -31,7 +33,19 @@ final class Pipelines
     /** @return Collection<int, Pipeline> */
     public function all(): Collection
     {
-        return Pipeline::query()->with(['triggers', 'latestRun'])->orderBy('name')->get();
+        return Pipeline::query()
+            ->with([
+                'triggers:id,pipelineId,handle,type',
+                'latestRun:id,pipelineId,status,dryRun,startedAt,finishedAt',
+            ])
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** @return Collection<int, Pipeline> */
+    public function listNames(): Collection
+    {
+        return Pipeline::query()->select(['id', 'name'])->orderBy('name')->get();
     }
 
     public function find(int $id): ?Pipeline
@@ -45,36 +59,39 @@ final class Pipelines
     }
 
     /**
-     * One trigger per match, so a pipeline with two triggers of the type appears twice. Each trigger's settings filter on their own.
+     * Loads triggers of the given type(s) belonging to active, unpaused pipelines.
      *
+     * @param TriggerType|list<TriggerType> $type
      * @return Collection<int, Trigger>
      */
-    public function enabledFor(TriggerType $type): Collection
+    public function enabledFor(TriggerType|array $type): Collection
     {
+        $values = array_map(static fn(TriggerType $item): string => $item->value, is_array($type) ? $type : [$type]);
+
         return Trigger::query()
-            ->where('type', $type->value)
+            ->whereIn('type', $values)
             ->whereHas('pipeline', static fn($query) => $query->where('enabled', true)->whereNull('pausedAt'))
             ->with('pipeline')
             ->get();
     }
 
     /**
-     * Creates or updates a pipeline and syncs its triggers.
+     * Validates conflicts and persists a pipeline and its triggers.
      *
      * @param array{
      *     name: string,
      *     enabled?: bool,
-     *     triggers: list<array{id?: int|null, handle?: string|null, type: string, settings?: array<string, mixed>|null}>,
+     *     triggers: list<array{id?: int|string|null, handle?: string|null, type: string, settings?: array<string, mixed>|null}>,
      *     steps: list<array{handle: string, type: string, settings?: array<string, mixed>|null}>,
-     * } $data
+     * }|PipelineDefinition $data
      */
-    public function save(?Pipeline $pipeline, array $data): Pipeline
+    public function save(?Pipeline $pipeline, array|PipelineDefinition $data): Pipeline
     {
-        $definition = PipelineDefinition::fromArray($data);
+        $definition = $data instanceof PipelineDefinition ? $data : PipelineDefinition::fromArray($data);
         $conflict = $this->conflicts->findConflict($definition, $pipeline?->id);
 
         if ($conflict !== null) {
-            throw new InvalidArgumentException($conflict['message']);
+            throw new PipelineConflict($conflict['key'], $conflict['message']);
         }
 
         $attributes = [
@@ -108,7 +125,21 @@ final class Pipelines
             return 0;
         }
 
-        return Run::query()->where('dateCreated', '<', now()->subDays($days))->delete();
+        $cutoff = now()->subDays($days);
+        $deleted = 0;
+
+        do {
+            $ids = Run::query()
+                ->where('dateCreated', '<', $cutoff)
+                ->orderBy('id')
+                ->limit(self::PRUNE_CHUNK_SIZE)
+                ->pluck('id')
+                ->all();
+
+            $deleted += $ids !== [] ? Run::query()->whereIn('id', $ids)->delete() : 0;
+        } while (count($ids) === self::PRUNE_CHUNK_SIZE);
+
+        return $deleted;
     }
 
     /** @param list<array{id: int|null, handle: string, type: TriggerType, settings: array<string, mixed>}> $triggers */
@@ -119,47 +150,32 @@ final class Pipelines
         $pipeline->triggers()->whereNotIn('id', $incomingIds)->delete();
         $existing = $pipeline->triggers()->get()->keyBy('id');
 
-        if ($existing->count() > 1) {
-            foreach ($existing as $current) {
-                $current->update(['handle' => "\0swap_" . $current->id]);
-            }
-        }
+        $existing->each(static function (Trigger $current): void {
+            $current->update(['handle' => '-swap-' . $current->id]);
+        });
 
         foreach ($triggers as $triggerData) {
-            $current = $triggerData['id'] !== null ? $existing->get($triggerData['id']) : null;
+            $current = $existing->get($triggerData['id'] ?? -1);
+            $type = $triggerData['type'];
+            $settings = $triggerData['settings'];
+
+            $unchanged =
+                $current instanceof Trigger && $current->type === $type && ($current->settings ?? []) === $settings;
+
+            $nextRunAt = match (true) {
+                $type !== TriggerType::Schedule => null,
+                $unchanged => $current->nextRunAt !== null ? CarbonImmutable::instance($current->nextRunAt) : null,
+                default => ScheduleExpression::nextRunAt($settings),
+            };
 
             $attributes = [
                 'handle' => $triggerData['handle'],
-                'type' => $triggerData['type'],
-                'settings' => $triggerData['settings'],
-                'nextRunAt' => $this->nextRunAtFor($current, $triggerData['type'], $triggerData['settings']),
+                'type' => $type,
+                'settings' => $settings,
+                'nextRunAt' => $nextRunAt,
             ];
 
-            if ($current instanceof Trigger) {
-                $current->update($attributes);
-
-                continue;
-            }
-
-            $pipeline->triggers()->create($attributes);
+            $current instanceof Trigger ? $current->update($attributes) : $pipeline->triggers()->create($attributes);
         }
-    }
-
-    /** @param array<string, mixed> $settings */
-    private function nextRunAtFor(?Trigger $current, TriggerType $type, array $settings): ?CarbonImmutable
-    {
-        if ($type !== TriggerType::Schedule) {
-            return null;
-        }
-
-        if (
-            $current instanceof Trigger
-            && $current->type === TriggerType::Schedule
-            && ($current->settings ?? []) === $settings
-        ) {
-            return $current->nextRunAt !== null ? CarbonImmutable::instance($current->nextRunAt) : null;
-        }
-
-        return ScheduleExpression::nextRunAt($settings);
     }
 }

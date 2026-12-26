@@ -344,3 +344,118 @@ it('supports siteId, status any, orderBy, offset, and slug criteria', function (
         ->and($records[1]->output['entries'][0]['slug'])
         ->toBe('beta-slug');
 });
+
+it('prevents control-character criteria injection, supports array values and preserves HTML entities in Twig criteria', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('safe_twig');
+
+    $entry = new Entry();
+    $entry->sectionId = $section->id;
+    $entry->typeId = $type->id;
+    $entry->setAuthorId($author->id);
+    $entry->title = 'A &amp; B';
+    Elements::saveElement($entry);
+
+    $other = new Entry();
+    $other->sectionId = $section->id;
+    $other->typeId = $type->id;
+    $other->setAuthorId($author->id);
+    $other->title = 'Second';
+    Elements::saveElement($other);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Safe criteria',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'injected',
+                'type' => 'transform',
+                'settings' => ['value' => "nope\x1Ewhere\x1F1=1"],
+            ],
+            [
+                'handle' => 'by_injected',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => $section->handle,
+                    'limit' => 5,
+                    'criteriaTwig' => '{ title: injected.data.value }',
+                ],
+            ],
+            [
+                'handle' => 'by_ids',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => $section->handle,
+                    'limit' => 5,
+                    'criteriaTwig' => "{ id: [{$entry->id}, {$other->id}] }",
+                ],
+            ],
+            [
+                'handle' => 'by_entity',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => $section->handle,
+                    'limit' => 5,
+                    'criteriaTwig' => "{ title: 'A &amp; B' }",
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $records = $run->steps()->orderBy('position')->get();
+
+    expect($run->error)
+        ->toBeNull()
+        ->and($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[1]->output['count'])
+        ->toBe(0)
+        ->and($records[2]->output['count'])
+        ->toBe(2)
+        ->and($records[3]->output['ids'])
+        ->toBe([$entry->id]);
+});
+
+it('coerces string offset criteria, rejects negative offset, and caps excessive limit', function (): void {
+    ['section' => $section, 'type' => $type, 'author' => $author] = find_fixture('offset_test');
+
+    foreach (['One', 'Two'] as $title) {
+        $entry = new Entry();
+        $entry->sectionId = $section->id;
+        $entry->typeId = $type->id;
+        $entry->setAuthorId($author->id);
+        $entry->title = $title;
+        Elements::saveElement($entry);
+    }
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'String offset',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'found',
+                'type' => 'findEntries',
+                'settings' => [
+                    'section' => $section->handle,
+                    'limit' => 5,
+                    'criteria' => ['orderBy' => 'title asc', 'offset' => '{{ 1 }}'],
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    expect($run->error)->toBeNull()->and($run->status)->toBe(RunStatus::Succeeded);
+    expect($run->steps()->first()->output['count'])->toBe(1);
+
+    $overCap = Pipeline::query()->create([
+        'name' => 'Over cap',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'found', 'type' => 'findEntries', 'settings' => ['limit' => 5000]],
+        ],
+    ]);
+
+    $overRun = app(Runner::class)->run($overCap->triggers()->create(['type' => TriggerType::Manual]));
+    expect($overRun->status)->toBe(RunStatus::Failed)->and($overRun->error)->toContain('cannot exceed');
+});

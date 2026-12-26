@@ -473,3 +473,89 @@ it('supports standard nested JSON Schema objects and exposes nested fields to la
         ->and($records[1]->output)
         ->toBe(['value' => 'Ada:Speed']);
 });
+
+it('enforces JSON Schema $ref constraints, handles field named properties, and enforces enum on array items', function (): void {
+    StructuredAnonymousAgent::fake([
+        new StructuredTextResponse(['tag' => 'invalid-tag'], '{"tag":"invalid-tag"}', new TextUsage(10, 5), new Meta()),
+    ])->preventStrayPrompts();
+
+    $refPipeline = Pipeline::query()->create([
+        'name' => 'Ref schema',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'agent',
+                'type' => 'agent',
+                'settings' => [
+                    'prompt' => 'Classify',
+                    'schema' => [
+                        'type' => 'object',
+                        '$defs' => [
+                            'allowedTag' => [
+                                'type' => 'string',
+                                'enum' => ['news', 'guide'],
+                                'maxLength' => 5,
+                            ],
+                        ],
+                        'properties' => [
+                            'tag' => ['$ref' => '#/$defs/allowedTag'],
+                        ],
+                        'required' => ['tag'],
+                    ],
+                ],
+            ],
+        ],
+    ]);
+
+    $refRun = app(Runner::class)->run($refPipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+    expect($refRun->status)
+        ->toBe(RunStatus::Failed)
+        ->and($refRun->error)
+        ->toStartWith('Agent output failed schema validation:');
+
+    StructuredAnonymousAgent::fake([
+        new StructuredTextResponse(
+            ['properties' => 'valid', 'flag' => true, 'tags' => ['news']],
+            '{"properties":"valid","flag":true,"tags":["news"]}',
+            new TextUsage(10, 5),
+            new Meta(),
+        ),
+        new StructuredTextResponse(
+            ['properties' => 'valid', 'flag' => true, 'tags' => ['bad-item']],
+            '{"properties":"valid","flag":true,"tags":["bad-item"]}',
+            new TextUsage(10, 5),
+            new Meta(),
+        ),
+    ])->preventStrayPrompts();
+
+    $simplePipeline = Pipeline::query()->create([
+        'name' => 'Simple map with properties field',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'agent',
+                'type' => 'agent',
+                'settings' => [
+                    'prompt' => 'Return fields',
+                    'schema' => [
+                        'properties' => ['type' => 'string', 'maxLength' => 20],
+                        'flag' => ['type' => 'boolean', 'min' => 1, 'max' => 2],
+                        'tags' => ['type' => 'array', 'items' => 'string', 'enum' => ['news', 'guide']],
+                    ],
+                ],
+            ],
+        ],
+    ]);
+
+    $trigger = $simplePipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $okRun = app(Runner::class)->run($trigger);
+    $badEnumRun = app(Runner::class)->run($trigger);
+
+    expect($okRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($okRun->steps()->first()->output['properties'])
+        ->toBe('valid')
+        ->and($badEnumRun->status)
+        ->toBe(RunStatus::Failed);
+});

@@ -41,3 +41,22 @@ it('tracks and resets per-step token usage', function (): void {
 
     expect($context->takeTokens())->toBe(150)->and($context->takeTokens())->toBeNull();
 });
+
+it('preserves stopped flag, token count, and loopResult in withEntry()', function (): void {
+    $context = new RunContext(TriggerType::Manual);
+    $context->stop(true);
+    $context->recordTokens(42);
+    $context->loopResult = ['iterations' => 3, 'skipped' => 1];
+
+    $entry = new ReflectionClass(\CraftCms\Cms\Entry\Elements\Entry::class)->newInstanceWithoutConstructor();
+    $entry->id = 99;
+
+    $cloned = $context->withEntry($entry);
+
+    expect($cloned->isStopped())
+        ->toBeTrue()
+        ->and($cloned->takeTokens())
+        ->toBe(42)
+        ->and($cloned->loopResult)
+        ->toBe(['iterations' => 3, 'skipped' => 1]);
+});
