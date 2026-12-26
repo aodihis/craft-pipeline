@@ -9,6 +9,8 @@ use aodihis\craftpipeline\Models\Run;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Filters and loads pipeline runs.
@@ -18,6 +20,36 @@ final class Runs
 {
     /** @return LengthAwarePaginator<int, Run> */
     public function filter(RunFilters $filters, int $perPage = 25): LengthAwarePaginator
+    {
+        return $this->buildQuery($filters)->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * Queries runs with offset pagination for API and MCP consumers.
+     *
+     * @return array{runs: Collection<int, Run>, total: int}
+     */
+    public function search(RunFilters $filters, int $limit = 25, int $offset = 0): array
+    {
+        $query = $this->buildQuery($filters);
+        $total = (clone $query)->count();
+        $runs = $query->limit($limit)->offset($offset)->get();
+
+        return ['runs' => $runs, 'total' => $total];
+    }
+
+    public function find(int $id): ?Run
+    {
+        return $this->detailQuery()->find($id);
+    }
+
+    public function findByUid(string $uid): ?Run
+    {
+        return $this->detailQuery()->where('uid', $uid)->first();
+    }
+
+    /** @return Builder<Run> */
+    private function buildQuery(RunFilters $filters): Builder
     {
         $query = Run::query()->with(['pipeline', 'trigger'])->withCount('steps')->orderByDesc('id');
 
@@ -41,18 +73,17 @@ final class Runs
             $query->where('dateCreated', '<=', $toDate->endOfDay()->utc());
         }
 
-        return $query->paginate($perPage)->withQueryString();
+        return $query;
     }
 
-    public function find(int $id): ?Run
+    /** @return Builder<Run> */
+    private function detailQuery(): Builder
     {
-        return Run::query()
-            ->with([
-                'pipeline.triggers',
-                'trigger',
-                'steps' => static fn($query) => $query->orderBy('position')->orderBy('id'),
-            ])
-            ->find($id);
+        return Run::query()->with([
+            'pipeline.triggers',
+            'trigger',
+            'steps' => static fn($query) => $query->orderBy('position')->orderBy('id'),
+        ]);
     }
 
     private static function parseDate(?string $value): ?CarbonImmutable

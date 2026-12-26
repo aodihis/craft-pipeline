@@ -11,6 +11,13 @@ Pipeline registers two user permissions. Both are **admin-only by default**.
 
 Access to **Pipeline → Settings** (`/admin/pipeline/settings`) is always restricted to administrators.
 
+## MCP and AI Assistant Tools
+
+When **Enable MCP and AI assistant tools** is enabled in plugin settings, Craft's authenticated MCP server and AI assistant enforce the same two permissions:
+
+- `pipeline:managePipelines` grants access to pipeline schema, list, get, create, update, delete, and dry-run tools.
+- `pipeline:viewRuns` grants access to run query and run detail tools.
+
 ## Security Considerations
 
 Grant **Manage pipelines** only to highly trusted users:

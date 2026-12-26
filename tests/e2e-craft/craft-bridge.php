@@ -7,11 +7,13 @@ use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\RunStep;
 use aodihis\craftpipeline\Services\Scheduler;
 use Carbon\CarbonImmutable;
+use CraftCms\Cms\Ai\Assistant\McpTools;
 use CraftCms\Cms\Asset\Elements\Asset;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Sections;
+use CraftCms\Cms\User\Elements\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
@@ -393,6 +395,53 @@ function bridge_cleanup_elements(array $params): array
     ];
 }
 
+/**
+ * Lists or invokes Craft AI MCP tools as the specified Craft user.
+ *
+ * @param array<string, mixed> $params
+ * @return array<string, mixed>
+ */
+function bridge_mcp_tools(array $params): array
+{
+    $username = is_string($params['username'] ?? null) ? $params['username'] : '';
+    $user = $username !== '' ? User::find()->username($username)->one() : User::find()->admin()->one();
+
+    if (!$user instanceof User) {
+        throw new RuntimeException('MCP test user not found.');
+    }
+
+    request()->setUserResolver(static fn(): User => $user);
+
+    $mcpTools = app(McpTools::class);
+    $names = [];
+
+    foreach ($mcpTools->tools() as $toolDefinition) {
+        $toolName = $toolDefinition->name();
+
+        if (str_starts_with($toolName, 'pipeline_')) {
+            $names[] = $toolName;
+        }
+    }
+
+    sort($names);
+
+    $tool = is_string($params['tool'] ?? null) ? $params['tool'] : null;
+
+    if ($tool === null || $tool === '') {
+        return ['tools' => $names];
+    }
+
+    $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
+    $raw = $mcpTools->call($tool, $arguments);
+    $decoded = json_decode($raw, associative: true);
+
+    return [
+        'tools' => $names,
+        'raw' => $raw,
+        'result' => is_array($decoded) ? $decoded : null,
+    ];
+}
+
 $encodedPayload = $argv[1] ?? '';
 
 $rawPayload = $encodedPayload !== '' ? base64_decode($encodedPayload, strict: true) : false;
@@ -432,6 +481,7 @@ $result = match ($action) {
     'inspect-asset' => ['asset' => bridge_inspect_asset($params)],
     'delete-pipeline' => bridge_delete_pipeline($params),
     'cleanup-elements' => bridge_cleanup_elements($params),
+    'mcp-tools' => bridge_mcp_tools($params),
     default => throw new InvalidArgumentException("Unsupported craft-bridge action: {$action}."),
 };
 

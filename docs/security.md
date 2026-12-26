@@ -29,6 +29,13 @@ Auto-publish is safe only when the pipeline's input comes from trusted people.
 
 Both are admin only by default, and plugin settings (`pipeline/settings`) are admin only. Someone who can manage pipelines can change any content the steps reach, and can send content to outside URLs or by email, so it is a highly trusted permission.
 
+## MCP and AI assistant tools
+
+- Disabled by default (`enableMcp: false` in plugin settings).
+- Never exposed on Craft's public (unauthenticated) MCP server.
+- Enforces Craft's `pipeline:managePipelines` and `pipeline:viewRuns` permissions, plus OAuth `mcp:read` / `mcp:write` scopes over HTTP and approval prompts for write tools in Craft's AI assistant.
+- Pipelines created through `pipeline_create` default to disabled (`enabled: false`) so they can be reviewed or dry-run before running live.
+
 ## Secrets and logs
 
 - Provider keys stay in the site's `laravel/ai` config. The plugin doesn't store them.

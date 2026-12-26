@@ -57,6 +57,7 @@ it('saves plugin settings and applies them to guards and loop steps', function (
         'defaultLoopMaxIterations' => 2,
         'httpTimeoutSeconds' => 5,
         'pruneDays' => 7,
+        'enableMcp' => true,
     ]))->toBeTrue();
 
     expect(Settings::current()->runsPerHour)
@@ -64,7 +65,9 @@ it('saves plugin settings and applies them to guards and loop steps', function (
         ->and(Settings::current()->defaultLoopMaxIterations)
         ->toBe(2)
         ->and(Settings::current()->pruneDays)
-        ->toBe(7);
+        ->toBe(7)
+        ->and(Settings::current()->enableMcp)
+        ->toBeTrue();
 
     $pipeline = Pipeline::query()->create(['name' => 'Capped', 'enabled' => true, 'steps' => []]);
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
