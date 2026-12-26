@@ -110,7 +110,7 @@ it('creates a draft entry by default and publishes with enabled flag, siteId and
                     'entryType' => $type->id,
                     'authorId' => $author->id,
                     'title' => 'Live disabled entry',
-                    'fields' => ['summary' => 'After {{ draft.entryId }}'],
+                    'fields' => ['summary' => 'After {{ draft.data.entryId }}'],
                     'publish' => true,
                     'enabled' => false,
                 ],
@@ -217,7 +217,7 @@ it('previews createEntry without persisting during dry run and obeys loop-safety
                 'type' => 'createEntry',
                 'settings' => [
                     'section' => $section->handle,
-                    'title' => 'Child of {{ entry_created.entry.title }}',
+                    'title' => 'Child of {{ entry_created.data.entry.title }}',
                     'publish' => true,
                     'enabled' => true,
                 ],

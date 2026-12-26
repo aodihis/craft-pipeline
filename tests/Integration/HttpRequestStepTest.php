@@ -39,7 +39,7 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
                 [
                     'handle' => 'echo',
                     'type' => 'transform',
-                    'settings' => ['value' => '{{ send.status }}:{{ send.body.id }}'],
+                    'settings' => ['value' => '{{ send.data.status }}:{{ send.data.body.id }}'],
                 ],
             ],
         ]);
@@ -368,7 +368,7 @@ it('supports GET and PATCH methods with associative header maps', function (): v
                 'settings' => [
                     'method' => 'PATCH',
                     'url' => 'https://api.example.com/items/1',
-                    'body' => ['healthy' => '{{ check.body.healthy }}'],
+                    'body' => ['healthy' => '{{ check.data.body.healthy }}'],
                 ],
             ],
         ],

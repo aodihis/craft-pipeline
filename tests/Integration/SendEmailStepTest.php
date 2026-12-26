@@ -138,7 +138,7 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
                 'handle' => 'plain_mail',
                 'type' => 'sendEmail',
                 'settings' => [
-                    'to' => '{{ recipient.value }}',
+                    'to' => '{{ recipient.data.value }}',
                     'subject' => 'Plain test',
                     'body' => "<b>Hello</b>\nLine 2",
                 ],
@@ -147,7 +147,7 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
                 'handle' => 'html_mail',
                 'type' => 'sendEmail',
                 'settings' => [
-                    'to' => '{{ recipient.value }}',
+                    'to' => '{{ recipient.data.value }}',
                     'subject' => 'HTML test',
                     'body' => '<h1>Hello</h1><p>World</p>',
                     'html' => true,

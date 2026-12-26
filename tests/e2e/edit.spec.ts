@@ -91,7 +91,7 @@ test("configures an entry trigger, Find entries modal, and authorless Create ent
   await expect(page.locator(".author-trigger")).toHaveText("None");
 
   await page.locator(".goto-fields").click();
-  await page.locator(".entry-title-input").fill("Digest for {{ manual.entry.title }}");
+  await page.locator(".entry-title-input").fill("Digest for {{ manual.data.entry.title }}");
   await page.locator('[data-map-field="summary"]').click();
   await page.locator(".mapping-control .mapping-input").fill("Summary text");
   await page.locator(".entry-modal-apply").click();
@@ -157,7 +157,7 @@ test("configures AI text and HTTP request modals with live test-request schema i
   await page.locator(".agent-prompt-input").fill("Summarize ");
   await page
     .locator(".agent-step-modal .agent-data-token", {
-      hasText: "{{ http_request.body.release.version }}",
+      hasText: "{{ http_request.data.body.release.version }}",
     })
     .click();
 
@@ -177,6 +177,6 @@ test("configures AI text and HTTP request modals with live test-request schema i
   await expect(page.locator(".entry-summary")).toContainText("gpt-5.4");
   await expect(page.locator(".entry-summary")).toContainText("JSON (1 field)");
   await expect(page.locator(".entry-summary")).toContainText(
-    "{{ http_request.body.release.version }}",
+    "{{ http_request.data.body.release.version }}",
   );
 });

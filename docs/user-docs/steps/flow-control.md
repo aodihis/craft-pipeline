@@ -9,7 +9,7 @@ Evaluates a sandboxed Twig expression. If the expression evaluates to `false`:
 
 ### Settings
 
-- **Expression** *(required)*: a Twig expression that evaluates to truthy or falsy, e.g. `entry_saved.entry.status == 'live'` or `find_entries.count > 0`.
+- **Expression** *(required)*: a Twig expression that evaluates to truthy or falsy, e.g. `entry_saved.data.entry.status == 'live'` or `find_entries.data.count > 0`.
 
 ### Output
 
@@ -27,7 +27,7 @@ Repeats every step between a paired **Loop start** and **Loop end** block for ea
 
 ### Loop start Settings
 
-- **Items** *(required)*: a Twig expression that evaluates to a list or range, e.g. `find_entries.entries` or `1..5`.
+- **Items** *(required)*: a Twig expression that evaluates to a list or range, e.g. `find_entries.data.entries` or `1..5`.
 - **Max iterations** *(optional)*: upper cap on the number of items allowed. Defaults to `defaultLoopMaxIterations` from [Plugin Settings](../get-started/configuration.md) (`100` by default). If the evaluated list exceeds this limit, the step fails.
 
 ### Loop Variables

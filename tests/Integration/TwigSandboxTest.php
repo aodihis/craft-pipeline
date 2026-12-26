@@ -72,10 +72,10 @@ it('blocks saving or deleting elements in the default Twig sandbox', function (s
 
     expect(Entry::find()->id($entry->id)->one())->not->toBeNull();
 })->with([
-    'manual.entry.delete()' => '{{ manual.entry.delete() }}',
-    'manual.entry.setFieldValue()' => '{{ manual.entry.setFieldValue("title", "Hacked") }}',
-    'craft.elements.saveElement()' => '{{ craft.elements.saveElement(manual.entry) }}',
-    'craft.elements.deleteElement()' => '{{ craft.elements.deleteElement(manual.entry) }}',
+    'manual.data.entry.delete()' => '{{ manual.data.entry.delete() }}',
+    'manual.data.entry.setFieldValue()' => '{{ manual.data.entry.setFieldValue("title", "Hacked") }}',
+    'craft.elements.saveElement()' => '{{ craft.elements.saveElement(manual.data.entry) }}',
+    'craft.elements.deleteElement()' => '{{ craft.elements.deleteElement(manual.data.entry) }}',
 ]);
 
 it('blocks reading environment variables and Craft config in the default Twig sandbox', function (
@@ -131,8 +131,8 @@ it('never re-renders entry content or previous step output as Twig', function ()
 
     $twig = app(Twig::class);
 
-    expect($twig->render('{{ manual.entry.title }}', $context))
+    expect($twig->render('{{ manual.data.entry.title }}', $context))
         ->toBe($payload)
-        ->and($twig->render('{{ agent.text|raw }}', $context))
+        ->and($twig->render('{{ agent.data.text|raw }}', $context))
         ->toBe($payload);
 });

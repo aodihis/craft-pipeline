@@ -748,12 +748,12 @@ function apply(): void {
                 :class="{ 'is-missing': draftEntryId.trim() === '' }"
                 type="text"
                 required
-                placeholder="{{ entry_saved.entry.id }}"
+                placeholder="{{ entry_saved.data.entry.id }}"
               />
             </label>
             <p class="hint mapping-hint">
               Required. Enter an entry ID or Twig expression like
-              <code>&#123;&#123; entry_saved.entry.id &#125;&#125;</code>.
+              <code>&#123;&#123; entry_saved.data.entry.id &#125;&#125;</code>.
             </p>
           </div>
 
@@ -917,11 +917,11 @@ function apply(): void {
               class="native-input mapping-input entry-title-input"
               :class="{ 'is-missing': stepType === 'createEntry' && draftTitle.trim() === '' }"
               type="text"
-              placeholder="{{ entry_saved.entry.title }}"
+              placeholder="{{ entry_saved.data.entry.title }}"
             />
           </label>
           <p class="hint mapping-hint">
-            Supports Twig, e.g. <code>&#123;&#123; entry_saved.entry.title &#125;&#125;</code>.
+            Supports Twig, e.g. <code>&#123;&#123; entry_saved.data.entry.title &#125;&#125;</code>.
           </p>
         </div>
 
@@ -997,7 +997,7 @@ function apply(): void {
                     rows="4"
                     spellcheck="false"
                     :value="textValue(activeField.handle)"
-                    placeholder="{{ entry_saved.entry.title }}"
+                    placeholder="{{ entry_saved.data.entry.title }}"
                     @input="
                       setTextValue(activeField.handle, ($event.target as HTMLTextAreaElement).value)
                     "
@@ -1079,7 +1079,7 @@ function apply(): void {
                 <template v-else-if="activeField.kind === 'relation'">
                   <p class="hint mapping-hint">
                     Enter comma-separated {{ activeField.relationType ?? "element" }} IDs or Twig
-                    (e.g. <code>&#123;&#123; find.ids|join(",") &#125;&#125;</code> or
+                    (e.g. <code>&#123;&#123; find.data.ids|join(",") &#125;&#125;</code> or
                     <code>12, 34</code>).
                   </p>
                   <input

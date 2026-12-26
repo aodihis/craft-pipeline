@@ -293,7 +293,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "expression",
       label: "Expression",
       editor: "expression",
-      help: "Twig expression (e.g. entry_saved.entry.title != '') or full Twig template returning true/1.",
+      help: "Twig expression (e.g. entry_saved.data.entry.title != '') or full Twig template returning true/1.",
     },
   ],
   loopStart: [
@@ -301,7 +301,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "items",
       label: "Items",
       editor: "expression",
-      help: "Twig expression returning a list (e.g. find_entries.entries or 1..5).",
+      help: "Twig expression returning a list (e.g. find_entries.data.entries or 1..5).",
     },
     {
       key: "maxIterations",
@@ -317,7 +317,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "value",
       label: "Value",
       editor: "template",
-      help: 'Twig template, e.g. {{ entry_saved.entry.title|upper }} or {"title": "{{ entry_saved.entry.title|e(\'js\') }}"}',
+      help: 'Twig template, e.g. {{ entry_saved.data.entry.title|upper }} or {"title": "{{ entry_saved.data.entry.title|e(\'js\') }}"}',
     },
     {
       key: "outputFormat",
@@ -875,22 +875,22 @@ const dataGroups = computed<DataGroup[]>(() => {
       hint:
         customFieldHandles.length > 0
           ? undefined
-          : `Custom fields on the entry are also available as ${trigger.handle}.entry.<fieldHandle>.`,
+          : `Custom fields on the entry are also available as ${trigger.handle}.data.entry.<fieldHandle>.`,
       paths: [
         ...basePaths,
-        `${trigger.handle}.entry.id`,
-        `${trigger.handle}.entry.title`,
-        `${trigger.handle}.entry.slug`,
-        `${trigger.handle}.entry.url`,
-        `${trigger.handle}.entry.status`,
-        ...customFieldHandles.map((fieldHandle) => `${trigger.handle}.entry.${fieldHandle}`),
+        `${trigger.handle}.data.entry.id`,
+        `${trigger.handle}.data.entry.title`,
+        `${trigger.handle}.data.entry.slug`,
+        `${trigger.handle}.data.entry.url`,
+        `${trigger.handle}.data.entry.status`,
+        ...customFieldHandles.map((fieldHandle) => `${trigger.handle}.data.entry.${fieldHandle}`),
       ],
     };
   });
 
   const stepPaths = pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .flatMap((step) => stepOutputs(step).map((key) => `${step.handle}.${key}`));
+    .flatMap((step) => stepOutputs(step).map((key) => `${step.handle}.data.${key}`));
 
   return [
     ...triggerGroups,
@@ -1495,7 +1495,7 @@ function fieldHelpText(field: Field): string | undefined {
 
   return field.plain
     ? undefined
-    : "Supports Twig, e.g. {{ entry_saved.entry.title }} or {{ manual.type }}.";
+    : "Supports Twig, e.g. {{ entry_saved.data.entry.title }} or {{ manual.type }}.";
 }
 
 /**
@@ -3499,8 +3499,8 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
       <div v-if="editorField" class="editor-modal-body">
         <p class="hint editor-syntax-hint">
           <template v-if="editorField.editor === 'expression'">
-            Write a Twig expression (e.g. <code>entry_saved.entry.title != ''</code>) or a full Twig
-            template using
+            Write a Twig expression (e.g. <code>entry_saved.data.entry.title != ''</code>) or a full
+            Twig template using
             <code>&#123;% if ... %&#125;true&#123;% else %&#125;false&#123;% endif %&#125;</code>.
           </template>
           <template v-else>
@@ -3534,7 +3534,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
           </div>
           <p v-if="!hasEarlierStepOutputs" class="hint editor-data-hint">
             Add steps above this one to use their outputs via
-            <code>&lt;handle&gt;.&lt;key&gt;</code>.
+            <code>&lt;handle&gt;.data.&lt;key&gt;</code>.
           </p>
         </div>
       </div>

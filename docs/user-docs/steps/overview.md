@@ -4,7 +4,7 @@ Steps run sequentially from top to bottom after a trigger fires. The first error
 
 ## Built-in Steps & Outputs
 
-Each step returns a structured output object that later steps can reference via `{{ <handle>.<key> }}`.
+Each step returns a structured output object that later steps can reference via `{{ <handle>.data.<key> }}`.
 
 | Group | Step | Output keys |
 | :---- | :--- | :---------- |

@@ -280,7 +280,7 @@ function apply(): void {
             :class="{ 'is-missing': draftPrompt.trim() === '' }"
             rows="5"
             spellcheck="false"
-            placeholder="An editorial illustration for {{ entry_saved.entry.title }}"
+            placeholder="An editorial illustration for {{ entry_saved.data.entry.title }}"
           />
         </label>
 
@@ -364,7 +364,7 @@ function apply(): void {
             class="native-input full-input code-input ai-image-folder-input"
             type="text"
             spellcheck="false"
-            placeholder="ai-images/{{ entry_saved.entry.slug }}"
+            placeholder="ai-images/{{ entry_saved.data.entry.slug }}"
             @focus="activeAssetField = 'folder'"
           />
           <span class="hint small-hint">
@@ -380,7 +380,7 @@ function apply(): void {
               class="native-input full-input code-input ai-image-filename-input"
               type="text"
               spellcheck="false"
-              placeholder="{{ entry_saved.entry.slug }}-hero"
+              placeholder="{{ entry_saved.data.entry.slug }}-hero"
               @focus="activeAssetField = 'filename'"
             />
           </label>
@@ -397,8 +397,8 @@ function apply(): void {
         </div>
 
         <p class="hint small-hint">
-          Later steps read <code>{{ handle }}.assetId</code>, <code>{{ handle }}.filename</code>, or
-          <code>{{ handle }}.url</code>.
+          Later steps read <code>{{ handle }}.data.assetId</code>,
+          <code>{{ handle }}.data.filename</code>, or <code>{{ handle }}.data.url</code>.
         </p>
 
         <div class="mapping-data">

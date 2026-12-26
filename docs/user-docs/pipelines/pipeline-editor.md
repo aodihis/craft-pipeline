@@ -17,7 +17,7 @@ A pipeline consists of **one or more triggers** at the start, followed by an **o
 
 ## Node Handles
 
-Every trigger and step has a **handle** used to reference its data in later steps (for example, `{{ entry_saved.entry.title }}` or `{{ transform.value }}`).
+Every trigger and step has a **handle** used to reference its data in later steps (for example, `{{ entry_saved.data.entry.title }}` or `{{ transform.data.value }}`).
 
 - Handles may contain letters, numbers, and underscores (`_`), cannot start with a number, cannot be a reserved word (`loop`, `true`, `false`, `null`), and must be unique across all triggers and steps in the pipeline.
 - When you add a trigger or step, Pipeline automatically generates a handle from its type (e.g. `entry_saved`, `entry_saved_2`, `transform`, `transform_2`), and you can customize it in the side drawer.

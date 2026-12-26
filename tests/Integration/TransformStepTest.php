@@ -87,9 +87,9 @@ it('renders Twig values using entry, trigger and earlier step outputs and defaul
             [
                 'handle' => 'upper',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ manual.entry.title|upper }} ({{ manual.type }})'],
+                'settings' => ['value' => '{{ manual.data.entry.title|upper }} ({{ manual.type }})'],
             ],
-            ['handle' => 'wrap', 'type' => 'transform', 'settings' => ['value' => '[{{ upper.value }}]']],
+            ['handle' => 'wrap', 'type' => 'transform', 'settings' => ['value' => '[{{ upper.data.value }}]']],
             ['handle' => 'blank', 'type' => 'transform', 'settings' => []],
         ],
     ]);
@@ -124,7 +124,7 @@ it('loads trashed entries into context so entryRemoved pipelines can transform t
         'steps' => [[
             'handle' => 'title',
             'type' => 'transform',
-            'settings' => ['value' => '{{ entry_removed.entry.title }}'],
+            'settings' => ['value' => '{{ entry_removed.data.entry.title }}'],
         ]],
     ]);
 
@@ -155,14 +155,14 @@ it('parses JSON output so later steps can access nested keys and lists', functio
                 'type' => 'transform',
                 'settings' => [
                     'outputFormat' => 'json',
-                    'value' => '{"title": "{{ manual.entry.title|e(\'js\') }}", "tags": ["news", "featured"], "meta": {"count": 2}}',
+                    'value' => '{"title": "{{ manual.data.entry.title|e(\'js\') }}", "tags": ["news", "featured"], "meta": {"count": 2}}',
                 ],
             ],
             [
                 'handle' => 'read',
                 'type' => 'transform',
                 'settings' => [
-                    'value' => '{{ payload.value.title }}|{{ payload.value.tags[1] }}|{{ payload.value.meta.count }}',
+                    'value' => '{{ payload.data.value.title }}|{{ payload.data.value.tags[1] }}|{{ payload.data.value.meta.count }}',
                 ],
             ],
         ],
@@ -225,7 +225,7 @@ it('exposes only the firing trigger under its custom handle when a pipeline has 
                 'handle' => 'out',
                 'type' => 'transform',
                 'settings' => [
-                    'value' => '{% if blog_saved is defined %}blog:{{ blog_saved.entry.title }}{% elseif news_saved is defined %}news:{{ news_saved.entry.title }}{% endif %}',
+                    'value' => '{% if blog_saved is defined %}blog:{{ blog_saved.data.entry.title }}{% elseif news_saved is defined %}news:{{ news_saved.data.entry.title }}{% endif %}',
                 ],
             ],
         ],

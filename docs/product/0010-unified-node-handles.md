@@ -10,13 +10,13 @@ Pipelines can have multiple triggers (see [0007](0007-several-triggers-per-pipel
 
 ## Decision
 
-Triggers and steps share one node model (`handle`, `type`, `settings`) with handles unique across the entire pipeline (`loop`, `true`, `false`, and `null` are reserved). In Twig, every node is addressed directly by its handle (`<handle>.*`):
+Triggers and steps share one node model (`handle`, `type`, `settings`) with handles unique across the entire pipeline (`loop`, `true`, `false`, and `null` are reserved). In Twig, every node is addressed directly by its handle with metadata at top level and payload under `data`:
 
-- Active trigger: `<trigger_handle>.type`, `<trigger_handle>.time`, and `<trigger_handle>.entry` (for entry and manual triggers).
-- Earlier steps: `<step_handle>.<key>` (e.g. `transform.value`, `find_entries.entries`).
+- Active trigger: `<trigger_handle>.type`, `<trigger_handle>.time`, and `<trigger_handle>.data.entry` (for entry and manual triggers).
+- Earlier steps: `<step_handle>.type` and `<step_handle>.data.<key>` (e.g. `transform.data.value`, `find_entries.data.entries`).
 - Loop variables remain under `loop.*` inside loops.
 
-Top-level `entry`, `trigger`, and `steps` wrappers are removed.
+Keeping payload under `data` prevents collisions between node metadata (`type`) and step/response fields named `type`. Top-level `entry`, `trigger`, and `steps` wrappers are removed.
 
 ## Consequences
 

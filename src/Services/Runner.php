@@ -187,7 +187,7 @@ final class Runner
             throw $exception;
         }
 
-        $context->setOutput($definition['handle'], $output);
+        $context->setOutput($definition['handle'], $output, $definition['type']);
         $record->update($this->stepResult([
             'status' => $shouldRun ? RunStatus::Succeeded->value : 'skipped',
             'durationMs' => $this->elapsedMs($started),

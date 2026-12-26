@@ -98,7 +98,7 @@ it('chains HTTP request, AI text, authorless Create entry, and Send email with C
                 'handle' => 'draft_copy',
                 'type' => 'agent',
                 'settings' => [
-                    'prompt' => 'Announce {{ fetch.body.release.version ?? "preview" }}: {{ fetch.body.release.notes ?? "none" }}',
+                    'prompt' => 'Announce {{ fetch.data.body.release.version ?? "preview" }}: {{ fetch.data.body.release.notes ?? "none" }}',
                     'schema' => [
                         'type' => 'object',
                         'properties' => ['headline' => ['type' => 'string']],
@@ -112,7 +112,7 @@ it('chains HTTP request, AI text, authorless Create entry, and Send email with C
                 'settings' => [
                     'section' => $section->id,
                     'entryType' => $type->id,
-                    'title' => '{{ draft_copy.headline }}',
+                    'title' => '{{ draft_copy.data.headline }}',
                 ],
             ],
             [
@@ -122,8 +122,8 @@ it('chains HTTP request, AI text, authorless Create entry, and Send email with C
                     'to' => 'editors@example.com',
                     'cc' => 'lead@example.com, qa@example.com',
                     'bcc' => 'archive@example.com',
-                    'subject' => 'Draft ready: {{ draft_copy.headline }}',
-                    'body' => 'Entry ID: {{ create.entryId ?? "dry-run" }}',
+                    'subject' => 'Draft ready: {{ draft_copy.data.headline }}',
+                    'body' => 'Entry ID: {{ create.data.entryId ?? "dry-run" }}',
                 ],
             ],
         ],

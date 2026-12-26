@@ -46,7 +46,7 @@ final class RunResumer
             $output = $priorOutputs[$handle] ?? null;
 
             if (is_array($output)) {
-                $context->setOutput($handle, $output);
+                $context->setOutput($handle, $output, $definition['type']);
             }
 
             $run->steps()->create([

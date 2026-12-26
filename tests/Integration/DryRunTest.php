@@ -93,14 +93,14 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
             [
                 'handle' => 'build_title',
                 'type' => 'transform',
-                'settings' => ['value' => 'Draft: {{ manual.entry.title }}'],
+                'settings' => ['value' => 'Draft: {{ manual.data.entry.title }}'],
             ],
             [
                 'handle' => 'make_copy',
                 'type' => 'createEntry',
                 'settings' => [
                     'section' => 'dryBlog',
-                    'title' => '{{ build_title.value }}',
+                    'title' => '{{ build_title.data.value }}',
                     'authorId' => $author->id,
                 ],
             ],
@@ -108,7 +108,7 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
                 'handle' => 'edit_source',
                 'type' => 'updateEntry',
                 'settings' => [
-                    'title' => 'Updated {{ manual.entry.title }}',
+                    'title' => 'Updated {{ manual.data.entry.title }}',
                     'publish' => true,
                 ],
             ],

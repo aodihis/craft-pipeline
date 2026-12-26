@@ -16,6 +16,9 @@ final class RunContext
     /** @var array<string, array<string, mixed>> */
     private array $outputs = [];
 
+    /** @var array<string, string|null> */
+    private array $stepTypes = [];
+
     private bool $stopped = false;
 
     private ?int $stepTokens = null;
@@ -57,9 +60,10 @@ final class RunContext
     }
 
     /** @param array<string, mixed> $output */
-    public function setOutput(string $handle, array $output): void
+    public function setOutput(string $handle, array $output, ?string $type = null): void
     {
         $this->outputs[$handle] = $output;
+        $this->stepTypes[$handle] = $type;
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -73,6 +77,7 @@ final class RunContext
         $clone = new self($this->trigger, $entry->id, $entry, $this->triggeredAt, $this->dryRun);
         $clone->triggerHandle = $this->triggerHandle;
         $clone->outputs = $this->outputs;
+        $clone->stepTypes = $this->stepTypes;
         $clone->overrides = $this->overrides;
         $clone->loop = $this->loop;
 
@@ -118,10 +123,18 @@ final class RunContext
             $this->triggerHandle() => [
                 'type' => $this->trigger->value,
                 'time' => $this->triggeredAt,
-                'entry' => $this->entry,
+                'data' => [
+                    'entry' => $this->entry,
+                ],
             ],
-            ...$this->outputs,
         ];
+
+        foreach ($this->outputs as $handle => $output) {
+            $variables[$handle] = [
+                'type' => $this->stepTypes[$handle] ?? null,
+                'data' => $output,
+            ];
+        }
 
         if ($this->loop !== null) {
             $variables['loop'] = $this->loop;

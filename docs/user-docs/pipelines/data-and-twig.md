@@ -4,12 +4,12 @@ Step settings in Pipeline accept **sandboxed Twig** strings and expressions, all
 
 ## Available Variables
 
-Every node (trigger or step) has a unique handle across the pipeline and is exposed directly at `<handle>.*`:
+Every node (trigger or step) has a unique handle across the pipeline, with node metadata at `<handle>.type` and output payload at `<handle>.data.*`:
 
 | Variable | Description | Example |
 | :------- | :---------- | :------ |
-| `<trigger_handle>` | Data of the trigger that started the run (`type`, `time`, and `entry` for entry/manual triggers) | `{{ entry_saved.entry.title }}`, `{{ entry_saved.type }}` |
-| `<step_handle>` | Output returned by an earlier step, keyed by its handle | `{{ ai_text.text }}`, `{{ http_request.body.id }}` |
+| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers) | `{{ entry_saved.data.entry.title }}`, `{{ entry_saved.type }}` |
+| `<step_handle>` | Earlier step metadata (`type`) and output payload (`data.<key>`) | `{{ ai_text.data.text }}`, `{{ http_request.data.body.id }}` |
 | `loop` | Available inside a `Loop start` / `Loop end` block only: `item`, `index`, `count`, `first`, `last` | `{{ loop.item.title }}`, `{{ loop.index }}` |
 
 ## Using Insert Data
