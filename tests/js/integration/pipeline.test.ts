@@ -4,10 +4,7 @@ import { getPage } from "../stubs/cp";
 import "../../../resources/js/pipeline";
 
 describe("pipeline entry", () => {
-  it("registers only the custom interactive pages", () => {
+  it("registers the pipeline/Edit Inertia page", () => {
     expect(getPage("pipeline/Edit")).toBe(Edit);
-    expect(getPage("pipeline/Runs")).toBeUndefined();
-    expect(getPage("pipeline/Index")).toBeUndefined();
-    expect(getPage("pipeline/Settings")).toBeUndefined();
   });
 });

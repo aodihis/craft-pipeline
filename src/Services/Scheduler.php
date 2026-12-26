@@ -9,7 +9,6 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use CraftCms\Cms\Support\Query;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Support\Facades\DB;
@@ -27,9 +26,9 @@ final class Scheduler
     /**
      * Claims every due schedule trigger and dispatches its run.
      */
-    public function dispatchDue(?CarbonInterface $now = null): int
+    public function dispatchDue(): int
     {
-        $reference = $now instanceof CarbonInterface ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+        $reference = CarbonImmutable::now();
 
         $due = Trigger::query()
             ->where('type', TriggerType::Schedule->value)

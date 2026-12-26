@@ -89,22 +89,16 @@ describe("Edit page", () => {
   it("adds steps at a connector and selects the new one", async () => {
     const wrapper = mount(Edit, { props });
 
+    expect(wrapper.get(".add").text()).toContain("Add your first step");
+
     await addStep(wrapper, 0, "Continue if");
+    expect(wrapper.get(".add").text()).toBe("");
+
     await addStep(wrapper, 0, "AI text");
 
     expect(labels(wrapper)).toEqual(["AI text", "Continue if"]);
     expect(wrapper.get(".inspector h2").text()).toBe("AI text");
     expect(wrapper.find(".menu").exists()).toBe(false);
-  });
-
-  it("asks for a first step while the pipeline has none", async () => {
-    const wrapper = mount(Edit, { props });
-
-    expect(wrapper.get(".add").text()).toContain("Add your first step");
-
-    await addStep(wrapper, 0, "AI text");
-
-    expect(wrapper.get(".add").text()).toBe("");
   });
 
   it("filters the picker by search and groups the matches", async () => {
@@ -132,15 +126,6 @@ describe("Edit page", () => {
     expect(wrapper.get(".menu .none").text()).toBe("No steps match.");
   });
 
-  it("closes the picker on Escape", async () => {
-    const wrapper = mount(Edit, { props });
-
-    await wrapper.get(".add").trigger("click");
-    await wrapper.get(".search").trigger("keydown", { key: "Escape" });
-
-    expect(wrapper.find(".menu").exists()).toBe(false);
-  });
-
   it("closes the add menu when its button is pressed again", async () => {
     const wrapper = mount(Edit, { props });
 
@@ -160,19 +145,6 @@ describe("Edit page", () => {
       "http_request",
       "http_request_2",
     ]);
-  });
-
-  it("edits the handle of the selected step", async () => {
-    const wrapper = mount(Edit, { props });
-
-    await addStep(wrapper, 0, "AI text");
-
-    const inputs = wrapper.findAll(".inspector craft-input");
-    const input = inputs[inputs.length - 1];
-
-    await enter(input, "summary");
-
-    expect(wrapper.get(".node:not(.trigger) .kind").text()).toBe("summary");
   });
 
   it("rejects a handle that starts with a number or is already used", async () => {
@@ -196,6 +168,7 @@ describe("Edit page", () => {
 
     await enter(input, "summary");
     expect(wrapper.find(".problem").exists()).toBe(false);
+    expect(wrapper.findAll(".node:not(.trigger) .kind")[1].text()).toBe("summary");
   });
 
   it("pans the canvas by dragging empty space and keeps the selection afterwards", async () => {
@@ -250,24 +223,28 @@ describe("Edit page", () => {
   });
 
   it("sizes the canvas on mount and fits again on resize unless the height was set by hand", () => {
+    const original = window.innerHeight;
+
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+
     const wrapper = mount(Edit, { props });
     const canvas = wrapper.get<HTMLElement>(".canvas").element;
 
-    expect(canvas.style.height).toBe(`${Math.max(window.innerHeight - 24, 320)}px`);
+    try {
+      expect(canvas.style.height).toBe("776px");
 
-    const original = window.innerHeight;
+      Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
+      window.dispatchEvent(new Event("resize"));
+      expect(canvas.style.height).toBe("976px");
 
-    Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
-    window.dispatchEvent(new Event("resize"));
-    expect(canvas.style.height).toBe("976px");
-
-    canvas.style.height = "500px";
-    Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
-    window.dispatchEvent(new Event("resize"));
-    expect(canvas.style.height).toBe("500px");
-
-    Object.defineProperty(window, "innerHeight", { value: original, configurable: true });
-    wrapper.unmount();
+      canvas.style.height = "500px";
+      Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+      window.dispatchEvent(new Event("resize"));
+      expect(canvas.style.height).toBe("500px");
+    } finally {
+      Object.defineProperty(window, "innerHeight", { value: original, configurable: true });
+      wrapper.unmount();
+    }
   });
 
   it("closes the picker when a click lands outside it", async () => {
@@ -291,16 +268,6 @@ describe("Edit page", () => {
 
     expect(labels(wrapper)).toEqual([]);
     expect(wrapper.find(".hint").exists()).toBe(true);
-  });
-
-  it("selects the trigger and changes it", async () => {
-    const wrapper = mount(Edit, { props });
-
-    await wrapper.get(".trigger").trigger("click");
-    await wrapper.get("select.native").setValue("schedule");
-
-    expect(wrapper.get(".trigger .label").text()).toBe("Schedule");
-    expect(wrapper.get(".trigger").classes()).toContain("active");
   });
 
   it("closes the drawer with the close button and with Escape", async () => {
@@ -394,33 +361,6 @@ describe("Edit page", () => {
     expect(wrapper.find(".attention").exists()).toBe(false);
   });
 
-  it("inserts trigger and earlier step data into a templated field via the editor modal", async () => {
-    const wrapper = mount(Edit, { props });
-
-    await addStep(wrapper, 0, "HTTP request");
-    await addStep(wrapper, 1, "Transform");
-    expect(wrapper.find(".insert").exists()).toBe(false);
-    expect(wrapper.get(".setting craft-field").attributes("help-text")).toContain("Twig");
-
-    await wrapper.get(".open-editor").trigger("click");
-
-    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
-
-    expect(tokens).toEqual([
-      "{{ manual.type }}",
-      "{{ manual.time }}",
-      "{{ http_request.data.status }}",
-      "{{ http_request.data.body }}",
-    ]);
-
-    await wrapper.findAll(".editor-token")[3].trigger("click");
-    await wrapper.get(".editor-apply").trigger("click");
-
-    expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
-      "{{ http_request.data.body }}",
-    );
-  });
-
   it("offers no step data for a step whose output is not defined", async () => {
     const wrapper = mount(Edit, { props });
 
@@ -461,6 +401,7 @@ describe("Edit page", () => {
     await wrapper.get(".search").trigger("keydown", { key: "Escape" });
     await nextTick();
 
+    expect(wrapper.find(".menu").exists()).toBe(false);
     expect(document.activeElement).toBe(wrapper.get(".add").element);
 
     await addStep(wrapper, 0, "AI text");
@@ -546,14 +487,25 @@ describe("Edit page", () => {
     expect(wrapper.get(".problem").text()).toContain("http_request");
 
     await addStep(wrapper, 2, "Transform");
+    expect(wrapper.get(".setting craft-field").attributes("help-text")).toContain("Twig");
+
     await wrapper.get(".open-editor").trigger("click");
 
     expect(wrapper.get(".editor-syntax-hint").text()).toContain("Twig template");
-    await wrapper.findAll(".editor-token")[0].trigger("click");
+    expect(wrapper.findAll(".editor-token").map((token) => token.text())).toContain(
+      "{{ http_request.data.body }}",
+    );
+
+    const bodyToken = wrapper
+      .findAll(".editor-token")
+      .find((token) => token.text() === "{{ http_request.data.body }}");
+
+    expect(bodyToken).toBeDefined();
+    await bodyToken?.trigger("click");
     await wrapper.get(".editor-apply").trigger("click");
 
     expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
-      "{{ manual.type }}",
+      "{{ http_request.data.body }}",
     );
   });
 
@@ -946,6 +898,8 @@ describe("Edit page", () => {
     await wrapper.get(".trigger").trigger("click");
     await wrapper.get("select.native").setValue("schedule");
 
+    expect(wrapper.get(".trigger").classes()).toContain("active");
+    expect(wrapper.get(".trigger .label").text()).toBe("Schedule");
     expect(wrapper.get(".trigger .about").text()).toBe("Pick date and time");
     expect(wrapper.get(".trigger .status").classes()).toContain("is-setup");
 

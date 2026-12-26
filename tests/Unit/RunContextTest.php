@@ -27,26 +27,7 @@ it('keeps the output of each node by handle and exposes template variables direc
             'second' => ['type' => 'httpRequest', 'data' => ['b' => 2]],
         ])
         ->and($context->templateVariables())
-        ->not->toHaveKeys(['entry', 'trigger', 'steps']);
-});
-
-it('exposes loop state in template variables only while inside a loop', function (): void {
-    $context = new RunContext(TriggerType::Manual);
-
-    expect($context->templateVariables())->not->toHaveKey('loop');
-
-    $context->loop = ['item' => 'a', 'index' => 0, 'count' => 2, 'first' => true, 'last' => false];
-
-    expect($context->templateVariables()['loop'])->toBe([
-        'item' => 'a',
-        'index' => 0,
-        'count' => 2,
-        'first' => true,
-        'last' => false,
-    ]);
-
-    $context->loop = null;
-    expect($context->templateVariables())->not->toHaveKey('loop');
+        ->not->toHaveKeys(['entry', 'trigger', 'steps', 'loop']);
 });
 
 it('tracks and resets per-step token usage', function (): void {

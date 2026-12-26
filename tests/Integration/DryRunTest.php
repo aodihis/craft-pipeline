@@ -6,6 +6,7 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\DryRunController;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\LoopGuard;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Runner;
@@ -24,6 +25,7 @@ use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\User\Elements\User;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Creates a section and entry type for dry-run entry tests.
@@ -147,6 +149,7 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
             'dryRun' => true,
             'action' => 'draft',
             'section' => 'dryBlog',
+            'entryType' => 'dryArticle',
             'title' => 'Draft: Original',
         ])
         ->and($steps[2]->output)
@@ -160,30 +163,40 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
 });
 
 it('does not trip the circuit breaker or run cap on dry runs', function (): void {
-    $pipeline = Pipeline::query()->create([
-        'name' => 'Broken dry run',
-        'enabled' => true,
-        'limits' => ['maxFailures' => 1, 'runsPerHour' => 1],
-        'steps' => [
-            ['handle' => 'bad', 'type' => 'continueIf', 'settings' => ['expression' => '']],
-        ],
-    ]);
+    $settings = Settings::current();
+    $originalMaxFailures = $settings->maxFailures;
+    $originalRunsPerHour = $settings->runsPerHour;
+    $settings->maxFailures = 1;
+    $settings->runsPerHour = 1;
 
-    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    try {
+        $pipeline = Pipeline::query()->create([
+            'name' => 'Broken dry run',
+            'enabled' => true,
+            'steps' => [
+                ['handle' => 'bad', 'type' => 'continueIf', 'settings' => ['expression' => '']],
+            ],
+        ]);
 
-    $run = app(Runner::class)->dryRun($trigger);
-    $pipeline->refresh();
+        $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
 
-    expect($run->status)
-        ->toBe(RunStatus::Failed)
-        ->and($run->dryRun)
-        ->toBeTrue()
-        ->and($run->steps()->first()->status)
-        ->toBe('failed')
-        ->and($pipeline->pausedAt)
-        ->toBeNull()
-        ->and(app(LoopGuard::class)->allow($trigger))
-        ->toBeTrue();
+        $run = app(Runner::class)->dryRun($trigger);
+        $pipeline->refresh();
+
+        expect($run->status)
+            ->toBe(RunStatus::Failed)
+            ->and($run->dryRun)
+            ->toBeTrue()
+            ->and($run->steps()->first()->status)
+            ->toBe('failed')
+            ->and($pipeline->pausedAt)
+            ->toBeNull()
+            ->and(app(LoopGuard::class)->allow($trigger))
+            ->toBeTrue();
+    } finally {
+        $settings->maxFailures = $originalMaxFailures;
+        $settings->runsPerHour = $originalRunsPerHour;
+    }
 });
 
 it('returns dry-run results as JSON from DryRunController and handles missing resources', function (): void {
@@ -220,7 +233,7 @@ it('returns dry-run results as JSON from DryRunController and handles missing re
         app(Runner::class),
         id: 999_999,
     ))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 
     $triggerless = Pipeline::query()->create(['name' => 'No trigger', 'enabled' => true, 'steps' => []]);
     expect(static fn() => app(DryRunController::class)(
@@ -228,6 +241,7 @@ it('returns dry-run results as JSON from DryRunController and handles missing re
         app(Pipelines::class),
         app(Runner::class),
         $triggerless->id,
-    ))
-        ->toThrow(HttpException::class);
+    ))->toThrow(static function (HttpException $exception): void {
+        expect($exception->getStatusCode())->toBe(422);
+    });
 });

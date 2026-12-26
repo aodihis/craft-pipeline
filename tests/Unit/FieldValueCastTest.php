@@ -39,8 +39,8 @@ it('casts arrays, JSON arrays, comma lists and scalars to positive integer IDs',
     'null' => [null, []],
 ]);
 
-it('casts booleans and truthy or falsy strings', function (mixed $input, bool $expected): void {
-    expect(FieldValueCast::toBool($input))->toBe($expected);
+it('casts booleans and truthy or falsy strings for lightswitch fields', function (mixed $input, bool $expected): void {
+    expect(FieldValueCast::forField(new Lightswitch(), $input))->toBe($expected);
 })->with([
     'bool true' => [true, true],
     'bool false' => [false, false],
@@ -55,11 +55,11 @@ it('casts booleans and truthy or falsy strings', function (mixed $input, bool $e
     'null string' => ['null', false],
 ]);
 
-it('casts arrays, JSON arrays and comma lists to trimmed non-empty strings', function (
+it('casts arrays, JSON arrays and comma lists to trimmed non-empty strings for multi-option fields', function (
     mixed $input,
     array $expected,
 ): void {
-    expect(FieldValueCast::toStringList($input))->toBe($expected);
+    expect(FieldValueCast::forField(new Checkboxes(), $input))->toBe($expected);
 })->with([
     'array with blanks' => [[' a ', '', '  ', 'b'], ['a', 'b']],
     'json array' => ['["red", " blue ", ""]', ['red', 'blue']],

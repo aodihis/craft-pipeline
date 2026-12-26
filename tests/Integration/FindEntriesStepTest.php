@@ -176,7 +176,7 @@ it('updates each entry returned by findEntries and respects dry run', function (
                 'settings' => [
                     'entries' => 'found',
                     'publish' => true,
-                    'title' => '{{ entry.title }} [done]',
+                    'title' => '{{ manual.data.entry.title }} [done]',
                 ],
             ],
         ],
@@ -186,28 +186,35 @@ it('updates each entry returned by findEntries and respects dry run', function (
     $dryRun = app(Runner::class)->dryRun($trigger);
     $dryOutput = $dryRun->steps()->orderBy('position')->get()[1]->output;
 
+    $titlesAfterDryRun = array_map(
+        static fn(Entry $entry): ?string => $entry->title,
+        Entry::find()->id($ids)->orderBy('title asc')->all(),
+    );
+
     expect($dryRun->status)
         ->toBe(RunStatus::Succeeded)
         ->and($dryOutput['count'])
         ->toBe(2)
         ->and($dryOutput['results'][0]['dryRun'])
-        ->toBeTrue();
+        ->toBeTrue()
+        ->and($titlesAfterDryRun)
+        ->toBe(['Alpha', 'Beta', 'Gamma']);
 
     $run = app(Runner::class)->run($trigger);
     $output = $run->steps()->orderBy('position')->get()[1]->output;
 
     expect($run->status)->toBe(RunStatus::Succeeded)->and($output['count'])->toBe(2);
 
-    $updatedTitles = Entry::find()->id($output['entryIds'])->all();
+    $updatedEntries = Entry::find()->id($output['entryIds'])->all();
 
-    foreach ($updatedTitles as $entry) {
-        expect($entry->title)->toEndWith('[done]');
+    foreach ($updatedEntries as $entry) {
+        expect($entry->title)->toMatch('/^(Alpha|Beta|Gamma) \[done\]$/');
     }
 
     $untouched = array_values(array_diff($ids, $output['entryIds']));
 
     expect($untouched)->toHaveCount(1);
-    expect(Entry::find()->id($untouched[0])->one()->title)->not->toEndWith('[done]');
+    expect(Entry::find()->id($untouched[0])->one()->title)->toBeIn(['Alpha', 'Beta', 'Gamma']);
 });
 
 it('finds entries with multi-section scope, status, date filter, and Twig array criteria', function (): void {

@@ -27,7 +27,7 @@ final class RunController
         }
 
         $user = currentUser();
-        $canManage = $user === null || $user->can(Plugin::PERMISSION_MANAGE_PIPELINES);
+        $canManage = $user?->can(Plugin::PERMISSION_MANAGE_PIPELINES) ?? false;
         $retryDisabledReason = $canManage ? $retrier->retryBlockedReason($run) : null;
         $canRetry = $canManage && $retryDisabledReason === null;
         $canRetryFromFailed = $canRetry && $retrier->canRetryFromFailed($run);

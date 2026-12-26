@@ -12,7 +12,7 @@ use CraftCms\Cms\Support\Url;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 it('pauses a pipeline via JSON and blocks it from enabled triggers', function (): void {
     $pipeline = Pipeline::query()->create([
@@ -146,7 +146,7 @@ it('returns 404 when pausing or resuming a missing pipeline', function (): void 
         $breaker,
         id: 999_999,
     ))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 
     expect(static fn() => app(ResumePipelineController::class)(
         Request::create('/pipeline/999999/resume', 'POST'),
@@ -154,5 +154,5 @@ it('returns 404 when pausing or resuming a missing pipeline', function (): void 
         $breaker,
         id: 999_999,
     ))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 });

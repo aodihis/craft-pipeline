@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Runner;
 use aodihis\craftpipeline\Services\Steps;
@@ -30,6 +31,17 @@ beforeEach(function (): void {
     $steps->register(RecordingStep::class);
     $steps->register(FailingStep::class);
     $steps->register(SaveEntryStep::class);
+
+    Settings::current()->entryCooldownSeconds = 0;
+});
+
+afterEach(function (): void {
+    $defaults = new Settings();
+    $settings = Settings::current();
+    $settings->entryCooldownSeconds = $defaults->entryCooldownSeconds;
+    $settings->runsPerHour = $defaults->runsPerHour;
+    $settings->tokensPerDay = $defaults->tokensPerDay;
+    $settings->maxFailures = $defaults->maxFailures;
 });
 
 /**
@@ -70,7 +82,6 @@ it('runs once when a pipeline updates its own trigger entry', function (): void 
         'name' => 'Self updater',
         'enabled' => true,
         'steps' => [['handle' => 'update', 'type' => 'saveEntry', 'settings' => ['title' => 'Updated by self']]],
-        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
@@ -98,7 +109,6 @@ it('prevents a pipeline from triggering another pipeline at runtime', function (
                 'settings' => ['mode' => 'create', 'sectionId' => $sectionB->id, 'typeId' => $typeB->id],
             ],
         ],
-        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $ping->triggers()->create(['type' => TriggerType::EntryCreated, 'settings' => ['sections' => [$sectionA->id]]]);
@@ -113,7 +123,6 @@ it('prevents a pipeline from triggering another pipeline at runtime', function (
                 'settings' => ['mode' => 'create', 'sectionId' => $sectionA->id, 'typeId' => $typeA->id],
             ],
         ],
-        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $pong->triggers()->create(['type' => TriggerType::EntryCreated, 'settings' => ['sections' => [$sectionB->id]]]);
@@ -143,7 +152,6 @@ it('clears chain context after a run fails so later saves run normally', functio
         'name' => 'Fails',
         'enabled' => true,
         'steps' => [['handle' => 'bad', 'type' => 'failing', 'settings' => []]],
-        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
@@ -167,7 +175,6 @@ it('blocks concurrent active runs for the same pipeline and entry, and skips ove
         'name' => 'Locked',
         'enabled' => true,
         'steps' => [],
-        'limits' => ['debounceSeconds' => 0],
     ]);
 
     $saved = $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
@@ -192,13 +199,14 @@ it('blocks concurrent active runs for the same pipeline and entry, and skips ove
 });
 
 it('debounces repeated saves within the window and runs again after it expires', function (): void {
+    Settings::current()->entryCooldownSeconds = 5;
+
     ['section' => $section, 'type' => $type] = loop_section('debounce');
 
     $pipeline = Pipeline::query()->create([
         'name' => 'Debounced',
         'enabled' => true,
         'steps' => [['handle' => 'rec', 'type' => 'recording', 'settings' => []]],
-        'limits' => ['debounceSeconds' => 5],
     ]);
 
     $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
@@ -223,11 +231,12 @@ it('debounces repeated saves within the window and runs again after it expires',
 });
 
 it('pauses the pipeline when the hourly run cap is reached', function (): void {
+    Settings::current()->runsPerHour = 2;
+
     $pipeline = Pipeline::query()->create([
         'name' => 'Capped',
         'enabled' => true,
         'steps' => [],
-        'limits' => ['runsPerHour' => 2, 'debounceSeconds' => 0],
     ]);
 
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
@@ -249,11 +258,12 @@ it('pauses the pipeline when the hourly run cap is reached', function (): void {
 });
 
 it('pauses the pipeline when the daily token cap is reached', function (): void {
+    Settings::current()->tokensPerDay = 500;
+
     $pipeline = Pipeline::query()->create([
         'name' => 'Token capped',
         'enabled' => true,
         'steps' => [],
-        'limits' => ['tokensPerDay' => 500, 'debounceSeconds' => 0],
     ]);
 
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
@@ -269,11 +279,12 @@ it('pauses the pipeline when the daily token cap is reached', function (): void 
 });
 
 it('pauses the pipeline after consecutive failures and resets the streak on success', function (): void {
+    Settings::current()->maxFailures = 3;
+
     $pipeline = Pipeline::query()->create([
         'name' => 'Flaky',
         'enabled' => true,
         'steps' => [['handle' => 'bad', 'type' => 'failing', 'settings' => []]],
-        'limits' => ['maxFailures' => 3],
     ]);
 
     $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);

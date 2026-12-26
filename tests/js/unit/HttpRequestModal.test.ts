@@ -13,6 +13,7 @@ const dataGroups: DataGroup[] = [{ label: "Entry", paths: ["entry.id", "entry.ti
 
 afterEach(() => {
   vi.restoreAllMocks();
+  document.cookie = "XSRF-TOKEN=; max-age=0";
 });
 
 describe("HttpRequestModal", () => {
@@ -52,7 +53,12 @@ describe("HttpRequestModal", () => {
     await wrapper.get(".env-btn").trigger("click");
     await wrapper.get(".env-search").setValue("base");
     await wrapper.get(".env-option").trigger("click");
-    await wrapper.get(".http-url-input").setValue("$API_BASE_URL/items/");
+    expect((wrapper.get(".http-url-input").element as HTMLInputElement).value).toBe(
+      "$API_BASE_URL",
+    );
+    await wrapper
+      .get(".http-url-input")
+      .setValue(`${(wrapper.get(".http-url-input").element as HTMLInputElement).value}/items/`);
     await wrapper.get(".http-url-input").trigger("focus");
     await wrapper.findAll(".http-data-token")[0].trigger("click");
 

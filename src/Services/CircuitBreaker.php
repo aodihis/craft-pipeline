@@ -24,7 +24,7 @@ final class CircuitBreaker
 
     public function recordFailure(Pipeline $pipeline): void
     {
-        $maxFailures = $this->limit($pipeline, 'maxFailures', Settings::current()->maxFailures);
+        $maxFailures = Settings::current()->maxFailures;
 
         if ($maxFailures <= 0) {
             return;
@@ -66,7 +66,7 @@ final class CircuitBreaker
 
     private function exceedsRunCap(Pipeline $pipeline): bool
     {
-        $limit = $this->limit($pipeline, 'runsPerHour', Settings::current()->runsPerHour);
+        $limit = Settings::current()->runsPerHour;
 
         if ($limit <= 0) {
             return false;
@@ -85,7 +85,7 @@ final class CircuitBreaker
 
     private function exceedsTokenCap(Pipeline $pipeline): bool
     {
-        $limit = $this->limit($pipeline, 'tokensPerDay', Settings::current()->tokensPerDay);
+        $limit = Settings::current()->tokensPerDay;
 
         if ($limit <= 0) {
             return false;
@@ -104,12 +104,5 @@ final class CircuitBreaker
         $this->pause($pipeline, "Token cap reached ({$limit}/day).");
 
         return true;
-    }
-
-    private function limit(Pipeline $pipeline, string $key, int $default): int
-    {
-        $value = $pipeline->limits[$key] ?? null;
-
-        return is_numeric($value) ? (int) $value : $default;
     }
 }

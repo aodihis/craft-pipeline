@@ -175,21 +175,26 @@ class Plugin extends BasePlugin
     public function getCpNavItem(): ?NavItem
     {
         $user = currentUser();
+
+        if ($user === null) {
+            return null;
+        }
+
         $subnav = [];
 
-        if ($user === null || $user->can(self::PERMISSION_MANAGE_PIPELINES)) {
+        if ($user->can(self::PERMISSION_MANAGE_PIPELINES)) {
             $subnav['pipelines'] = new NavItem()
                 ->label('Pipelines')
                 ->href('pipeline');
         }
 
-        if ($user === null || $user->can(self::PERMISSION_VIEW_RUNS)) {
+        if ($user->can(self::PERMISSION_VIEW_RUNS)) {
             $subnav['runs'] = new NavItem()
                 ->label('Runs')
                 ->href('pipeline/runs');
         }
 
-        if ($user === null || $user->isAdmin()) {
+        if ($user->isAdmin()) {
             $subnav['settings'] = new NavItem()
                 ->label('Settings')
                 ->href('pipeline/settings');

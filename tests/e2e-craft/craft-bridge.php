@@ -247,9 +247,14 @@ function bridge_dispatch_schedule(array $params): array
         ? CarbonImmutable::parse($params['at'])
         : CarbonImmutable::now()->addMinutes(10);
 
-    $dispatched = app(Scheduler::class)->dispatchDue($at);
+    CarbonImmutable::setTestNow($at);
 
-    bridge_process_queue();
+    try {
+        $dispatched = app(Scheduler::class)->dispatchDue();
+        bridge_process_queue();
+    } finally {
+        CarbonImmutable::setTestNow();
+    }
 
     return [
         'dispatched' => $dispatched,

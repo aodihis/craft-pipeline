@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Runner;
+use CraftCms\Cms\Element\Events\ElementSaving;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Field\PlainText;
@@ -23,6 +23,7 @@ use CraftCms\Cms\Support\Facades\Fields;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\User\Elements\User;
+use Illuminate\Support\Facades\Event;
 
 /**
  * Creates a section, entry type with a `summary` field, and an author.
@@ -211,16 +212,29 @@ it('fails when target entry ID is missing, invalid, or not found without leaving
         'steps' => [['handle' => 'up', 'type' => 'updateEntry', 'settings' => ['entry' => 999_999, 'title' => 'X']]],
     ]);
 
-    $badTwig = Pipeline::query()->create([
-        'name' => 'Bad Twig in draft update',
+    $failedSave = Pipeline::query()->create([
+        'name' => 'Failed draft save',
         'enabled' => true,
-        'steps' => [['handle' => 'up', 'type' => 'updateEntry', 'settings' => ['title' => "{% include 'nope' %}"]]],
+        'steps' => [['handle' => 'up', 'type' => 'updateEntry', 'settings' => ['title' => 'Will fail']]],
     ]);
+
+    $vetoed = false;
+
+    Event::listen(ElementSaving::class, static function (ElementSaving $event) use (&$vetoed): void {
+        if (
+            $event->element instanceof Entry
+            && $event->element->getIsDraft()
+            && $event->element->title === 'Will fail'
+        ) {
+            $vetoed = true;
+            $event->isValid = false;
+        }
+    });
 
     $runA = app(Runner::class)->run($missingId->triggers()->create(['type' => TriggerType::Manual]));
     $runB = app(Runner::class)->run($invalidExplicit->triggers()->create(['type' => TriggerType::Manual]), $entry->id);
     $runC = app(Runner::class)->run($notFound->triggers()->create(['type' => TriggerType::Manual]));
-    $runD = app(Runner::class)->run($badTwig->triggers()->create(['type' => TriggerType::Manual]), $entry->id);
+    $runD = app(Runner::class)->run($failedSave->triggers()->create(['type' => TriggerType::Manual]), $entry->id);
 
     $draftsCount = Entry::find()->draftOf($entry)->drafts()->status(null)->count();
 
@@ -236,41 +250,10 @@ it('fails when target entry ID is missing, invalid, or not found without leaving
         ->toBe(RunStatus::Failed)
         ->and($runC->error)
         ->toBe('Entry 999999 was not found.')
+        ->and($vetoed)
+        ->toBeTrue()
         ->and($runD->status)
         ->toBe(RunStatus::Failed)
         ->and($draftsCount)
         ->toBe(0);
-});
-
-it('passes self-updates through loop-safety guards without infinite recursion', function (): void {
-    ['section' => $section, 'type' => $type, 'author' => $author] = update_entry_fixture('update_guarded');
-
-    $selfUpdate = Pipeline::query()->create([
-        'name' => 'Self publish',
-        'enabled' => true,
-        'steps' => [
-            [
-                'handle' => 'update',
-                'type' => 'updateEntry',
-                'settings' => ['title' => '{{ entry_saved.data.entry.title }}!', 'publish' => true],
-            ],
-        ],
-        'limits' => ['debounceSeconds' => 0],
-    ]);
-
-    $selfUpdate->triggers()->create(['type' => TriggerType::EntrySaved, 'settings' => ['sections' => [$section->id]]]);
-
-    $entry = new Entry();
-    $entry->sectionId = $section->id;
-    $entry->typeId = $type->id;
-    $entry->setAuthorId($author->id);
-    $entry->title = 'Once';
-    Elements::saveElement($entry);
-
-    expect($selfUpdate->runs()->count())
-        ->toBe(1)
-        ->and(Entry::find()->id($entry->id)->one()->title)
-        ->toBe('Once!')
-        ->and(Chain::fromContext())
-        ->toBeNull();
 });

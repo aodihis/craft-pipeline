@@ -20,7 +20,7 @@ use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Support\Url;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 it('renders the index screen as a Craft UI table with pipelines, statuses and last run', function (): void {
     $paused = Pipeline::query()->create([
@@ -267,7 +267,7 @@ it('renders the editor for a new and an existing pipeline, and 404s when missing
         ])->and($new['authors'])->toBeArray()->and($new['sites'])->toBeArray()
         ->not->toBeEmpty()->and(array_keys($new['sites'][0]))->toBe(['id', 'name', 'handle']);
 
-    expect(static fn() => app(EditController::class)(999_999))->toThrow(HttpException::class);
+    expect(static fn() => app(EditController::class)(999_999))->toThrow(NotFoundHttpException::class);
 });
 
 it('renders the settings screen as editable when admin changes are allowed and read-only when disallowed', function (): void {

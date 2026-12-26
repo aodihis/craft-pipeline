@@ -10,7 +10,7 @@ use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 it('creates and updates a pipeline while syncing triggers and preserving kept trigger IDs', function (): void {
     $createRequest = Request::create('/pipeline', 'POST', [
@@ -75,14 +75,12 @@ it('rejects invalid handles, duplicate handles, missing names and empty triggers
 ): void {
     $request = Request::create('/pipeline', 'POST', $payload);
 
-    expect(static fn() => app(SavePipelineController::class)($request, app(Pipelines::class)))
-        ->toThrow(ValidationException::class);
-
-    try {
-        app(SavePipelineController::class)($request, app(Pipelines::class));
-    } catch (ValidationException $exception) {
+    expect(static fn() => app(SavePipelineController::class)(
+        $request,
+        app(Pipelines::class),
+    ))->toThrow(static function (ValidationException $exception) use ($errorKey): void {
         expect($exception->errors())->toHaveKey($errorKey);
-    }
+    });
 })->with([
     'missing name' => [
         ['name' => '', 'triggers' => [['type' => 'manual']], 'steps' => []],
@@ -161,7 +159,7 @@ it('deletes a pipeline and returns 404 when saving or deleting a missing pipelin
         ->toBeNull();
 
     expect(static fn() => app(DeletePipelineController::class)(app(Pipelines::class), id: 999_999))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 
     $updateRequest = Request::create('/pipeline/999999', 'PUT', [
         'name' => 'Ghost',
@@ -170,5 +168,5 @@ it('deletes a pipeline and returns 404 when saving or deleting a missing pipelin
     ]);
 
     expect(static fn() => app(SavePipelineController::class)($updateRequest, app(Pipelines::class), id: 999_999))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 });

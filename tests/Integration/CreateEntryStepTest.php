@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
-use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Services\Runner;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
@@ -203,56 +201,4 @@ it('allows omitting authorId and entryType while rejecting missing or Single sec
         ->toBe(RunStatus::Failed)
         ->and($runSingle->error)
         ->toBe('Cannot create an entry in a Single section.');
-});
-
-it('previews createEntry without persisting during dry run and obeys loop-safety guards on live runs', function (): void {
-    ['section' => $section, 'type' => $type, 'author' => $author] = create_entry_fixture('create_guarded');
-
-    $spawner = Pipeline::query()->create([
-        'name' => 'Spawner',
-        'enabled' => true,
-        'steps' => [
-            [
-                'handle' => 'spawn',
-                'type' => 'createEntry',
-                'settings' => [
-                    'section' => $section->handle,
-                    'title' => 'Child of {{ entry_created.data.entry.title }}',
-                    'publish' => true,
-                    'enabled' => true,
-                ],
-            ],
-        ],
-        'limits' => ['debounceSeconds' => 0],
-    ]);
-
-    $trigger = $spawner
-        ->triggers()
-        ->create(['type' => TriggerType::EntryCreated, 'settings' => ['sections' => [$section->id]]]);
-
-    $dryRun = app(Runner::class)->dryRun($trigger);
-
-    expect($dryRun->status)
-        ->toBe(RunStatus::Succeeded)
-        ->and($dryRun->steps()->first()->output)
-        ->toMatchArray([
-            'dryRun' => true,
-            'action' => 'publish',
-            'section' => $section->handle,
-            'entryType' => $type->handle,
-            'enabled' => true,
-        ])
-        ->and(Entry::find()->sectionId($section->id)->status(null)->count())
-        ->toBe(0);
-
-    $seed = new Entry();
-    $seed->sectionId = $section->id;
-    $seed->typeId = $type->id;
-    $seed->setAuthorId($author->id);
-    $seed->title = 'Root';
-    Elements::saveElement($seed);
-
-    $runs = Run::query()->where('pipelineId', $spawner->id)->where('dryRun', false)->orderBy('id')->get();
-
-    expect($runs->pluck('depth')->all())->toBe([1])->and(Chain::fromContext())->toBeNull();
 });
