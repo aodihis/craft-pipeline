@@ -5,16 +5,20 @@ declare(strict_types=1);
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\CircuitBreaker;
 use aodihis\craftpipeline\Services\Pipelines;
+use aodihis\craftpipeline\Services\TriggerDispatcher;
 use aodihis\craftpipeline\Steps\LoopStartStep;
+use CraftCms\Cms\Cms;
 use CraftCms\Cms\Support\Facades\Plugins;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 
 it('validates settings rules and rejects invalid bounds', function (
     array $overrides,
@@ -44,6 +48,9 @@ it('validates settings rules and rejects invalid bounds', function (
     'zero loop iterations rejected' => [['defaultLoopMaxIterations' => 0], false, ['defaultLoopMaxIterations']],
     'zero http timeout rejected' => [['httpTimeoutSeconds' => 0], false, ['httpTimeoutSeconds']],
     'negative run cap rejected' => [['runsPerHour' => -1], false, ['runsPerHour']],
+    'custom queue name accepted' => [['queueName' => 'pipeline'], true, []],
+    'blank queue name accepted' => [['queueName' => ''], true, []],
+    'too long queue name rejected' => [['queueName' => str_repeat('a', times: 256)], false, ['queueName']],
 ]);
 
 it('saves plugin settings and applies them to guards and loop steps', function (): void {
@@ -126,4 +133,38 @@ it('prunes runs older than the retention window and registers the daily pruning 
     $names = array_map(static fn($event): ?string => $event->description, $schedule->events());
 
     expect($names)->toContain('pipeline:prune-runs');
+});
+
+it('dispatches pipeline jobs to Craft default queue or configured queueName including env vars', function (): void {
+    Queue::fake();
+
+    $plugin = Plugin::getInstance();
+    $pipeline = Pipeline::query()->create(['name' => 'Queued', 'enabled' => true, 'steps' => []]);
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+    $dispatcher = app(TriggerDispatcher::class);
+
+    $dispatcher->dispatch($trigger);
+
+    Queue::assertPushedOn(Cms::config()->queue->name, RunPipeline::class);
+
+    Queue::fake();
+
+    expect(Plugins::savePluginSettings($plugin, ['queueName' => '  pipeline-jobs  ']))->toBeTrue();
+
+    $dispatcher->dispatch($trigger);
+
+    Queue::assertPushedOn('pipeline-jobs', RunPipeline::class);
+
+    Queue::fake();
+    putenv('PIPELINE_TEST_QUEUE=env-pipeline');
+
+    try {
+        expect(Plugins::savePluginSettings($plugin, ['queueName' => '$PIPELINE_TEST_QUEUE']))->toBeTrue();
+
+        $dispatcher->dispatch($trigger);
+
+        Queue::assertPushedOn('env-pipeline', RunPipeline::class);
+    } finally {
+        putenv('PIPELINE_TEST_QUEUE');
+    }
 });

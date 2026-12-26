@@ -143,7 +143,7 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
 - Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
-- Settings: loop-safety limits, run retention, and opt-in MCP/AI assistant tools (`enableMcp`)
+- Settings: loop-safety limits, run retention, queue name (`queueName`), and opt-in MCP/AI assistant tools (`enableMcp`)
 - Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
 
 ## Craft MCP and AI assistant
