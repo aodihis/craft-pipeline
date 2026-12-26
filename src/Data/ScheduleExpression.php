@@ -38,12 +38,16 @@ final class ScheduleExpression
             return null;
         }
 
-        $next = new CronExpression($expression)->getNextRunDate(
-            $reference,
-            0,
-            false,
-            $reference->getTimezone()->getName(),
-        );
+        try {
+            $next = new CronExpression($expression)->getNextRunDate(
+                $reference,
+                0,
+                false,
+                $reference->getTimezone()->getName(),
+            );
+        } catch (Throwable) {
+            return null;
+        }
 
         return CarbonImmutable::instance($next);
     }

@@ -98,10 +98,11 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Transform    | `value`                  |
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
-| Update entry | `entryId`, `draftId` |
-| Agent        | `text` (and declared schema fields) |
+| Update entry | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` for bulk updates) |
+| Agent        | `text`, `json` (in JSON mode), and declared schema fields |
 | AI image     | `assetId`, `filename`, `volume`, `folder`, `url` |
 | HTTP request | `status`, `body`     |
+| Send email   | `to`, `cc`, `bcc`, `subject`, `sent` |
 
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
 
@@ -109,9 +110,9 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 | Table                | Holds                                                                      |
 | :------------------- | :------------------------------------------------------------------------- |
-| `pipe_pipelines`     | name, enabled, steps (JSON), limits (reserved; global settings apply), version |
+| `pipe_pipelines`     | name, enabled, steps (JSON), version |
 | `pipe_triggers`      | pipeline, handle, type, settings (JSON), next run time (schedules)         |
-| `pipe_runs`          | pipeline, trigger, scheduled time, status, trigger entry, chain ID, depth, times |
+| `pipe_runs`          | pipeline, trigger, scheduled time, status, trigger entry and site, chain ID, depth, times |
 | `pipe_run_steps`     | run, step handle, input, output, error, token use, duration                |
 
 Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pipe_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
@@ -130,7 +131,7 @@ Old runs are pruned after a configurable number of days.
 
 Failed runs aren't retried automatically in v1, because a retry could repeat a write or an email. Operators can trigger a manual retry from a run's detail page (either retrying all steps or resuming from the failed step), which queues a new `Run` record. See [product 0009](product/0009-manual-run-retries.md).
 
-**Dry run** executes a pipeline without entry writes, asset saves, email or non-GET requests, and shows what would have happened. Agent steps still call the model and cost tokens.
+**Dry run** executes a pipeline without entry writes, asset saves, email or HTTP requests, and shows what would have happened. Agent steps still call the model and cost tokens.
 
 ## Control panel
 
@@ -143,7 +144,7 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
 - Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
-- Settings: loop-safety limits, run retention, queue name (`queueName`), and opt-in MCP/AI assistant tools (`enableMcp`)
+- Settings: loop-safety limits, run retention, queue name (`queueName`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
 - Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
 
 ## Craft MCP and AI assistant

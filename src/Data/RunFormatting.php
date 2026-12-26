@@ -11,6 +11,10 @@ use aodihis\craftpipeline\Models\Run;
  */
 final class RunFormatting
 {
+    private const int MAX_EXPAND_DEPTH = 6;
+
+    private const int MAX_DISPLAY_BYTES = 524_288;
+
     public static function duration(Run $run): ?string
     {
         if ($run->startedAt === null || $run->finishedAt === null) {
@@ -31,18 +35,28 @@ final class RunFormatting
      */
     public static function json(mixed $value): string
     {
-        $normalized = self::expandJsonStrings($value);
+        $normalized = self::expandJsonStrings($value, depth: 0);
 
-        return (string) json_encode(
+        $encoded = (string) json_encode(
             $normalized,
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE,
         );
+
+        if (strlen($encoded) > self::MAX_DISPLAY_BYTES) {
+            return substr($encoded, offset: 0, length: self::MAX_DISPLAY_BYTES) . "\n… (truncated)";
+        }
+
+        return $encoded;
     }
 
-    private static function expandJsonStrings(mixed $value): mixed
+    private static function expandJsonStrings(mixed $value, int $depth): mixed
     {
+        if ($depth >= self::MAX_EXPAND_DEPTH) {
+            return $value;
+        }
+
         if (is_array($value)) {
-            return array_map(self::expandJsonStrings(...), $value);
+            return array_map(static fn(mixed $item): mixed => self::expandJsonStrings($item, $depth + 1), $value);
         }
 
         if (!is_string($value)) {
@@ -61,6 +75,6 @@ final class RunFormatting
             return $value;
         }
 
-        return self::expandJsonStrings($decoded);
+        return self::expandJsonStrings($decoded, $depth + 1);
     }
 }

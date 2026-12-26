@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
+use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
 use CraftCms\Cms\Support\Flash;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
+use function CraftCms\Cms\currentUser;
+
 /**
  * Queues a manual retry for a finished pipeline run.
  */
@@ -20,7 +23,7 @@ final class RetryRunController
 {
     public function __invoke(Request $request, Runs $runs, RunRetrier $retrier, int $id): Response
     {
-        $run = $runs->find($id);
+        $run = $runs->findForRetry($id);
 
         if ($run === null) {
             abort(404);
@@ -53,7 +56,7 @@ final class RetryRunController
                 : 'Queued full retry as Run #' . $retried->id . '.',
         );
 
-        return redirect(Url::cpUrl('pipeline/runs/' . $retried->id));
+        return redirect($this->redirectTarget($retried->id));
     }
 
     private function failure(Request $request, int $runId, string $message): Response
@@ -64,6 +67,17 @@ final class RetryRunController
 
         Flash::error($message);
 
-        return redirect(Url::cpUrl('pipeline/runs/' . $runId));
+        return redirect($this->redirectTarget($runId));
+    }
+
+    private function redirectTarget(int $runId): string
+    {
+        $user = currentUser();
+
+        if ($user !== null && !$user->can(Plugin::PERMISSION_VIEW_RUNS)) {
+            return Url::cpUrl('pipeline');
+        }
+
+        return Url::cpUrl('pipeline/runs/' . $runId);
     }
 }

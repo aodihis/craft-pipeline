@@ -35,6 +35,7 @@ final class DryRunController
 
         $rawEntryId = $validated['entryId'] ?? null;
         $entryId = $rawEntryId !== null ? (int) $rawEntryId : null;
+        $trigger->setRelation('pipeline', $pipeline);
         $run = $runner->dryRun($trigger, $entryId);
         $run->load(['steps' => static fn($query) => $query->orderBy('position')->orderBy('id')]);
 

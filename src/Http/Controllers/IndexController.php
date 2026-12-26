@@ -11,6 +11,7 @@ use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Html;
 use CraftCms\Cms\Support\Url;
+use CraftCms\Cms\Ui\Enums\CreateActionPosition;
 use CraftCms\Cms\Ui\Nodes\Table as UiTable;
 use CraftCms\Cms\Ui\Ui;
 
@@ -33,7 +34,11 @@ final class IndexController
                     ->implode(', '),
                 'status' => ['html' => self::statusBadge($pipeline)],
                 'lastRun' => $pipeline->latestRun !== null
-                    ? ['html' => Html::tag('craft-badge', Html::encode($pipeline->latestRun->status->value))]
+                    ? [
+                        'html' => Html::tag('craft-badge', Html::encode($pipeline->latestRun->status->label()), [
+                            'fill' => $pipeline->latestRun->status->badgeFill(),
+                        ]),
+                    ]
                     : null,
                 'pause' => self::pauseButton($pipeline),
                 'run' => self::runButton($pipeline),
@@ -56,7 +61,7 @@ final class IndexController
             ->searchable()
             ->emptyMessage('No pipelines yet.')
             ->createAction('New pipeline', Url::cpUrl('pipeline/new'))
-            ->createActionInPageHeader()
+            ->createActionPosition(CreateActionPosition::Header)
             ->deletable();
 
         return new CpScreenResponse()

@@ -430,3 +430,67 @@ it('rejects retries when the pipeline is disabled, paused, in progress, or mode=
     ))
         ->toThrow(NotFoundHttpException::class);
 });
+
+it('blocks retrying dry runs and respects circuit breaker caps on retry', function (): void {
+    Queue::fake();
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Dry retry check',
+        'enabled' => true,
+        'steps' => [['handle' => 'one', 'type' => 'transform', 'settings' => ['value' => 'ok']]],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $dryRun = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'dryRun' => true,
+            'status' => RunStatus::Failed,
+        ]);
+
+    $retrier = app(RunRetrier::class);
+
+    expect($retrier->retryBlockedReason($dryRun))->toBe('Dry runs cannot be retried.');
+
+    expect(static fn() => $retrier->retryAll($dryRun))
+        ->toThrow(InvalidArgumentException::class, 'Dry runs cannot be retried.');
+
+    $liveRun = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'dryRun' => false,
+            'status' => RunStatus::Failed,
+        ]);
+
+    \aodihis\craftpipeline\Models\Settings::current()->runsPerHour = 1;
+
+    try {
+        expect(static fn() => $retrier->retryAll($liveRun))->toThrow(InvalidArgumentException::class);
+    } finally {
+        \aodihis\craftpipeline\Models\Settings::current()->runsPerHour = 60;
+    }
+});
+
+it('ignores invalid or rolled-over calendar dates in RunFilters and preserves per_page in filters form', function (): void {
+    $invalid = \aodihis\craftpipeline\Data\RunFilters::fromRequest(Request::create('/admin/pipeline/runs', 'GET', [
+        'from' => 'not-a-date',
+        'to' => '2026-02-31',
+    ]));
+
+    expect($invalid->from)->toBeNull()->and($invalid->to)->toBeNull()->and($invalid->hasAny())->toBeFalse();
+
+    $response = app(RunsController::class)(Request::create('/admin/pipeline/runs', 'GET', [
+        'per_page' => '50',
+    ]), app(Runs::class), app(Pipelines::class));
+
+    $props = new ReflectionClass($response)
+        ->getProperty('inertiaProps')
+        ->getValue($response);
+
+    $filterHtml = (string) $props['ui']->nodes[0]->props['html'];
+
+    expect($filterHtml)->toContain('name="per_page"')->toContain('value="50"');
+});

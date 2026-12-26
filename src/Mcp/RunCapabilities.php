@@ -26,7 +26,7 @@ final readonly class RunCapabilities
         'type' => 'object',
         'properties' => [
             'pipelineId' => ['type' => 'integer', 'minimum' => 1],
-            'status' => ['type' => 'string', 'enum' => ['queued', 'running', 'succeeded', 'failed', 'skipped']],
+            'status' => ['type' => 'string', 'enum' => ['queued', 'running', 'succeeded', 'failed']],
             'from' => ['type' => 'string', 'description' => 'Inclusive start date in YYYY-MM-DD format.'],
             'to' => ['type' => 'string', 'description' => 'Inclusive end date in YYYY-MM-DD format.'],
         ],

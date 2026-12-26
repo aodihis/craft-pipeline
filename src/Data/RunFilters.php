@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Data;
 
 use aodihis\craftpipeline\Enums\RunStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Throwable;
 
 /**
  * Validated filter and pagination parameters for the runs index.
@@ -33,8 +35,8 @@ final readonly class RunFilters
         return new self(
             pipelineId: $pipelineId,
             status: $status,
-            from: self::trimmedQuery($request, 'from'),
-            to: self::trimmedQuery($request, 'to'),
+            from: self::validDateQuery($request, 'from'),
+            to: self::validDateQuery($request, 'to'),
         );
     }
 
@@ -61,7 +63,7 @@ final readonly class RunFilters
         ];
     }
 
-    private static function trimmedQuery(Request $request, string $key): ?string
+    private static function validDateQuery(Request $request, string $key): ?string
     {
         $raw = $request->query($key);
 
@@ -71,6 +73,16 @@ final readonly class RunFilters
 
         $trimmed = trim($raw);
 
-        return $trimmed !== '' ? $trimmed : null;
+        if ($trimmed === '') {
+            return null;
+        }
+
+        try {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $trimmed);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $parsed instanceof CarbonImmutable && $parsed->format('Y-m-d') === $trimmed ? $trimmed : null;
     }
 }

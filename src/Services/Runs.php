@@ -11,6 +11,7 @@ use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Throwable;
 
 /**
  * Filters and loads pipeline runs.
@@ -43,6 +44,11 @@ final class Runs
         return $this->detailQuery()->find($id);
     }
 
+    public function findForRetry(int $id): ?Run
+    {
+        return Run::query()->with(['pipeline.triggers', 'trigger'])->find($id);
+    }
+
     public function findByUid(string $uid): ?Run
     {
         return $this->detailQuery()->where('uid', $uid)->first();
@@ -51,7 +57,10 @@ final class Runs
     /** @return Builder<Run> */
     private function buildQuery(RunFilters $filters): Builder
     {
-        $query = Run::query()->with(['pipeline', 'trigger'])->withCount('steps')->orderByDesc('id');
+        $query = Run::query()
+            ->with(['pipeline:id,name', 'trigger:id,handle,type'])
+            ->withCount('steps')
+            ->orderByDesc('id');
 
         if ($filters->pipelineId !== null) {
             $query->where('pipelineId', $filters->pipelineId);
@@ -92,8 +101,14 @@ final class Runs
             return null;
         }
 
-        $parsed = CarbonImmutable::createFromFormat('!Y-m-d', trim($value), now()->getTimezone());
+        $trimmed = trim($value);
 
-        return $parsed instanceof CarbonImmutable ? $parsed : null;
+        try {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $trimmed, now()->getTimezone());
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $parsed instanceof CarbonImmutable && $parsed->format('Y-m-d') === $trimmed ? $parsed : null;
     }
 }

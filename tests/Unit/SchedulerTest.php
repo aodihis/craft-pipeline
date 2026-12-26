@@ -81,4 +81,17 @@ it('returns null for incomplete or invalid schedule settings', function (array $
     'monthly invalid day' => [['frequency' => 'monthly', 'dayOfMonth' => 32, 'time' => '09:00']],
     'cron empty' => [['frequency' => 'cron', 'cron' => '   ']],
     'cron invalid' => [['frequency' => 'cron', 'cron' => 'not a cron']],
+    'impossible cron date' => [['frequency' => 'cron', 'cron' => '0 0 31 2 *']],
 ]);
+
+it('validates schedule times strictly, coerces numeric string days, and rejects blank cron expressions', function (): void {
+    expect(\aodihis\craftpipeline\Enums\ScheduleFrequency::Daily->cronExpression(['time' => '25:99']))
+        ->toBeNull()
+        ->and(\aodihis\craftpipeline\Enums\ScheduleFrequency::Cron->cronExpression(['cron' => '   ']))
+        ->toBeNull()
+        ->and(\aodihis\craftpipeline\Enums\ScheduleFrequency::Monthly->cronExpression([
+            'dayOfMonth' => '15',
+            'time' => '08:30',
+        ]))
+        ->toBe('30 8 15 * *');
+});
