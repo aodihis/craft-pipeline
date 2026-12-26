@@ -39,6 +39,11 @@ final class Pipelines
         return Pipeline::query()->with('triggers')->find($id);
     }
 
+    public function findByUid(string $uid): ?Pipeline
+    {
+        return Pipeline::query()->with('triggers')->where('uid', $uid)->first();
+    }
+
     /**
      * One trigger per match, so a pipeline with two triggers of the type appears twice. Each trigger's settings filter on their own.
      *

@@ -15,6 +15,7 @@
 - [Triggers](pipelines/triggers.md)
 - [Data & Twig Expressions](pipelines/data-and-twig.md)
 - [Dry Run](pipelines/dry-run.md)
+- [MCP & AI Assistant](pipelines/mcp-and-ai.md)
 
 ## Steps
 

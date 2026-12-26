@@ -812,4 +812,108 @@ test.describe("Craft CMS full-stack pipeline E2E", () => {
       await deletePipelineByName(pipelineName);
     }
   });
+
+  test("toggles MCP and AI assistant tools in settings and creates disabled pipelines and queries runs", async ({
+    page,
+  }) => {
+    const pipelineName = `E2E MCP Pipeline ${Date.now()}`;
+    const toggle = page.getByRole("switch", { name: /Enable MCP and AI assistant tools/i });
+    const saveButton = page.getByRole("button", { name: /^Save$/i });
+
+    const setMcpToggle = async (enabled: boolean): Promise<void> => {
+      await page.goto(cpPath(config, "pipeline/settings"));
+      await expect(toggle).toBeVisible();
+
+      const current = (await toggle.getAttribute("aria-checked")) === "true";
+
+      if (current === enabled) {
+        return;
+      }
+
+      await toggle.click();
+
+      await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().includes("/settings/plugins/pipeline") &&
+            res.request().method() === "POST" &&
+            res.status() < 400,
+        ),
+        saveButton.click(),
+      ]);
+
+      await page.reload();
+      await expect(toggle).toHaveAttribute("aria-checked", enabled ? "true" : "false");
+    };
+
+    try {
+      await setMcpToggle(true);
+
+      const discovered = await runCraftBridge<{ tools: string[] }>(config, "mcp-tools", {
+        username: config.username,
+      });
+
+      expect(discovered.tools).toEqual([
+        "pipeline_create",
+        "pipeline_delete",
+        "pipeline_dry_run",
+        "pipeline_get",
+        "pipeline_list",
+        "pipeline_runs_get",
+        "pipeline_runs_list",
+        "pipeline_schema",
+        "pipeline_update",
+      ]);
+
+      const created = await runCraftBridge<{
+        result: { pipeline: { id: number; enabled: boolean } } | null;
+      }>(config, "mcp-tools", {
+        username: config.username,
+        tool: "pipeline_create",
+        arguments: {
+          name: pipelineName,
+          triggers: [{ type: "manual" }],
+          steps: [{ handle: "greet", type: "transform", settings: { value: "MCP E2E OK" } }],
+        },
+      });
+
+      const createdPipeline = created.result?.pipeline;
+
+      expect(createdPipeline?.id).toBeGreaterThan(0);
+      expect(createdPipeline?.enabled).toBe(false);
+
+      const dryRun = await runCraftBridge<{
+        result: { run: { id: number; status: string; dryRun: boolean } } | null;
+      }>(config, "mcp-tools", {
+        username: config.username,
+        tool: "pipeline_dry_run",
+        arguments: { id: createdPipeline?.id },
+      });
+
+      expect(dryRun.result?.run.status).toBe("succeeded");
+      expect(dryRun.result?.run.dryRun).toBe(true);
+
+      const runs = await runCraftBridge<{
+        result: { total: number; runs: Array<{ id: number }> } | null;
+      }>(config, "mcp-tools", {
+        username: config.username,
+        tool: "pipeline_runs_list",
+        arguments: { filters: { pipelineId: createdPipeline?.id } },
+      });
+
+      expect(runs.result?.total).toBe(1);
+      expect(runs.result?.runs[0]?.id).toBe(dryRun.result?.run.id);
+
+      await setMcpToggle(false);
+
+      const hidden = await runCraftBridge<{ tools: string[] }>(config, "mcp-tools", {
+        username: config.username,
+      });
+
+      expect(hidden.tools).toEqual([]);
+    } finally {
+      await setMcpToggle(false);
+      await deletePipelineByName(pipelineName);
+    }
+  });
 });

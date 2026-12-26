@@ -27,6 +27,8 @@ final class Settings extends PluginSettings
 
     public int $pruneDays = 30;
 
+    public bool $enableMcp = false;
+
     public static function current(): self
     {
         $settings = Plugin::getInstance()?->getSettings();
@@ -46,6 +48,7 @@ final class Settings extends PluginSettings
             'defaultLoopMaxIterations' => ['required', 'integer', 'min:1'],
             'httpTimeoutSeconds' => ['required', 'integer', 'min:1'],
             'pruneDays' => ['required', 'integer', 'min:0'],
+            'enableMcp' => ['boolean'],
         ];
     }
 }
