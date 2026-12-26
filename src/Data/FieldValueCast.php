@@ -54,7 +54,7 @@ final class FieldValueCast
         return $ids;
     }
 
-    public static function toBool(mixed $value): bool
+    private static function toBool(mixed $value): bool
     {
         if (is_bool($value)) {
             return $value;
@@ -68,7 +68,7 @@ final class FieldValueCast
     /**
      * @return list<string>
      */
-    public static function toStringList(mixed $value): array
+    private static function toStringList(mixed $value): array
     {
         $list = [];
 

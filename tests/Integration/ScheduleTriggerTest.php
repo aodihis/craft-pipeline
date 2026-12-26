@@ -21,6 +21,10 @@ beforeEach(function (): void {
     app(Steps::class)->register(RecordingStep::class);
 });
 
+afterEach(function (): void {
+    CarbonImmutable::setTestNow();
+});
+
 it('sets, preserves and clears nextRunAt when saving triggers', function (): void {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-21 10:15:00'));
 
@@ -93,7 +97,8 @@ it('claims due schedules, records scheduledFor, and advances past missed ticks',
         ]);
 
     $now = CarbonImmutable::parse('2026-12-21 13:15:00', 'UTC');
-    $count = app(Scheduler::class)->dispatchDue($now);
+    CarbonImmutable::setTestNow($now);
+    $count = app(Scheduler::class)->dispatchDue();
 
     $trigger->refresh();
     $run = $pipeline->runs()->first();
@@ -114,7 +119,8 @@ it('claims due schedules, records scheduledFor, and advances past missed ticks',
 
     Queue::assertPushed(RunPipeline::class, 1);
 
-    expect(app(Scheduler::class)->dispatchDue($now->addMinute()))->toBe(0);
+    CarbonImmutable::setTestNow($now->addMinute());
+    expect(app(Scheduler::class)->dispatchDue())->toBe(0);
 });
 
 it('clears nextRunAt after a one-time schedule fires', function (): void {
@@ -124,7 +130,7 @@ it('clears nextRunAt after a one-time schedule fires', function (): void {
         'steps' => [['handle' => 'rec', 'type' => 'recording', 'settings' => ['tag' => 'once']]],
     ]);
 
-    $dueAt = CarbonImmutable::parse('2026-12-21 10:00:00', 'UTC');
+    $dueAt = CarbonImmutable::parse('2026-12-21 10:00:00');
 
     $trigger = $pipeline
         ->triggers()
@@ -134,14 +140,16 @@ it('clears nextRunAt after a one-time schedule fires', function (): void {
             'nextRunAt' => $dueAt,
         ]);
 
-    $count = app(Scheduler::class)->dispatchDue($dueAt);
+    CarbonImmutable::setTestNow($dueAt);
+    $count = app(Scheduler::class)->dispatchDue();
 
     $trigger->refresh();
     $run = $pipeline->runs()->first();
 
     expect($count)->toBe(1)->and($trigger->nextRunAt)->toBeNull()->and($run->status)->toBe(RunStatus::Succeeded);
 
-    expect(app(Scheduler::class)->dispatchDue($dueAt->addHour()))->toBe(0);
+    CarbonImmutable::setTestNow($dueAt->addHour());
+    expect(app(Scheduler::class)->dispatchDue())->toBe(0);
 });
 
 it('ignores future, disabled, and paused scheduled pipelines', function (): void {
@@ -182,7 +190,8 @@ it('ignores future, disabled, and paused scheduled pipelines', function (): void
             'nextRunAt' => $now->subMinute(),
         ]);
 
-    expect(app(Scheduler::class)->dispatchDue($now))->toBe(0);
+    CarbonImmutable::setTestNow($now);
+    expect(app(Scheduler::class)->dispatchDue())->toBe(0);
     Queue::assertNothingPushed();
 });
 
@@ -208,7 +217,8 @@ it('skips an overlapping scheduled run while still advancing nextRunAt', functio
             'startedAt' => $dueAt->subMinutes(5),
         ]);
 
-    $count = app(Scheduler::class)->dispatchDue($dueAt);
+    CarbonImmutable::setTestNow($dueAt);
+    $count = app(Scheduler::class)->dispatchDue();
 
     $trigger->refresh();
 

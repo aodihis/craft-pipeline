@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
-use aodihis\craftpipeline\Http\Controllers\RunController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Plugin;
-use aodihis\craftpipeline\Services\RunRetrier;
-use aodihis\craftpipeline\Services\Runs;
 use CraftCms\Cms\Edition;
 use CraftCms\Cms\Http\Middleware\CheckRequirements;
 use CraftCms\Cms\Http\Middleware\PreventRequestForgery;
@@ -108,6 +105,8 @@ it('registers manage pipelines and view runs permissions in Craft', function ():
 it('filters the CP nav subnav items based on user permissions', function (): void {
     $plugin = Plugin::getInstance();
 
+    expect($plugin->getCpNavItem())->toBeNull();
+
     $noAccess = create_cp_user('no-access', permissions: ['accessCp', 'accessPlugin-pipeline']);
     craftAuth()->login($noAccess);
     expect($plugin->getCpNavItem())->toBeNull();
@@ -185,14 +184,13 @@ it('allows view-runs users to read runs but not manage pipelines, retry runs, or
     $this->actingAs($viewer);
 
     $this->getJson(Url::cpUrl('pipeline/runs'))->assertOk();
-    $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id))->assertOk();
+    $detail = $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id))->assertOk();
 
     $this->getJson(Url::cpUrl('pipeline'))->assertForbidden();
     $this->postJson(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'))->assertForbidden();
     $this->getJson(Url::cpUrl('pipeline/settings'))->assertForbidden();
 
-    $screen = app(RunController::class)(app(Runs::class), app(RunRetrier::class), $run->id);
-    $html = is_callable($screen->contentHtml) ? (string) ($screen->contentHtml)() : (string) $screen->contentHtml;
+    $html = (string) $detail->json('content');
 
     expect($html)
         ->not->toContain('Retry all')

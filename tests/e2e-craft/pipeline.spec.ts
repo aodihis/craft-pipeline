@@ -74,6 +74,15 @@ async function insertStepAt(page: Page, slotIndex: number, label: string): Promi
 }
 
 /**
+ * Locates a field mapping button in the EntryStepModal sidebar by field handle.
+ */
+function mappingFieldLocator(page: Page, handle: string): Locator {
+  return page.locator(".mapping-item", {
+    has: page.locator(".mapping-item-meta", { hasText: new RegExp(`^${escapeRegex(handle)}\\s·`) }),
+  });
+}
+
+/**
  * Opens a field in the EntryStepModal sidebar when present and runs its mapper.
  */
 async function mapFieldIfPresent(
@@ -81,7 +90,7 @@ async function mapFieldIfPresent(
   handle: string,
   action: () => Promise<void>,
 ): Promise<boolean> {
-  const button = page.locator(`[data-map-field="${handle}"]`);
+  const button = mappingFieldLocator(page, handle);
 
   if ((await button.count()) === 0) {
     return false;
@@ -193,7 +202,8 @@ async function mapAllEntryFields(page: Page): Promise<number> {
   }
 
   if (config.ckeditor) {
-    const ckButton = page.locator(`[data-map-field="${config.ckeditorFieldHandle}"]`);
+    const ckButton = mappingFieldLocator(page, config.ckeditorFieldHandle);
+
     await expect(ckButton).toBeVisible();
     await ckButton.click();
     await expect(page.locator(".mapping-control")).toContainText("HTML and Twig");

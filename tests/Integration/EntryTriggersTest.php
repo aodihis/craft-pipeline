@@ -6,6 +6,7 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Tests\Support\RecordingStep;
 use CraftCms\Cms\Element\Enums\PropagationMethod;
@@ -26,6 +27,11 @@ use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     app(Steps::class)->register(RecordingStep::class);
+    Settings::current()->entryCooldownSeconds = 0;
+});
+
+afterEach(function (): void {
+    Settings::current()->entryCooldownSeconds = new Settings()->entryCooldownSeconds;
 });
 
 /**
@@ -66,18 +72,13 @@ function make_section(string $handle = 'news'): array
  * Creates an enabled pipeline with one trigger and a recording step.
  *
  * @param array<string, mixed>|null $settings
- * @param array<string, mixed>|null $limits
  */
-function make_entry_pipeline(
-    TriggerType $type,
-    ?array $settings = null,
-    ?array $limits = ['debounceSeconds' => 0],
-): Pipeline {
+function make_entry_pipeline(TriggerType $type, ?array $settings = null): Pipeline
+{
     $pipeline = Pipeline::query()->create([
         'name' => 'Entry ' . $type->value,
         'enabled' => true,
         'steps' => [['handle' => 'rec', 'type' => 'recording', 'settings' => ['ok' => true]]],
-        'limits' => $limits,
     ]);
 
     $pipeline->triggers()->create(['type' => $type, 'settings' => $settings]);
@@ -256,8 +257,10 @@ it('makes one run when saving a multi-site entry', function (): void {
 });
 
 it('does not dispatch a run or consume debounce when the outer transaction rolls back', function (): void {
+    Settings::current()->entryCooldownSeconds = 5;
+
     ['section' => $section, 'type' => $type] = make_section('tx');
-    $saved = make_entry_pipeline(TriggerType::EntrySaved, limits: ['debounceSeconds' => 5]);
+    $saved = make_entry_pipeline(TriggerType::EntrySaved);
 
     $entry = new Entry();
     $entry->sectionId = $section->id;

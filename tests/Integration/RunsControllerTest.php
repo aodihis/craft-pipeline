@@ -12,13 +12,18 @@ use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
+use CraftCms\Cms\Edition;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Url;
+use CraftCms\Cms\User\Elements\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+use function CraftCms\Cms\craftAuth;
 
 /**
  * Resolves the rendered HTML from a CpScreenResponse contentHtml callable.
@@ -222,6 +227,20 @@ it('renders the individual run detail page with step data and retry controls, an
         'durationMs' => 300,
     ]);
 
+    $guestHtml = render_screen_html(app(RunController::class)(app(Runs::class), app(RunRetrier::class), $run->id));
+
+    expect($guestHtml)->not->toContain('Retry all')->not->toContain('Retry from failed step');
+
+    Edition::set(Edition::Pro);
+
+    $admin = new User();
+    $admin->username = 'runs-admin';
+    $admin->email = 'runs-admin@example.com';
+    $admin->admin = true;
+    $admin->active = true;
+    Elements::saveElement($admin, runValidation: false);
+    craftAuth()->login($admin);
+
     $response = app(RunController::class)(app(Runs::class), app(RunRetrier::class), $run->id);
     $html = render_screen_html($response);
 
@@ -246,7 +265,7 @@ it('renders the individual run detail page with step data and retry controls, an
         ->toContain(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'));
 
     expect(static fn() => app(RunController::class)(app(Runs::class), app(RunRetrier::class), id: 999_999))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 });
 
 it('queues a full retry and a retry from failed step as new runs', function (): void {
@@ -396,7 +415,10 @@ it('rejects retries when the pipeline is disabled, paused, in progress, or mode=
         $running->id,
     );
 
-    expect($runningResp)->toBeInstanceOf(RedirectResponse::class);
+    expect($runningResp)
+        ->toBeInstanceOf(RedirectResponse::class)
+        ->and($runningResp->getTargetUrl())
+        ->toBe(Url::cpUrl('pipeline/runs/' . $running->id));
 
     Queue::assertNothingPushed();
 
@@ -406,5 +428,5 @@ it('rejects retries when the pipeline is disabled, paused, in progress, or mode=
         app(RunRetrier::class),
         id: 999_999,
     ))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 });

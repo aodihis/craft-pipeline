@@ -5,6 +5,7 @@ declare(strict_types=1);
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Runner;
 
 it('continues when expression is truthy and stops cleanly without tripping the breaker when falsy', function (): void {
@@ -29,27 +30,34 @@ it('continues when expression is truthy and stops cleanly without tripping the b
         ->and($passRecords[1]->output)
         ->toBe(['value' => 'continued']);
 
-    $stopping = Pipeline::query()->create([
-        'name' => 'Stop gate',
-        'enabled' => true,
-        'steps' => [
-            ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => '1 == 2']],
-            ['handle' => 'never', 'type' => 'transform', 'settings' => ['value' => 'unreachable']],
-        ],
-        'limits' => ['maxFailures' => 1],
-    ]);
+    $settings = Settings::current();
+    $originalMaxFailures = $settings->maxFailures;
+    $settings->maxFailures = 1;
 
-    $stopRun = app(Runner::class)->run($stopping->triggers()->create(['type' => TriggerType::Manual]));
-    $stopRecords = $stopRun->steps()->orderBy('id')->get();
+    try {
+        $stopping = Pipeline::query()->create([
+            'name' => 'Stop gate',
+            'enabled' => true,
+            'steps' => [
+                ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => '1 == 2']],
+                ['handle' => 'never', 'type' => 'transform', 'settings' => ['value' => 'unreachable']],
+            ],
+        ]);
 
-    expect($stopRun->status)
-        ->toBe(RunStatus::Succeeded)
-        ->and($stopRecords)
-        ->toHaveCount(1)
-        ->and($stopRecords[0]->output)
-        ->toBe(['passed' => false])
-        ->and($stopping->fresh()->pausedAt)
-        ->toBeNull();
+        $stopRun = app(Runner::class)->run($stopping->triggers()->create(['type' => TriggerType::Manual]));
+        $stopRecords = $stopRun->steps()->orderBy('id')->get();
+
+        expect($stopRun->status)
+            ->toBe(RunStatus::Succeeded)
+            ->and($stopRecords)
+            ->toHaveCount(1)
+            ->and($stopRecords[0]->output)
+            ->toBe(['passed' => false])
+            ->and($stopping->fresh()->pausedAt)
+            ->toBeNull();
+    } finally {
+        $settings->maxFailures = $originalMaxFailures;
+    }
 });
 
 it('evaluates full Twig templates with if/else statements and respects them during dry runs', function (): void {

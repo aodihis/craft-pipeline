@@ -64,8 +64,7 @@ final class LoopGuard
 
     private function claimDebounce(Pipeline $pipeline, ?int $entryId): bool
     {
-        $default = $this->limit($pipeline, 'debounceSeconds', Settings::current()->entryCooldownSeconds);
-        $seconds = $this->limit($pipeline, 'entryCooldownSeconds', $default);
+        $seconds = Settings::current()->entryCooldownSeconds;
 
         if ($entryId === null || $seconds <= 0) {
             return true;
@@ -82,12 +81,5 @@ final class LoopGuard
         });
 
         return true;
-    }
-
-    private function limit(Pipeline $pipeline, string $key, int $default): int
-    {
-        $value = $pipeline->limits[$key] ?? null;
-
-        return is_numeric($value) ? (int) $value : $default;
     }
 }

@@ -6,13 +6,14 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\RunPipelineController;
 use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\TriggerDispatcher;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 it('queues a live manual run and returns JSON when requested', function (): void {
     $pipeline = Pipeline::query()->create([
@@ -158,40 +159,47 @@ it('rejects pipelines without a manual trigger, disabled pipelines, paused pipel
     $missingId = 999_999;
 
     expect(static fn() => $controller($jsonRequest($missingId), $pipelines, $dispatcher, $missingId))
-        ->toThrow(HttpException::class);
+        ->toThrow(NotFoundHttpException::class);
 });
 
 it('reports the pause reason when a manual run trips the circuit breaker', function (): void {
-    $pipeline = Pipeline::query()->create([
-        'name' => 'Capped',
-        'enabled' => true,
-        'steps' => [],
-        'limits' => ['runsPerHour' => 1],
-    ]);
+    $settings = Settings::current();
+    $originalRunsPerHour = $settings->runsPerHour;
+    $settings->runsPerHour = 1;
 
-    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
-
-    $pipeline
-        ->runs()
-        ->create([
-            'triggerId' => $trigger->id,
-            'dryRun' => false,
-            'status' => RunStatus::Succeeded,
-            'startedAt' => now(),
+    try {
+        $pipeline = Pipeline::query()->create([
+            'name' => 'Capped',
+            'enabled' => true,
+            'steps' => [],
         ]);
 
-    $request = Request::create('/pipeline/' . $pipeline->id . '/run', 'POST');
-    $request->headers->set('Accept', 'application/json');
+        $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
 
-    $response = app(RunPipelineController::class)(
-        $request,
-        app(Pipelines::class),
-        app(TriggerDispatcher::class),
-        $pipeline->id,
-    );
+        $pipeline
+            ->runs()
+            ->create([
+                'triggerId' => $trigger->id,
+                'dryRun' => false,
+                'status' => RunStatus::Succeeded,
+                'startedAt' => now(),
+            ]);
 
-    expect($response->getStatusCode())
-        ->toBe(422)
-        ->and($response->getData(true)['error'])
-        ->toBe('Run cap reached (1/hour).');
+        $request = Request::create('/pipeline/' . $pipeline->id . '/run', 'POST');
+        $request->headers->set('Accept', 'application/json');
+
+        $response = app(RunPipelineController::class)(
+            $request,
+            app(Pipelines::class),
+            app(TriggerDispatcher::class),
+            $pipeline->id,
+        );
+
+        expect($response->getStatusCode())
+            ->toBe(422)
+            ->and($response->getData(true)['error'])
+            ->toBe('Run cap reached (1/hour).');
+    } finally {
+        $settings->runsPerHour = $originalRunsPerHour;
+    }
 });

@@ -11,11 +11,11 @@ use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\CircuitBreaker;
-use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\TriggerDispatcher;
 use aodihis\craftpipeline\Steps\LoopStartStep;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Support\Facades\Plugins;
+use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -118,21 +118,33 @@ it('prunes runs older than the retention window and registers the daily pruning 
             'startedAt' => now()->subDays(5),
         ]);
 
-    $pipelines = app(Pipelines::class);
+    $events = collect(app(Schedule::class)->events())
+        ->filter(
+            static fn(mixed $event): bool => (
+                $event instanceof CallbackEvent
+                && $event->description === 'pipeline:prune-runs'
+            ),
+        );
 
-    expect($pipelines->pruneRuns(0))
-        ->toBe(0)
-        ->and($pipelines->pruneRuns(30))
-        ->toBe(1)
-        ->and(Run::query()->find($old->id))
-        ->toBeNull()
-        ->and(Run::query()->find($recent->id))
-        ->not->toBeNull();
+    expect($events)->toHaveCount(1);
 
-    $schedule = app(Schedule::class);
-    $names = array_map(static fn($event): ?string => $event->description, $schedule->events());
+    $event = $events->first();
 
-    expect($names)->toContain('pipeline:prune-runs');
+    expect($event->expression)->toBe('0 0 * * *');
+
+    $plugin = Plugin::getInstance();
+
+    expect(Plugins::savePluginSettings($plugin, ['pruneDays' => 0]))->toBeTrue();
+
+    $event->run(app());
+
+    expect(Run::query()->find($old->id))->not->toBeNull();
+
+    expect(Plugins::savePluginSettings($plugin, ['pruneDays' => 30]))->toBeTrue();
+
+    $event->run(app());
+
+    expect(Run::query()->find($old->id))->toBeNull()->and(Run::query()->find($recent->id))->not->toBeNull();
 });
 
 it('dispatches pipeline jobs to Craft default queue or configured queueName including env vars', function (): void {

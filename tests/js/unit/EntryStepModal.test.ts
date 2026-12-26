@@ -1,4 +1,5 @@
 import { mount } from "@vue/test-utils";
+import type { VueWrapper } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import EntryStepModal from "../../../resources/js/components/EntryStepModal.vue";
 import type {
@@ -89,6 +90,21 @@ const entryTypes: EntryTypeOption[] = [
 const authors: Option[] = [{ id: 5, name: "Ada Lovelace", handle: "ada" }];
 const dataGroups: DataGroup[] = [{ label: "Trigger", paths: ["trigger.type"] }];
 
+/**
+ * Finds a field mapping button in the sidebar by its Craft field handle.
+ */
+function mapField(wrapper: VueWrapper, handle: string) {
+  const match = wrapper
+    .findAll(".mapping-item")
+    .find((node) => node.get(".mapping-item-meta").text().startsWith(`${handle} ·`));
+
+  if (!match) {
+    throw new Error(`Missing mapping item for handle "${handle}"`);
+  }
+
+  return match;
+}
+
 describe("EntryStepModal", () => {
   it("configures Create entry across Setup and Fields tabs and emits all mapped field types", async () => {
     const wrapper = mount(EntryStepModal, {
@@ -129,47 +145,46 @@ describe("EntryStepModal", () => {
     expect(wrapper.get(".mapping-token").text()).toBe("{{ trigger.type }}");
     await wrapper.get(".mapping-token").trigger("click");
 
-    await wrapper.get('[data-map-field="rating"]').trigger("click");
+    await mapField(wrapper, "rating").trigger("click");
     expect(wrapper.get(".mapping-control .mapping-input").attributes("type")).toBe("number");
     await wrapper.get(".mapping-control .mapping-input").setValue("5");
 
-    await wrapper.get('[data-map-field="body"]').trigger("click");
+    await mapField(wrapper, "body").trigger("click");
     await wrapper.get(".mapping-textarea").setValue("<p>{{ trigger.type }}</p>");
 
-    await wrapper.get('[data-map-field="featured"]').trigger("click");
+    await mapField(wrapper, "featured").trigger("click");
     await wrapper.get('.mapping-control input[type="checkbox"]').setValue(true);
 
-    await wrapper.get('[data-map-field="category"]').trigger("click");
+    await mapField(wrapper, "category").trigger("click");
     await wrapper.get(".mapping-select").setValue("guide");
 
-    await wrapper.get('[data-map-field="tags"]').trigger("click");
+    await mapField(wrapper, "tags").trigger("click");
     await wrapper.findAll('.mapping-control input[type="checkbox"]')[0].trigger("change");
     await wrapper.findAll('.mapping-control input[type="checkbox"]')[1].trigger("change");
 
-    await wrapper.get('[data-map-field="hero"]').trigger("click");
+    await mapField(wrapper, "hero").trigger("click");
     await wrapper.get(".mapping-control .mapping-input").setValue("12, 34");
 
-    await wrapper.get('[data-map-field="cta"]').trigger("click");
+    await mapField(wrapper, "cta").trigger("click");
     const linkInputs = wrapper.findAll(".mapping-control .mapping-input");
     await linkInputs[0].setValue("https://example.com");
     await linkInputs[1].setValue("Visit");
 
-    await wrapper.get('[data-map-field="specs"]').trigger("click");
+    await mapField(wrapper, "specs").trigger("click");
     await wrapper.get(".add-table-row").trigger("click");
     const tableInputs = wrapper.findAll(".mapping-control .mapping-input");
     await tableInputs[0].setValue("Key 1");
     await tableInputs[1].setValue("Val 1");
 
-    await wrapper.get('[data-map-field="blocks"]').trigger("click");
+    await mapField(wrapper, "blocks").trigger("click");
     await wrapper.get(".add-matrix-block").trigger("click");
     const blockInputs = wrapper.findAll(".mapping-card .mapping-input");
     await blockInputs[0].setValue("Block Title");
-    await blockInputs[1].setValue("Temp");
-    await blockInputs[1].setValue("");
     await blockInputs[1].setValue("Caption text");
     await wrapper.get(".mapping-card .mapping-select").setValue("warm");
     await wrapper.get(".mapping-card .mapping-textarea").setValue("Block Copy");
     await wrapper.get('.mapping-card input[type="checkbox"]').setValue(true);
+    expect(wrapper.get(".mapping-data .mapping-hint").text()).toContain("Copy or type");
     await wrapper.get(".mapping-token").trigger("click");
 
     await wrapper.get(".entry-modal-apply").trigger("click");
@@ -236,7 +251,7 @@ describe("EntryStepModal", () => {
     await wrapper.get(".mapping-search").setValue("zzz");
     expect(wrapper.text()).toContain("No fields match.");
     await wrapper.get(".mapping-search").setValue("cat");
-    await wrapper.get('[data-map-field="category"]').trigger("click");
+    await mapField(wrapper, "category").trigger("click");
     expect((wrapper.get(".mapping-textarea").element as HTMLTextAreaElement).value).toBe(
       "{{ trigger.type }}",
     );
@@ -244,33 +259,48 @@ describe("EntryStepModal", () => {
     await wrapper.get(".clear-mapped-field").trigger("click");
     await wrapper.get(".mapping-search").setValue("");
 
-    await wrapper.get('[data-map-field="featured"]').trigger("click");
+    await mapField(wrapper, "featured").trigger("click");
     await wrapper.get('.twig-toggle input[type="checkbox"]').setValue(true);
     await wrapper.get(".mapping-textarea").setValue("{{ trigger.type == 'manual' }}");
     await wrapper.get('.twig-toggle input[type="checkbox"]').setValue(false);
 
-    await wrapper.get('[data-map-field="tags"]').trigger("click");
+    await mapField(wrapper, "tags").trigger("click");
     await wrapper.findAll('.mapping-control input[type="checkbox"]')[0].trigger("change");
     await wrapper.findAll('.mapping-control input[type="checkbox"]')[0].trigger("change");
 
-    await wrapper.get('[data-map-field="cta"]').trigger("click");
+    await mapField(wrapper, "cta").trigger("click");
     await wrapper.findAll(".mapping-control .mapping-input")[0].setValue("https://example.com");
     await wrapper.findAll(".mapping-control .mapping-input")[0].setValue("");
 
-    await wrapper.get('[data-map-field="specs"]').trigger("click");
+    await mapField(wrapper, "specs").trigger("click");
     await wrapper.get(".add-table-row").trigger("click");
     await wrapper.get(".add-table-row").trigger("click");
     await wrapper.get(".mapping-remove").trigger("click");
     await wrapper.get(".mapping-remove").trigger("click");
 
-    await wrapper.get('[data-map-field="blocks"]').trigger("click");
+    await mapField(wrapper, "blocks").trigger("click");
     await wrapper.get(".add-matrix-block").trigger("click");
+    const nestedInputs = wrapper.findAll(".mapping-card .mapping-input");
+    await nestedInputs[0].setValue("Draft Block");
+    await nestedInputs[1].setValue("Temp");
+    await nestedInputs[1].setValue("");
+    await wrapper.get(".entry-modal-apply").trigger("click");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+      entry: "{{ entry.id }}",
+      section: 1,
+      entryType: 10,
+      enabled: true,
+      fields: {
+        blocks: [{ type: "textBlock", title: "Draft Block", fields: {} }],
+      },
+    });
+
     await wrapper.get(".add-matrix-block").trigger("click");
     await wrapper.get(".mapping-remove").trigger("click");
     await wrapper.get(".mapping-remove").trigger("click");
 
     await wrapper.get(".entry-modal-apply").trigger("click");
-    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+    expect(wrapper.emitted("apply")?.[1]?.[0]).toEqual({
       entry: "{{ entry.id }}",
       section: 1,
       entryType: 10,
@@ -284,7 +314,7 @@ describe("EntryStepModal", () => {
     expect(wrapper.text()).toContain("no custom fields");
 
     await wrapper.get(".entry-modal-apply").trigger("click");
-    expect(wrapper.emitted("apply")?.[1]?.[0]).toEqual({
+    expect(wrapper.emitted("apply")?.[2]?.[0]).toEqual({
       entry: "{{ entry.id }}",
       section: 2,
       entryType: 11,

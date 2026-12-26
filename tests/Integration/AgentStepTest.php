@@ -7,7 +7,6 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\AiOptions;
 use aodihis\craftpipeline\Services\Runner;
-use aodihis\craftpipeline\Services\TriggerDispatcher;
 use CraftCms\Cms\Ai\Settings as AiSettings;
 use Laravel\Ai\AnonymousAgent;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -178,6 +177,8 @@ it('rejects structured output that violates schema constraints while still recor
     'string below minLength' => [['slug' => ['type' => 'string', 'minLength' => 3]], ['slug' => 'ab']],
     'string over maxLength' => [['slug' => ['type' => 'string', 'maxLength' => 5]], ['slug' => 'too-long']],
     'number below min' => [['score' => ['type' => 'number', 'min' => 1]], ['score' => 0]],
+    'number below float min' => [['score' => ['type' => 'number', 'min' => 0.5]], ['score' => 0.4]],
+    'number above float max' => [['score' => ['type' => 'number', 'max' => 9.5]], ['score' => 9.6]],
     'number above max' => [['score' => ['type' => 'integer', 'max' => 10]], ['score' => 11]],
     'array below min items' => [['tags' => ['type' => 'array', 'items' => 'string', 'min' => 2]], ['tags' => ['one']]],
     'array above max items' => [
@@ -186,29 +187,6 @@ it('rejects structured output that violates schema constraints while still recor
     ],
     'array item wrong type' => [['ids' => ['type' => 'array', 'items' => 'integer']], ['ids' => [1, 'two']]],
 ]);
-
-it('trips the circuit breaker token cap after agent steps consume the daily budget', function (): void {
-    AnonymousAgent::fake([
-        new TextResponse('Done', new TextUsage(300, 200), new Meta()),
-    ])->preventStrayPrompts();
-
-    $pipeline = Pipeline::query()->create([
-        'name' => 'Budgeted',
-        'enabled' => true,
-        'steps' => [['handle' => 'agent', 'type' => 'agent', 'settings' => ['prompt' => 'Hello']]],
-        'limits' => ['tokensPerDay' => 500, 'debounceSeconds' => 0],
-    ]);
-
-    $trigger = $pipeline->triggers()->create(['type' => TriggerType::EntrySaved]);
-    $dispatcher = app(TriggerDispatcher::class);
-
-    expect($dispatcher->dispatch($trigger, 1))->not->toBeNull();
-    expect($dispatcher->dispatch($trigger, 2))->toBeNull();
-
-    $pipeline->refresh();
-
-    expect($pipeline->pausedAt)->not->toBeNull()->and($pipeline->pausedReason)->toBe('Token cap reached (500/day).');
-});
 
 it('fails before calling the model when prompt or schema settings are invalid', function (
     array $settings,
@@ -240,6 +218,14 @@ it('fails before calling the model when prompt or schema settings are invalid', 
         ['prompt' => 'Hi', 'schema' => ['' => ['type' => 'string']]],
         'Each agent schema field must be a named definition.',
     ],
+    'non-string schema field name' => [
+        ['prompt' => 'Hi', 'schema' => [['type' => 'string']]],
+        'Each agent schema field must be a named definition.',
+    ],
+    'non-array schema field definition' => [
+        ['prompt' => 'Hi', 'schema' => ['title' => 'string']],
+        'Each agent schema field must be a named definition.',
+    ],
     'unsupported schema type' => [
         ['prompt' => 'Hi', 'schema' => ['meta' => ['type' => 'object']]],
         'Unsupported schema type for field "meta".',
@@ -250,11 +236,11 @@ it('fails before calling the model when prompt or schema settings are invalid', 
     ],
 ]);
 
-it('ignores float string bounds and defaults non-scalar array item types to string', function (): void {
+it('ignores float bounds on string and integer fields and defaults non-scalar array item types to string', function (): void {
     StructuredAnonymousAgent::fake([
         new StructuredTextResponse(
-            ['slug' => 'ok', 'tags' => ['a', 'b']],
-            '{"slug":"ok","tags":["a","b"]}',
+            ['slug' => 'exceeds-five', 'count' => 1, 'tags' => ['a', 'b']],
+            '{"slug":"exceeds-five","count":1,"tags":["a","b"]}',
             new TextUsage(10, 5),
             new Meta(),
         ),
@@ -271,6 +257,7 @@ it('ignores float string bounds and defaults non-scalar array item types to stri
                     'prompt' => 'Test',
                     'schema' => [
                         'slug' => ['type' => 'string', 'maxLength' => 5.5],
+                        'count' => ['type' => 'integer', 'min' => 1.5, 'max' => 10],
                         'tags' => ['type' => 'array', 'items' => 'array'],
                     ],
                 ],
@@ -283,7 +270,12 @@ it('ignores float string bounds and defaults non-scalar array item types to stri
     expect($run->status)
         ->toBe(RunStatus::Succeeded)
         ->and($run->steps()->first()->output)
-        ->toBe(['text' => '{"slug":"ok","tags":["a","b"]}', 'slug' => 'ok', 'tags' => ['a', 'b']]);
+        ->toBe([
+            'text' => '{"slug":"exceeds-five","count":1,"tags":["a","b"]}',
+            'slug' => 'exceeds-five',
+            'count' => 1,
+            'tags' => ['a', 'b'],
+        ]);
 });
 
 it('parses free-form JSON output including fenced JSON and exposes both text and json to later steps', function (): void {

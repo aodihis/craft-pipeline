@@ -91,11 +91,16 @@ test("configures an entry trigger, Find entries modal, and authorless Create ent
   await expect(page.locator(".author-trigger")).toHaveText("None");
 
   await page.locator(".goto-fields").click();
-  await page.locator(".entry-title-input").fill("Digest for {{ manual.data.entry.title }}");
-  await page.locator('[data-map-field="summary"]').click();
+  await page.locator(".entry-title-input").fill("Digest for {{ entry_saved.data.entry.title }}");
+  await page
+    .locator(".mapping-item", {
+      has: page.locator(".mapping-item-meta", { hasText: /^summary\s·/ }),
+    })
+    .click();
   await page.locator(".mapping-control .mapping-input").fill("Summary text");
   await page.locator(".entry-modal-apply").click();
 
+  await expect(page.locator(".node:not(.trigger) .status").nth(1)).toHaveClass(/is-ok/);
   await expect(page.locator(".entry-summary")).toContainText("Blog → Article");
   await expect(page.locator(".entry-summary")).toContainText("None");
   await expect(page.locator(".entry-summary")).toContainText("summary");

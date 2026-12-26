@@ -109,7 +109,7 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 | Table                | Holds                                                                      |
 | :------------------- | :------------------------------------------------------------------------- |
-| `pipe_pipelines`     | name, enabled, steps (JSON), limits, version                               |
+| `pipe_pipelines`     | name, enabled, steps (JSON), limits (reserved; global settings apply), version |
 | `pipe_triggers`      | pipeline, handle, type, settings (JSON), next run time (schedules)         |
 | `pipe_runs`          | pipeline, trigger, scheduled time, status, trigger entry, chain ID, depth, times |
 | `pipe_run_steps`     | run, step handle, input, output, error, token use, duration                |

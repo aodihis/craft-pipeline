@@ -941,7 +941,6 @@ function apply(): void {
                 type="button"
                 class="mapping-item"
                 :class="{ active: activeHandle === field.handle }"
-                :data-map-field="field.handle"
                 @click="activeHandle = field.handle"
               >
                 <span class="mapping-item-text">
