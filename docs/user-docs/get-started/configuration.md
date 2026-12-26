@@ -17,6 +17,7 @@ Global defaults for loop safety, step limits, and run retention are configured i
 | **Default loop max iterations** | `defaultLoopMaxIterations` | `100` | `1` | Default upper limit on iterations for a `Loop start` step when the step does not set its own limit. |
 | **HTTP timeout (seconds)** | `httpTimeoutSeconds` | `15` | `1` | Request timeout in seconds applied to `HTTP request` steps. |
 | **Prune runs after (days)** | `pruneDays` | `30` | `0` | Number of days to keep historical run records and step logs before pruning. Set to `0` to disable automatic pruning. |
+| **Queue name** | `queueName` | *(blank)* | — | Queue name for pipeline jobs. Leave blank to use Craft's default queue. Supports environment variables (for example `$PIPELINE_QUEUE`). |
 | **Enable MCP and AI assistant tools** | `enableMcp` | `false` | — | Exposes Pipeline tools to Craft's authenticated MCP server and AI assistant. Users still need the `Manage pipelines` or `View runs` permission. |
 
 ## Where Pipelines Are Stored

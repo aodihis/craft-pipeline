@@ -6,9 +6,11 @@ namespace aodihis\craftpipeline\Jobs;
 
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Runner;
 use CraftCms\Cms\Queue\Job;
+use CraftCms\Cms\Support\Env;
 use Override;
 
 /**
@@ -23,6 +25,12 @@ final class RunPipeline extends Job
         public readonly ?int $resumeFromRunId = null,
     ) {
         parent::__construct();
+
+        $queueName = trim((string) Env::parse(Settings::current()->queueName));
+
+        if ($queueName !== '') {
+            $this->queue = $queueName;
+        }
     }
 
     public function handle(Runner $runner): void

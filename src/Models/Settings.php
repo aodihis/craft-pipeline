@@ -27,6 +27,8 @@ final class Settings extends PluginSettings
 
     public int $pruneDays = 30;
 
+    public ?string $queueName = null;
+
     public bool $enableMcp = false;
 
     public static function current(): self
@@ -48,6 +50,7 @@ final class Settings extends PluginSettings
             'defaultLoopMaxIterations' => ['required', 'integer', 'min:1'],
             'httpTimeoutSeconds' => ['required', 'integer', 'min:1'],
             'pruneDays' => ['required', 'integer', 'min:0'],
+            'queueName' => ['nullable', 'string', 'max:255'],
             'enableMcp' => ['boolean'],
         ];
     }

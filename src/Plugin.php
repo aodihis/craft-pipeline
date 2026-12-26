@@ -25,6 +25,7 @@ use aodihis\craftpipeline\Steps\LoopStartStep;
 use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
+use CraftCms\Cms\Cms;
 use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Element\Events\ElementDeleted;
 use CraftCms\Cms\Element\Events\ElementSaved;
@@ -35,6 +36,7 @@ use CraftCms\Cms\Plugin\Plugin as BasePlugin;
 use CraftCms\Cms\Plugin\PluginSettings;
 use CraftCms\Cms\Ui\Controls\Lightswitch;
 use CraftCms\Cms\Ui\Controls\Number;
+use CraftCms\Cms\Ui\Controls\Text;
 use CraftCms\Cms\Ui\Nodes\Field;
 use CraftCms\Cms\Ui\Ui;
 use CraftCms\Cms\Ui\UiContext;
@@ -137,6 +139,9 @@ class Plugin extends BasePlugin
             ),
             Field::make('Keep run logs for (days)', Number::make('pruneDays')->min(0))->instructions(
                 'Automatically deletes run and step history older than this many days. Set to 0 to keep forever.',
+            ),
+            Field::make('Queue name', Text::make('queueName')->placeholder(Cms::config()->queue->name))->instructions(
+                'Queue name for pipeline jobs. Leave blank to use Craft’s default queue. Supports environment variables (e.g. $PIPELINE_QUEUE).',
             ),
             Field::make('Enable MCP and AI assistant tools', Lightswitch::make('enableMcp'))->instructions(
                 'Exposes Pipeline tools to Craft’s authenticated MCP server and AI assistant. Users still need the Manage pipelines or View runs permission.',
