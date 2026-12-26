@@ -136,4 +136,61 @@ describe("FindEntriesModal", () => {
     await wrapper.get(".find-entries-modal").trigger("craft-hide");
     expect(wrapper.emitted("close")).toHaveLength(2);
   });
+
+  it("re-syncs nextFieldHandle on section toggle, prevents duplicate field filters, and preserves Twig authorId", async () => {
+    const sectionsWithTwo = [
+      { id: 1, name: "Blog", handle: "blog", type: "channel", entryTypeIds: [10] },
+      { id: 2, name: "News", handle: "news", type: "channel", entryTypeIds: [20] },
+    ];
+
+    const entryTypesWithTwo = [
+      {
+        id: 10,
+        name: "Post",
+        handle: "post",
+        fields: [{ handle: "blogField", name: "Blog field", kind: "text" }],
+      },
+      {
+        id: 20,
+        name: "Article",
+        handle: "article",
+        fields: [{ handle: "newsField", name: "News field", kind: "text" }],
+      },
+    ];
+
+    const wrapper = mount(FindEntriesModal, {
+      props: {
+        open: true,
+        settings: {
+          limit: 5,
+          sections: [1],
+          criteria: { authorId: "{{ entry.authorId }}", featured: true },
+        },
+        sections: sectionsWithTwo,
+        entryTypes: entryTypesWithTwo,
+        sites,
+        authors,
+        dataGroups,
+      },
+    });
+
+    await wrapper.findAll(".modal-tab")[1].trigger("click");
+    expect(wrapper.get(".filter-author-trigger").text()).toContain("{{ entry.authorId }}");
+
+    await wrapper.findAll(".modal-tab")[0].trigger("click");
+    const sectionBoxes = wrapper.findAll(".picker-list input[type='checkbox']");
+
+    await sectionBoxes[0].setValue(false);
+    await sectionBoxes[1].setValue(true);
+
+    await wrapper.findAll(".modal-tab")[1].trigger("click");
+    await wrapper.get(".add-field-filter").trigger("click");
+    await wrapper.get(".add-field-filter").trigger("click");
+
+    const rows = wrapper.findAll(".field-filter-row");
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain("featured");
+    expect(rows[1].text()).toContain("newsField");
+  });
 });

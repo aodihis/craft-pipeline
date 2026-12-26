@@ -197,7 +197,12 @@ watch(
     draftOutputFormat.value =
       props.settings.outputFormat === "json" || formatted !== "" ? "json" : "text";
   },
+  { immediate: true },
 );
+
+watch(tab, () => {
+  modelOpen.value = false;
+});
 
 /**
  * Updates the selected provider and clears the model override so mismatched models aren't kept.

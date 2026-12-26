@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { DataGroup } from "./EntryStepModal.vue";
 
 export interface EnvVarOption {
@@ -172,6 +172,23 @@ function formatSavedSchema(raw: unknown): string {
   return JSON.stringify(raw, null, 2);
 }
 
+const testRequestState = {
+  controller: null as AbortController | null,
+  requestId: 0,
+};
+
+/**
+ * Cancels any in-flight test HTTP request and clears the loading state.
+ */
+function abortPendingTest(): void {
+  testRequestState.requestId++;
+  testRequestState.controller?.abort();
+  testRequestState.controller = null;
+  testing.value = false;
+}
+
+onBeforeUnmount(abortPendingTest);
+
 watch(tab, () => {
   envPickerTarget.value = null;
 });
@@ -179,6 +196,8 @@ watch(tab, () => {
 watch(
   () => props.open,
   (isOpen) => {
+    abortPendingTest();
+
     if (!isOpen) {
       return;
     }
@@ -229,6 +248,7 @@ watch(
     draftHeaders.value = parseHeaders(props.settings.headers);
     draftSchemaJson.value = formatSavedSchema(props.settings.responseSchema);
   },
+  { immediate: true },
 );
 
 /**
@@ -305,7 +325,7 @@ function addHeader(): void {
 function removeHeader(index: number): void {
   draftHeaders.value.splice(index, 1);
 
-  if (envPickerTarget.value === `header.${index}`) {
+  if (envPickerTarget.value?.startsWith("header.")) {
     envPickerTarget.value = null;
   }
 }
@@ -377,7 +397,11 @@ function csrfHeaders(): Record<string, string> {
     ?.slice("XSRF-TOKEN=".length);
 
   if (cookie) {
-    headers["X-XSRF-TOKEN"] = decodeURIComponent(cookie);
+    try {
+      headers["X-XSRF-TOKEN"] = decodeURIComponent(cookie);
+    } catch {
+      headers["X-XSRF-TOKEN"] = cookie;
+    }
   }
 
   return headers;
@@ -391,6 +415,12 @@ async function sendTestRequest(): Promise<void> {
     return;
   }
 
+  abortPendingTest();
+  testRequestState.requestId++;
+  const requestId = testRequestState.requestId;
+  const controller = new AbortController();
+
+  testRequestState.controller = controller;
   testing.value = true;
   testResult.value = null;
 
@@ -398,6 +428,7 @@ async function sendTestRequest(): Promise<void> {
     const response = await fetch(props.testHttpUrl, {
       method: "POST",
       credentials: "same-origin",
+      signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
@@ -409,7 +440,20 @@ async function sendTestRequest(): Promise<void> {
       }),
     });
 
-    const data = (await response.json()) as TestResult;
+    const data = (await response.json().catch(() => null)) as TestResult | null;
+
+    if (requestId !== testRequestState.requestId) {
+      return;
+    }
+
+    if (!data) {
+      testResult.value = {
+        ok: false,
+        error: `Test request failed (${response.status}).`,
+      };
+
+      return;
+    }
 
     testResult.value = data.ok
       ? data
@@ -422,9 +466,16 @@ async function sendTestRequest(): Promise<void> {
       draftSchemaJson.value = JSON.stringify(data.schema, null, 2);
     }
   } catch {
+    if (requestId !== testRequestState.requestId) {
+      return;
+    }
+
     testResult.value = { ok: false, error: "Could not reach the server to test this request." };
   } finally {
-    testing.value = false;
+    if (requestId === testRequestState.requestId) {
+      testRequestState.controller = null;
+      testing.value = false;
+    }
   }
 }
 
@@ -525,7 +576,11 @@ function apply(): void {
           </div>
         </div>
 
-        <div v-if="envPickerTarget === 'url'" class="env-panel">
+        <div
+          v-if="envPickerTarget === 'url'"
+          class="env-panel"
+          @keydown.esc.stop="envPickerTarget = null"
+        >
           <input
             v-model="envSearch"
             class="native-input full-input env-search"
@@ -606,6 +661,8 @@ function apply(): void {
               v-model="draftAuthToken"
               class="native-input full-input http-auth-token"
               type="text"
+              autocomplete="off"
+              spellcheck="false"
               placeholder="$API_TOKEN"
             />
             <button
@@ -637,6 +694,8 @@ function apply(): void {
                 v-model="draftAuthValue"
                 class="native-input full-input http-auth-value"
                 type="text"
+                autocomplete="off"
+                spellcheck="false"
                 placeholder="$API_KEY"
               />
               <button
@@ -680,6 +739,8 @@ function apply(): void {
                 v-model="draftAuthPassword"
                 class="native-input full-input http-auth-password"
                 type="text"
+                autocomplete="off"
+                spellcheck="false"
                 placeholder="$API_PASSWORD"
               />
               <button
@@ -695,7 +756,11 @@ function apply(): void {
           </div>
         </div>
 
-        <div v-if="envPickerTarget && envPickerTarget.startsWith('auth.')" class="env-panel">
+        <div
+          v-if="envPickerTarget && envPickerTarget.startsWith('auth.')"
+          class="env-panel"
+          @keydown.esc.stop="envPickerTarget = null"
+        >
           <input
             v-model="envSearch"
             class="native-input full-input env-search"
@@ -758,7 +823,11 @@ function apply(): void {
                   Remove
                 </button>
               </div>
-              <div v-if="envPickerTarget === `header.${index}`" class="env-panel">
+              <div
+                v-if="envPickerTarget === `header.${index}`"
+                class="env-panel"
+                @keydown.esc.stop="envPickerTarget = null"
+              >
                 <input
                   v-model="envSearch"
                   class="native-input full-input env-search"
