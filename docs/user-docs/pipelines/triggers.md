@@ -40,7 +40,7 @@ To prevent accidental or infinite runs, entry triggers automatically ignore:
 
 ### Syncing Entry Removals
 
-To sync deletions or unpublishes to an external system (such as a search index or webhook), use the **Entry removed** trigger with an [HTTP request](../steps/data-and-messaging.md#http-request) step. The queued job loads trashed entries so `{{ entry.id }}` and other fields remain available.
+To sync deletions or unpublishes to an external system (such as a search index or webhook), use the **Entry removed** trigger with an [HTTP request](../steps/data-and-messaging.md#http-request) step. The queued job loads trashed entries so `{{ entry_removed.entry.id }}` and other fields remain available.
 
 ## Schedule
 
@@ -61,4 +61,4 @@ Manual triggers let editors run a pipeline on demand from:
 - The **Run now** action in the pipeline editor.
 - The **play button** in the Pipelines index table.
 
-You can optionally supply a target entry so steps can reference `{{ entry }}` during the manual run.
+You can optionally supply a target entry so steps can reference `{{ manual.entry }}` (using the trigger's handle) during the manual run.

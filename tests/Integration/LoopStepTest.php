@@ -45,7 +45,7 @@ it('loops over a Twig numeric range, exposes loop variables, records steps in or
             'handle' => 'after',
             'type' => 'transform',
             'settings' => [
-                'value' => '{{ loop is defined ? "leaked" : "clean" }}:{{ steps.loop_end.iterations }}:{{ steps.loop_end.skipped }}',
+                'value' => '{{ loop is defined ? "leaked" : "clean" }}:{{ loop_end.iterations }}:{{ loop_end.skipped }}',
             ],
         ],
     ]);
@@ -80,7 +80,7 @@ it('loops over an earlier step list output and handles empty lists with zero ite
             'type' => 'recording',
             'settings' => ['rows' => [['name' => 'Alpha'], ['name' => 'Beta']]],
         ],
-        ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => 'steps.seed.rows']],
+        ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => 'seed.rows']],
         ['handle' => 'greet', 'type' => 'transform', 'settings' => ['value' => 'Hi {{ loop.item.name }}']],
         ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
         ['handle' => 'empty_start', 'type' => 'loopStart', 'settings' => ['items' => '[]']],
@@ -112,7 +112,7 @@ it('skips only the current iteration when continueIf fails inside a loop', funct
         [
             'handle' => 'summary',
             'type' => 'transform',
-            'settings' => ['value' => 'done:{{ steps.loop_end.iterations }}/{{ steps.loop_end.skipped }}'],
+            'settings' => ['value' => 'done:{{ loop_end.iterations }}/{{ loop_end.skipped }}'],
         ],
     ]);
 

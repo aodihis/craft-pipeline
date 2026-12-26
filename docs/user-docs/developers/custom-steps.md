@@ -55,7 +55,7 @@ final class SlugifyStep extends CustomStep
                 'key' => 'text',
                 'label' => 'Text',
                 'editor' => 'template',
-                'help' => 'Supports Twig, e.g. {{ entry.title }}',
+                'help' => 'Supports Twig, e.g. {{ entry_saved.entry.title }}',
             ],
         ];
     }

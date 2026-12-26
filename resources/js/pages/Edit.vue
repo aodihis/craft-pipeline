@@ -34,12 +34,14 @@ interface TriggerSettings {
 interface Trigger {
   id: string;
   savedId: number | null;
+  handle: string;
   type: TriggerType;
   settings: TriggerSettings;
 }
 
 interface SavedTrigger {
   id?: number | null;
+  handle?: string;
   type: TriggerType;
   settings?: Partial<TriggerSettings>;
 }
@@ -291,7 +293,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "expression",
       label: "Expression",
       editor: "expression",
-      help: "Twig expression (e.g. entry.title != '') or full Twig template returning true/1.",
+      help: "Twig expression (e.g. entry_saved.entry.title != '') or full Twig template returning true/1.",
     },
   ],
   loopStart: [
@@ -299,7 +301,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "items",
       label: "Items",
       editor: "expression",
-      help: "Twig expression returning a list (e.g. steps.find_entries.entries or 1..5).",
+      help: "Twig expression returning a list (e.g. find_entries.entries or 1..5).",
     },
     {
       key: "maxIterations",
@@ -315,7 +317,7 @@ const fieldsByType: Record<string, Field[]> = {
       key: "value",
       label: "Value",
       editor: "template",
-      help: 'Twig template, e.g. {{ entry.title|upper }} or {"title": "{{ entry.title|e(\'js\') }}"}',
+      help: 'Twig template, e.g. {{ entry_saved.entry.title|upper }} or {"title": "{{ entry_saved.entry.title|e(\'js\') }}"}',
     },
     {
       key: "outputFormat",
@@ -383,17 +385,54 @@ const allFieldsByType = computed<Record<string, Field[]>>(() => ({
   ...Object.fromEntries(props.customSteps.map((step) => [step.type, step.fields ?? []])),
 }));
 
+const reservedHandles = new Set(["loop", "true", "false", "null"]);
+
 /**
- * Creates a trigger with a unique ID and default settings.
+ * Returns the default snake_case handle for a trigger type.
+ */
+function defaultTriggerHandle(type: TriggerType): string {
+  switch (type) {
+    case "entryCreated":
+      return "entry_created";
+    case "entrySaved":
+      return "entry_saved";
+    case "entryRemoved":
+      return "entry_removed";
+    case "schedule":
+      return "schedule";
+    case "manual":
+      return "manual";
+  }
+}
+
+/**
+ * Returns a unique node handle by appending _2, _3, etc. only when already taken.
+ */
+function uniqueNodeHandle(base: string, used: Set<string>): string {
+  let handle = base;
+  let number = 1;
+
+  while (used.has(handle)) {
+    number++;
+    handle = `${base}_${number}`;
+  }
+
+  return handle;
+}
+
+/**
+ * Creates a trigger with a unique ID, handle and default settings.
  */
 function createTrigger(
   type: TriggerType = "manual",
   savedId: number | null = null,
   settings?: Partial<TriggerSettings>,
+  handle?: string,
 ): Trigger {
   return {
     id: crypto.randomUUID(),
     savedId,
+    handle: handle && handle.trim() !== "" ? handle : defaultTriggerHandle(type),
     type,
     settings: {
       sections: [...(settings?.sections ?? [])],
@@ -409,12 +448,23 @@ function createTrigger(
   };
 }
 
-const initialTriggers =
+const initialUsedHandles = new Set<string>(
+  (props.pipeline?.steps ?? []).map((step) => step.handle),
+);
+
+const initialTriggers: Trigger[] =
   props.pipeline && props.pipeline.triggers.length > 0
-    ? props.pipeline.triggers.map((trigger) =>
-        createTrigger(trigger.type, trigger.id ?? null, trigger.settings),
-      )
-    : [createTrigger("manual")];
+    ? props.pipeline.triggers.map((trigger) => {
+        const handle =
+          trigger.handle && trigger.handle.trim() !== ""
+            ? trigger.handle
+            : uniqueNodeHandle(defaultTriggerHandle(trigger.type), initialUsedHandles);
+
+        initialUsedHandles.add(handle);
+
+        return createTrigger(trigger.type, trigger.id ?? null, trigger.settings, handle);
+      })
+    : [createTrigger("manual", null, undefined, "manual")];
 
 const initialSteps: Step[] = (props.pipeline?.steps ?? []).map((step) => ({
   id: crypto.randomUUID(),
@@ -693,9 +743,16 @@ function selectableTriggerSections(trigger: Trigger): SectionOption[] {
 }
 
 /**
- * Removes Single sections when a trigger switches to entryCreated.
+ * Updates default handles and removes Single sections when a trigger changes type.
  */
 function onTriggerTypeChange(trigger: Trigger): void {
+  if (/^(entry_created|entry_saved|entry_removed|schedule|manual)(_\d+)?$/.test(trigger.handle)) {
+    trigger.handle = uniqueNodeHandle(
+      defaultTriggerHandle(trigger.type),
+      usedNodeHandles(trigger.id),
+    );
+  }
+
   if (trigger.type !== "entryCreated") {
     return;
   }
@@ -711,6 +768,10 @@ function onTriggerTypeChange(trigger: Trigger): void {
     trigger.settings.entryTypes = trigger.settings.entryTypes.filter((id) => validTypes.has(id));
   }
 }
+
+const selectedTriggerHandleError = computed(() =>
+  selectedTrigger.value ? handleError(selectedTrigger.value) : null,
+);
 
 const selectedHandleError = computed(() =>
   selectedStep.value ? handleError(selectedStep.value) : null,
@@ -787,24 +848,52 @@ function stepOutputs(step: Step): string[] {
 }
 
 const dataGroups = computed<DataGroup[]>(() => {
+  const triggerGroups: DataGroup[] = pipeline.triggers.map((trigger) => {
+    const basePaths = [`${trigger.handle}.type`, `${trigger.handle}.time`];
+
+    if (!isEntryTrigger(trigger.type)) {
+      return {
+        label: `Trigger (${trigger.handle})`,
+        paths: basePaths,
+      };
+    }
+
+    const customFieldHandles = [
+      ...new Set(
+        availableEntryTypes(trigger)
+          .filter(
+            (type) =>
+              trigger.settings.entryTypes.length === 0 ||
+              trigger.settings.entryTypes.includes(type.id),
+          )
+          .flatMap((type) => type.fields.map((field) => field.handle)),
+      ),
+    ];
+
+    return {
+      label: `Trigger (${trigger.handle})`,
+      hint:
+        customFieldHandles.length > 0
+          ? undefined
+          : `Custom fields on the entry are also available as ${trigger.handle}.entry.<fieldHandle>.`,
+      paths: [
+        ...basePaths,
+        `${trigger.handle}.entry.id`,
+        `${trigger.handle}.entry.title`,
+        `${trigger.handle}.entry.slug`,
+        `${trigger.handle}.entry.url`,
+        `${trigger.handle}.entry.status`,
+        ...customFieldHandles.map((fieldHandle) => `${trigger.handle}.entry.${fieldHandle}`),
+      ],
+    };
+  });
+
   const stepPaths = pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .flatMap((step) => stepOutputs(step).map((key) => `steps.${step.handle}.${key}`));
+    .flatMap((step) => stepOutputs(step).map((key) => `${step.handle}.${key}`));
 
   return [
-    ...(pipeline.triggers.some((trigger) => isEntryTrigger(trigger.type))
-      ? [
-          {
-            label: "Entry",
-            hint: "Custom fields on the entry are also available as entry.<fieldHandle>.",
-            paths: ["entry.id", "entry.title", "entry.slug", "entry.url", "entry.status"],
-          },
-        ]
-      : []),
-    {
-      label: "Trigger",
-      paths: ["trigger.type", "trigger.time"],
-    },
+    ...triggerGroups,
     ...(selectedIndex.value >= 0 && isStepInLoop(selectedIndex.value)
       ? [
           {
@@ -968,9 +1057,13 @@ function selectedNames(ids: number[], options: Option[]): string {
 }
 
 /**
- * Returns whether a trigger is ready or still needs setup.
+ * Returns whether a trigger is ready, needs setup, or has an invalid handle.
  */
-function triggerStatus(trigger: Trigger): "ok" | "setup" {
+function triggerStatus(trigger: Trigger): "ok" | "setup" | "error" {
+  if (handleError(trigger)) {
+    return "error";
+  }
+
   if (isEntryTrigger(trigger.type)) {
     return trigger.settings.sections.length > 0 ? "ok" : "setup";
   }
@@ -1004,7 +1097,13 @@ function triggerStatus(trigger: Trigger): "ok" | "setup" {
  * Returns the status text of a trigger node.
  */
 function triggerStatusLabel(trigger: Trigger): string {
-  return triggerStatus(trigger) === "ok" ? "Ready" : "Needs setup";
+  const status = triggerStatus(trigger);
+
+  if (status === "error") {
+    return "Invalid handle";
+  }
+
+  return status === "ok" ? "Ready" : "Needs setup";
 }
 
 /**
@@ -1078,7 +1177,8 @@ function applyFilterModal(): void {
  * Adds a new trigger to the pipeline and selects it.
  */
 function addTrigger(): void {
-  const trigger = createTrigger("manual");
+  const handle = uniqueNodeHandle("manual", usedNodeHandles());
+  const trigger = createTrigger("manual", null, undefined, handle);
 
   pipeline.triggers.push(trigger);
   selected.value = trigger.id;
@@ -1171,15 +1271,40 @@ function fieldsFor(step: Step): Field[] {
 }
 
 /**
- * Returns why a step's handle cannot be used, or null when it can.
+ * Returns the set of handles currently used by all triggers and steps.
  */
-function handleError(step: Step): string | null {
-  if (!/^[A-Za-z_]\w*$/.test(step.handle)) {
+function usedNodeHandles(excludeId?: string): Set<string> {
+  const used = new Set<string>();
+
+  for (const trigger of pipeline.triggers) {
+    if (trigger.id !== excludeId) {
+      used.add(trigger.handle);
+    }
+  }
+
+  for (const step of pipeline.steps) {
+    if (step.id !== excludeId) {
+      used.add(step.handle);
+    }
+  }
+
+  return used;
+}
+
+/**
+ * Returns why a node's handle cannot be used, or null when it can.
+ */
+function handleError(node: { id: string; handle: string }): string | null {
+  if (!/^[A-Za-z_]\w*$/.test(node.handle)) {
     return "A handle needs letters, numbers and underscores, and cannot start with a number.";
   }
 
-  return pipeline.steps.some((other) => other !== step && other.handle === step.handle)
-    ? "Another step already uses this handle."
+  if (reservedHandles.has(node.handle.toLowerCase())) {
+    return `"${node.handle}" is reserved and cannot be used as a handle.`;
+  }
+
+  return usedNodeHandles(node.id).has(node.handle)
+    ? "Another trigger or step already uses this handle."
     : null;
 }
 
@@ -1368,7 +1493,9 @@ function fieldHelpText(field: Field): string | undefined {
     return field.help;
   }
 
-  return field.plain ? undefined : "Supports Twig, e.g. {{ entry.title }} or {{ trigger.type }}.";
+  return field.plain
+    ? undefined
+    : "Supports Twig, e.g. {{ entry_saved.entry.title }} or {{ manual.type }}.";
 }
 
 /**
@@ -1718,7 +1845,7 @@ function applyFieldEditor(): void {
 }
 
 /**
- * Extracts Twig step handles referenced inside any string or nested array/object value.
+ * Extracts root node handles referenced via `<handle>.` inside Twig tags or expressions.
  */
 function extractStepRefs(value: unknown, isExpression = false): string[] {
   if (typeof value === "string") {
@@ -1726,9 +1853,31 @@ function extractStepRefs(value: unknown, isExpression = false): string[] {
       ? [value]
       : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
 
-    return sources.flatMap((source) =>
-      [...source.matchAll(/(?<![\w.])steps\.(\w+)/g)].map((match) => match[1]),
-    );
+    const locals = new Set<string>();
+
+    for (const source of sources) {
+      for (const match of source.matchAll(/\{%-?\s*set\s+([A-Za-z_]\w*)\b/g)) {
+        locals.add(match[1]);
+      }
+
+      for (const match of source.matchAll(
+        /\{%-?\s*for\s+([A-Za-z_]\w*)(?:\s*,\s*([A-Za-z_]\w*))?\s+in\b/g,
+      )) {
+        locals.add(match[1]);
+
+        if (match[2]) {
+          locals.add(match[2]);
+        }
+      }
+    }
+
+    return sources.flatMap((source) => {
+      const stripped = source.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, " ");
+
+      return [...stripped.matchAll(/(?<![\w.|])([A-Za-z_]\w*)\./g)].flatMap((match) =>
+        locals.has(match[1]) ? [] : [match[1]],
+      );
+    });
   }
 
   if (Array.isArray(value)) {
@@ -1743,10 +1892,17 @@ function extractStepRefs(value: unknown, isExpression = false): string[] {
 }
 
 /**
- * Returns the steps a step's settings read from that are not earlier in the pipeline.
+ * Returns the handles a step reads from that are not an active trigger or earlier step.
  */
 function brokenRefs(step: Step, index: number): string[] {
-  const earlier = new Set(pipeline.steps.slice(0, index).map((other) => other.handle));
+  const valid = new Set<string>([
+    ...pipeline.triggers.map((trigger) => trigger.handle),
+    ...pipeline.steps.slice(0, index).map((other) => other.handle),
+  ]);
+
+  if (isStepInLoop(index)) {
+    valid.add("loop");
+  }
 
   const refs = Object.entries(step.settings).flatMap(([key, value]) => {
     const isExpression =
@@ -1756,7 +1912,7 @@ function brokenRefs(step: Step, index: number): string[] {
     return extractStepRefs(value, isExpression);
   });
 
-  return [...new Set(refs.filter((handle) => !earlier.has(handle)))];
+  return [...new Set(refs.filter((handle) => !valid.has(handle)))];
 }
 
 /**
@@ -1786,16 +1942,8 @@ function newHandle(type: string): string {
     .replace(/^_+|_+$/g, "");
 
   const base = raw === "" || /^\d/.test(raw) ? `step_${raw}` : raw;
-  const used = new Set(pipeline.steps.map((step) => step.handle));
-  let handle = base;
-  let number = 1;
 
-  while (used.has(handle)) {
-    number++;
-    handle = `${base}_${number}`;
-  }
-
-  return handle;
+  return uniqueNodeHandle(base, usedNodeHandles());
 }
 
 /**
@@ -2088,6 +2236,7 @@ function savePipeline(): void {
     enabled: pipeline.enabled,
     triggers: pipeline.triggers.map((trigger) => ({
       id: trigger.savedId,
+      handle: trigger.handle,
       type: trigger.type,
       settings: serializeTriggerSettings(trigger),
     })),
@@ -2505,9 +2654,9 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
               <craft-icon :name="describeTrigger(trigger.type).icon" />
             </span>
             <span class="text">
-              <span class="kind">Trigger</span>
               <span class="label">{{ describeTrigger(trigger.type).label }}</span>
               <span class="about">{{ triggerSummary(trigger) }}</span>
+              <span class="kind">{{ trigger.handle }}</span>
             </span>
             <span
               class="status"
@@ -2824,6 +2973,12 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                 </craft-field>
               </template>
               <p v-else class="hint">Runs when started manually from the control panel.</p>
+              <craft-field label="Handle" help-text="Steps read this trigger's data by its handle.">
+                <craft-input slot="input" v-model="selectedTrigger.handle" />
+              </craft-field>
+              <p v-if="selectedTriggerHandleError" class="problem">
+                {{ selectedTriggerHandleError }}
+              </p>
               <craft-button
                 type="button"
                 variant="danger"
@@ -2838,7 +2993,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                 {{ selectedStepServerError }}
               </p>
               <p v-for="handle in selectedBroken" :key="handle" class="problem">
-                Reads steps.{{ handle }}, which is not an earlier step.
+                Reads {{ handle }}, which is not a trigger or earlier step.
               </p>
               <p v-if="selectedStep.type === 'loopEnd'" class="hint">
                 Marks the end of the loop started by
@@ -3344,8 +3499,8 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
       <div v-if="editorField" class="editor-modal-body">
         <p class="hint editor-syntax-hint">
           <template v-if="editorField.editor === 'expression'">
-            Write a Twig expression (e.g. <code>entry.title != ''</code>) or a full Twig template
-            using
+            Write a Twig expression (e.g. <code>entry_saved.entry.title != ''</code>) or a full Twig
+            template using
             <code>&#123;% if ... %&#125;true&#123;% else %&#125;false&#123;% endif %&#125;</code>.
           </template>
           <template v-else>
@@ -3379,7 +3534,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
           </div>
           <p v-if="!hasEarlierStepOutputs" class="hint editor-data-hint">
             Add steps above this one to use their outputs via
-            <code>steps.&lt;handle&gt;.&lt;key&gt;</code>.
+            <code>&lt;handle&gt;.&lt;key&gt;</code>.
           </p>
         </div>
       </div>

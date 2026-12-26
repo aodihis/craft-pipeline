@@ -63,7 +63,15 @@ final class Runner
     {
         $pipeline = $trigger->pipeline;
         $entry = $this->loadEntry($run->entryId);
-        $context = new RunContext($trigger->type, $run->entryId, $entry, $run->startedAt, $run->dryRun);
+
+        $context = new RunContext(
+            $trigger->type,
+            $run->entryId,
+            $entry,
+            $run->startedAt,
+            $run->dryRun,
+        )->withTriggerHandle($trigger->handle);
+
         $chain->writeToContext();
 
         try {

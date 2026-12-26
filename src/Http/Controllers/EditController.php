@@ -57,6 +57,7 @@ final class EditController
                         ->triggers
                         ->map(static fn(Trigger $trigger): array => [
                             'id' => $trigger->id,
+                            'handle' => $trigger->handle,
                             'type' => $trigger->type->value,
                             'settings' => $trigger->settings ?? [],
                         ])

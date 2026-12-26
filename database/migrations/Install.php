@@ -27,12 +27,14 @@ return new class extends Migration {
         Schema::create(Table::TRIGGERS, static function (Blueprint $table): void {
             $table->id();
             $table->foreignId('pipelineId')->constrained(Table::PIPELINES)->cascadeOnDelete();
+            $table->string('handle');
             $table->string('type')->index();
             $table->json('settings')->nullable();
             $table->dateTime('nextRunAt')->nullable()->index();
             $table->dateTime('dateCreated');
             $table->dateTime('dateUpdated');
             $table->uuid('uid');
+            $table->unique(['pipelineId', 'handle']);
         });
 
         Schema::create(Table::RUNS, static function (Blueprint $table): void {

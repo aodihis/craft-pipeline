@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Models;
 
+use aodihis\craftpipeline\Data\NodeDefinition;
 use aodihis\craftpipeline\Database\Table;
 use aodihis\craftpipeline\Enums\TriggerType;
 use CraftCms\Cms\Shared\BaseModel;
@@ -14,6 +15,7 @@ use Override;
 /**
  * One way a pipeline starts.
  *
+ * @property string $handle
  * @property array<string, mixed>|null $settings
  */
 class Trigger extends BaseModel
@@ -22,6 +24,22 @@ class Trigger extends BaseModel
 
     #[Override]
     protected $table = Table::TRIGGERS;
+
+    #[Override]
+    protected static function booted(): void
+    {
+        static::creating(static function (self $trigger): void {
+            if (is_string($trigger->handle) && $trigger->handle !== '') {
+                return;
+            }
+
+            $existing = $trigger->pipelineId !== null
+                ? self::query()->where('pipelineId', $trigger->pipelineId)->pluck('handle')->all()
+                : [];
+
+            $trigger->handle = NodeDefinition::uniqueHandle($trigger->type->defaultHandle(), $existing);
+        });
+    }
 
     /** @return array<string, string> */
     #[Override]

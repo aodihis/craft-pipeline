@@ -31,13 +31,13 @@ it('prompts an anonymous agent with rendered Twig, no tools, and records tokens 
                 'handle' => 'summarize',
                 'type' => 'agent',
                 'settings' => [
-                    'instructions' => 'Tone for {{ trigger.type }}',
-                    'prompt' => 'Summarize: {{ steps.prep.value }}',
+                    'instructions' => 'Tone for {{ manual.type }}',
+                    'prompt' => 'Summarize: {{ prep.value }}',
                     'provider' => 'openai',
                     'model' => 'gpt-test',
                 ],
             ],
-            ['handle' => 'echo', 'type' => 'transform', 'settings' => ['value' => '{{ steps.summarize.text }}']],
+            ['handle' => 'echo', 'type' => 'transform', 'settings' => ['value' => '{{ summarize.text }}']],
         ],
     ]);
 
@@ -110,7 +110,7 @@ it('validates structured output against the declared schema and strips undeclare
             [
                 'handle' => 'format',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ steps.classify.category }}:{{ steps.classify.score }}'],
+                'settings' => ['value' => '{{ classify.category }}:{{ classify.score }}'],
             ],
         ],
     ]);
@@ -231,7 +231,7 @@ it('fails before calling the model when prompt or schema settings are invalid', 
     expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toBe($expectedError);
 })->with([
     'empty prompt' => [['prompt' => '   '], 'Agent prompt cannot be empty.'],
-    'blank rendered prompt' => [['prompt' => '{{ steps.missing.text }}'], 'Agent prompt cannot be empty.'],
+    'blank rendered prompt' => [['prompt' => '{{ missing.text }}'], 'Agent prompt cannot be empty.'],
     'non-array schema' => [
         ['prompt' => 'Hi', 'schema' => 'text'],
         'Agent schema must be an array of field definitions.',
@@ -310,7 +310,7 @@ it('parses free-form JSON output including fenced JSON and exposes both text and
             [
                 'handle' => 'use',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ steps.extract.json.title }}:{{ steps.extract.json.tags[0] }}'],
+                'settings' => ['value' => '{{ extract.json.title }}:{{ extract.json.tags[0] }}'],
             ],
         ],
     ]);
@@ -460,7 +460,7 @@ it('supports standard nested JSON Schema objects and exposes nested fields to la
                 'handle' => 'use',
                 'type' => 'transform',
                 'settings' => [
-                    'value' => '{{ steps.analyze.author.name }}:{{ steps.analyze.items[0].label }}',
+                    'value' => '{{ analyze.author.name }}:{{ analyze.items[0].label }}',
                 ],
             ],
         ],

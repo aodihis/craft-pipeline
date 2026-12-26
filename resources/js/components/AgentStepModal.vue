@@ -325,7 +325,7 @@ function apply(): void {
             :class="{ 'is-missing': draftPrompt.trim() === '' }"
             rows="6"
             spellcheck="false"
-            placeholder="Summarize this entry: {{ entry.title }}"
+            placeholder="Summarize this entry: {{ entry_saved.entry.title }}"
             @focus="activeTextField = 'prompt'"
           />
         </label>
@@ -476,19 +476,19 @@ function apply(): void {
         </div>
 
         <p v-if="draftOutputFormat === 'text'" class="hint small-hint">
-          Later steps read the full response as <code>steps.{{ handle }}.text</code>.
+          Later steps read the full response as <code>{{ handle }}.text</code>.
         </p>
 
         <template v-else>
           <p v-if="namedSchemaFields.length === 0" class="hint small-hint">
-            Free-form JSON: later steps read <code>steps.{{ handle }}.json</code> (parsed data) or
-            <code>steps.{{ handle }}.text</code> (raw JSON). Paste a JSON Schema below for strict
+            Free-form JSON: later steps read <code>{{ handle }}.json</code> (parsed data) or
+            <code>{{ handle }}.text</code> (raw JSON). Paste a JSON Schema below for strict
             structured output.
           </p>
           <p v-else class="hint small-hint">
             Structured JSON: later steps read
-            <code>steps.{{ handle }}.{{ namedSchemaFields[0] }}</code> (each declared property) or
-            <code>steps.{{ handle }}.text</code> (raw JSON).
+            <code>{{ handle }}.{{ namedSchemaFields[0] }}</code> (each declared property) or
+            <code>{{ handle }}.text</code> (raw JSON).
           </p>
 
           <div class="schema-section">

@@ -12,7 +12,7 @@ it('continues when expression is truthy and stops cleanly without tripping the b
         'name' => 'Pass gate',
         'enabled' => true,
         'steps' => [
-            ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => "trigger.type == 'manual'"]],
+            ['handle' => 'check', 'type' => 'continueIf', 'settings' => ['expression' => "manual.type == 'manual'"]],
             ['handle' => 'after', 'type' => 'transform', 'settings' => ['value' => 'continued']],
         ],
     ]);
