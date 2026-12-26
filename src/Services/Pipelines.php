@@ -59,7 +59,7 @@ final class Pipelines
      * @param array{
      *     name: string,
      *     enabled?: bool,
-     *     triggers: list<array{id?: int|null, type: string, settings?: array<string, mixed>|null}>,
+     *     triggers: list<array{id?: int|null, handle?: string|null, type: string, settings?: array<string, mixed>|null}>,
      *     steps: list<array{handle: string, type: string, settings?: array<string, mixed>|null}>,
      * } $data
      */
@@ -106,16 +106,25 @@ final class Pipelines
         return Run::query()->where('dateCreated', '<', now()->subDays($days))->delete();
     }
 
-    /** @param list<array{id: int|null, type: TriggerType, settings: array<string, mixed>}> $triggers */
+    /** @param list<array{id: int|null, handle: string, type: TriggerType, settings: array<string, mixed>}> $triggers */
     private function syncTriggers(Pipeline $pipeline, array $triggers): void
     {
+        $incomingIds = array_values(array_filter(array_column($triggers, 'id'), is_int(...)));
+
+        $pipeline->triggers()->whereNotIn('id', $incomingIds)->delete();
         $existing = $pipeline->triggers()->get()->keyBy('id');
-        $keptIds = [];
+
+        if ($existing->count() > 1) {
+            foreach ($existing as $current) {
+                $current->update(['handle' => "\0swap_" . $current->id]);
+            }
+        }
 
         foreach ($triggers as $triggerData) {
             $current = $triggerData['id'] !== null ? $existing->get($triggerData['id']) : null;
 
             $attributes = [
+                'handle' => $triggerData['handle'],
                 'type' => $triggerData['type'],
                 'settings' => $triggerData['settings'],
                 'nextRunAt' => $this->nextRunAtFor($current, $triggerData['type'], $triggerData['settings']),
@@ -123,15 +132,12 @@ final class Pipelines
 
             if ($current instanceof Trigger) {
                 $current->update($attributes);
-                $keptIds[] = $current->id;
 
                 continue;
             }
 
-            $keptIds[] = $pipeline->triggers()->create($attributes)->id;
+            $pipeline->triggers()->create($attributes);
         }
-
-        $pipeline->triggers()->whereNotIn('id', $keptIds)->delete();
     }
 
     /** @param array<string, mixed> $settings */

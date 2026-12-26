@@ -227,9 +227,9 @@ it('saves complex native Craft fields including Matrix, Table, Relations, Option
                     'entryType' => $entryType->id,
                     'authorId' => $author->id,
                     'publish' => true,
-                    'title' => 'Generated from {{ trigger.type }}',
+                    'title' => 'Generated from {{ manual.type }}',
                     'fields' => [
-                        'summary' => 'Hello {{ trigger.type }}',
+                        'summary' => 'Hello {{ manual.type }}',
                         'featured' => true,
                         'rating' => '42',
                         'category' => 'guide',
@@ -240,12 +240,12 @@ it('saves complex native Craft fields including Matrix, Table, Relations, Option
                             'value' => 'https://example.com',
                             'label' => 'Visit',
                         ],
-                        'specs' => [['key' => 'Mode', 'val' => '{{ trigger.type }}']],
+                        'specs' => [['key' => 'Mode', 'val' => '{{ manual.type }}']],
                         'blocks' => [
                             [
                                 'type' => 'textBlock',
                                 'fields' => [
-                                    'blockBody' => 'Paragraph {{ trigger.type }}',
+                                    'blockBody' => 'Paragraph {{ manual.type }}',
                                     'blockHighlight' => 'true',
                                 ],
                             ],

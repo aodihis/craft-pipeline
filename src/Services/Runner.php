@@ -63,7 +63,15 @@ final class Runner
     {
         $pipeline = $trigger->pipeline;
         $entry = $this->loadEntry($run->entryId);
-        $context = new RunContext($trigger->type, $run->entryId, $entry, $run->startedAt, $run->dryRun);
+
+        $context = new RunContext(
+            $trigger->type,
+            $run->entryId,
+            $entry,
+            $run->startedAt,
+            $run->dryRun,
+        )->withTriggerHandle($trigger->handle);
+
         $chain->writeToContext();
 
         try {
@@ -179,7 +187,7 @@ final class Runner
             throw $exception;
         }
 
-        $context->setOutput($definition['handle'], $output);
+        $context->setOutput($definition['handle'], $output, $definition['type']);
         $record->update($this->stepResult([
             'status' => $shouldRun ? RunStatus::Succeeded->value : 'skipped',
             'durationMs' => $this->elapsedMs($started),

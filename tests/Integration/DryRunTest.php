@@ -93,14 +93,14 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
             [
                 'handle' => 'build_title',
                 'type' => 'transform',
-                'settings' => ['value' => 'Draft: {{ entry.title }}'],
+                'settings' => ['value' => 'Draft: {{ manual.data.entry.title }}'],
             ],
             [
                 'handle' => 'make_copy',
                 'type' => 'createEntry',
                 'settings' => [
                     'section' => 'dryBlog',
-                    'title' => '{{ steps.build_title.value }}',
+                    'title' => '{{ build_title.data.value }}',
                     'authorId' => $author->id,
                 ],
             ],
@@ -108,7 +108,7 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
                 'handle' => 'edit_source',
                 'type' => 'updateEntry',
                 'settings' => [
-                    'title' => 'Updated {{ entry.title }}',
+                    'title' => 'Updated {{ manual.data.entry.title }}',
                     'publish' => true,
                 ],
             ],
@@ -191,7 +191,7 @@ it('returns dry-run results as JSON from DryRunController and handles missing re
         'name' => 'JSON dry run',
         'enabled' => true,
         'steps' => [
-            ['handle' => 'hello', 'type' => 'transform', 'settings' => ['value' => 'hi {{ trigger.type }}']],
+            ['handle' => 'hello', 'type' => 'transform', 'settings' => ['value' => 'hi {{ manual.type }}']],
         ],
     ]);
 

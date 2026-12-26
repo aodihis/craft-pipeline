@@ -9,12 +9,8 @@ use aodihis\craftpipeline\Data\RunContext;
 /**
  * A unit of work in a pipeline. Register one with the `Steps` service.
  */
-interface Step
+interface Step extends Node
 {
-    public static function type(): string;
-
-    public static function label(): string;
-
     /**
      * @param array<string, mixed> $settings
      * @return array<string, mixed> The output later steps can read.

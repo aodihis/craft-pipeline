@@ -27,7 +27,7 @@ Queries Craft entries by section, entry type, site, status, and query criteria, 
 | `ids` | List of matched entry IDs |
 | `count` | Number of matched entries |
 
-You can pass `steps.find_entries.ids` or `steps.find_entries.entries` directly into an **Update entry** step or a [Loop start](flow-control.md#loop-start--loop-end) block.
+You can pass `find_entries.data.ids` or `find_entries.data.entries` directly into an **Update entry** step or a [Loop start](flow-control.md#loop-start--loop-end) block.
 
 ---
 

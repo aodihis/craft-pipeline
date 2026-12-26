@@ -525,7 +525,7 @@ function apply(): void {
                   v-model="draftBuiltIn.search"
                   class="native-input full-input filter-search-input"
                   type="text"
-                  placeholder="Keywords or {{ entry.title }}"
+                  placeholder="Keywords or {{ entry_saved.data.entry.title }}"
                 />
               </label>
               <label class="field-label">
@@ -561,7 +561,7 @@ function apply(): void {
                   v-model="draftBuiltIn.relatedTo"
                   class="native-input full-input filter-related-to"
                   type="text"
-                  placeholder="Element ID(s) or {{ entry.id }}"
+                  placeholder="Element ID(s) or {{ entry_saved.data.entry.id }}"
                 />
               </label>
             </div>
@@ -671,15 +671,16 @@ function apply(): void {
         <div v-else class="twig-criteria-pane">
           <p class="hint small-hint">
             Write a Twig hash (e.g.
-            <code>{ search: entry.title, postDate: '>= 2026-01-01' }</code>) or a full Twig template
-            returning JSON. Allowed keys: standard entry filters and custom field handles.
+            <code>{ search: entry_saved.data.entry.title, postDate: '>= 2026-01-01' }</code>) or a
+            full Twig template returning JSON. Allowed keys: standard entry filters and custom field
+            handles.
           </p>
           <textarea
             v-model="draftCriteriaTwig"
             class="native-input twig-criteria-input"
             rows="7"
             spellcheck="false"
-            placeholder="{ search: entry.title, postDate: '>= 2026-01-01' }"
+            placeholder="{ search: entry_saved.data.entry.title, postDate: '>= 2026-01-01' }"
           />
           <div class="mapping-data">
             <p class="group">Available data</p>

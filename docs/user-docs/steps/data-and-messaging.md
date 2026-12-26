@@ -2,17 +2,18 @@
 
 ## Transform
 
-Renders a sandboxed Twig template and exposes the resulting value for later steps. Useful for formatting strings, building payloads, or combining data from multiple earlier steps.
+Renders a sandboxed Twig template and exposes the resulting value (as plain text or parsed JSON) for later steps. Useful for formatting strings, building structured JSON payloads, or combining data from multiple earlier steps.
 
 ### Settings
 
-- **Value** *(required)*: sandboxed Twig template.
+- **Value** *(required)*: sandboxed Twig template (e.g. `{{ entry_saved.data.entry.title|upper }}` or `{"title": "{{ entry_saved.data.entry.title|e('js') }}", "id": {{ entry_saved.data.entry.id }}}`). Use `|e('js')` inside JSON strings so quotes and newlines don't break the JSON.
+- **Output format** *(optional)*: `Text` (default) or `JSON`. When set to `JSON`, the rendered output is parsed as JSON so later steps can access nested keys directly (e.g. `{{ transform.data.value.title }}`) or iterate lists in a Loop step. Invalid JSON fails the step.
 
 ### Output
 
 | Key | Description |
 | :-- | :---------- |
-| `value` | Rendered string |
+| `value` | Rendered string (when format is `Text`) or parsed JSON value (when format is `JSON`) |
 
 ---
 
@@ -23,7 +24,7 @@ Sends an HTTP request to an external API and makes the response status and body 
 ### Settings
 
 - **Method:** `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
-- **URL** *(required)*: Twig string, e.g. `https://api.example.com/items/{{ entry.id }}`.
+- **URL** *(required)*: Twig string, e.g. `https://api.example.com/items/{{ entry_saved.data.entry.id }}`.
 - **Authentication & Headers:** header name/value pairs that can reference environment variables (resolved secret values are never logged).
 - **Body:** key/value pairs sent as JSON, or a raw Twig template.
 

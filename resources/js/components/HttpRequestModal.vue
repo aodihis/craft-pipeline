@@ -509,7 +509,7 @@ function apply(): void {
                 class="native-input full-input http-url-input"
                 :class="{ 'is-missing': draftUrl.trim() === '' }"
                 type="text"
-                placeholder="https://api.example.com/items/{{ entry.id }}"
+                placeholder="https://api.example.com/items/{{ entry_saved.data.entry.id }}"
                 @focus="activeTextField = 'url'"
               />
               <button
@@ -555,7 +555,7 @@ function apply(): void {
             class="native-input code-input http-body-input"
             rows="5"
             spellcheck="false"
-            placeholder='{"title": "{{ entry.title }}"}'
+            placeholder='{"title": "{{ entry_saved.data.entry.title }}"}'
             @focus="activeTextField = 'body'"
           />
         </label>
@@ -844,7 +844,7 @@ function apply(): void {
           <p v-else class="hint small-hint">
             Describe the expected JSON response body (or click <strong>Send test request</strong>
             to detect it automatically) so later steps can pick
-            <code>steps.{{ handle }}.body.&lt;field&gt;</code>.
+            <code>{{ handle }}.data.body.&lt;field&gt;</code>.
           </p>
         </div>
       </div>

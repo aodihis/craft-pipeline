@@ -49,26 +49,26 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | Update entry | Writes mapped fields to an existing entry                         |
 | Agent        | Sends a prompt through `laravel/ai` and returns structured output |
 | AI image     | Generates an image through `laravel/ai` and saves it as a Craft asset in a chosen volume and optional folder, with configurable filename and format |
-| Transform    | Builds a value with sandboxed Twig                                |
+| Transform    | Builds a text or parsed JSON value with sandboxed Twig            |
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
 
 Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps, and when omitted the entry is saved with no author.
 
-Find entries returns a list. An entry write step can take that list as its target, or a Loop start / Loop end pair can repeat any sequence of steps over a list or range (for example `steps.find_entries.entries` or `1..5`), capped by a max-iterations limit (default 100). Nested loops are not allowed.
+Find entries returns a list. An entry write step can take that list as its target, or a Loop start / Loop end pair can repeat any sequence of steps over a list or range (for example `find_entries.data.entries` or `1..5`), capped by a max-iterations limit (default 100). Nested loops are not allowed.
 
 ### HTTP request
 
 | Setting | Content                                                                 |
 | :------ | :---------------------------------------------------------------------- |
 | Method  | GET, POST, PUT, PATCH or DELETE                                         |
-| URL     | Twig string, for example `https://api.example.com/items/{{ entry.id }}` |
+| URL     | Twig string, for example `https://api.example.com/items/{{ entry_saved.data.entry.id }}` |
 | Headers | Name and value pairs, which can reference environment variables         |
 | Body    | Field and value pairs sent as JSON, or a raw Twig template              |
 
 In a raw template, pass values through `json_encode` so quotes in content don't break the JSON.
 
-The response status and body are available to later steps, for example `{{ steps.send.body.id }}`. A response of 400 or above fails the step.
+The response status and body are available to later steps, for example `{{ send.data.body.id }}`. A response of 400 or above fails the step.
 
 To sync removals, make a pipeline with the "Entry removed" trigger and send a DELETE. The job must load trashed entries.
 
@@ -82,11 +82,10 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 
 ## Data between steps
 
-Every step has a handle. Settings are Twig strings rendered against:
+Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
-- `entry`: the triggering entry, if any
-- `trigger`: trigger type and time
-- `steps.<handle>`: output of an earlier step, for example `{{ steps.summary.text }}`
+- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, e.g. `{{ entry_saved.data.entry.title }}`)
+- `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 
 The editor's Insert data list offers only outputs defined here. A step type with no row offers none until its output is documented.
@@ -111,7 +110,7 @@ Templates come only from the pipeline definition and are rendered once. Output f
 | Table                | Holds                                                                      |
 | :------------------- | :------------------------------------------------------------------------- |
 | `pipe_pipelines`     | name, enabled, steps (JSON), limits, version                               |
-| `pipe_triggers`      | pipeline, type, settings (JSON), next run time (schedules)                 |
+| `pipe_triggers`      | pipeline, handle, type, settings (JSON), next run time (schedules)         |
 | `pipe_runs`          | pipeline, trigger, scheduled time, status, trigger entry, chain ID, depth, times |
 | `pipe_run_steps`     | run, step handle, input, output, error, token use, duration                |
 
@@ -140,7 +139,7 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected). Schedule triggers take a date and time, a repeat interval, or a cron expression.
   - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
   - The canvas fills the page and scrolls inside itself. Drag empty space to pan it, or its bottom corner to resize it.
-  - A handle is letters, numbers and underscores, cannot start with a number, and is unique in the pipeline. A new step is named after its type, with a number added only when that handle is taken. The backend must enforce the same rule.
+  - A handle is letters, numbers and underscores, cannot start with a number, cannot be a reserved word (`loop`, `true`, `false`, `null`), and is unique across all triggers and steps in the pipeline. New triggers and steps are named after their type, with a number added only when that handle is taken. The backend must enforce the same rule.
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
 - Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step

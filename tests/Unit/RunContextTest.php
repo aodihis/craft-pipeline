@@ -5,25 +5,29 @@ declare(strict_types=1);
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\TriggerType;
 
-it('keeps the output of each step by handle and exposes template variables', function (): void {
+it('keeps the output of each node by handle and exposes template variables directly at handle', function (): void {
     $at = new DateTimeImmutable('2026-12-21T10:00:00+00:00');
-    $context = new RunContext(TriggerType::EntrySaved, 7, null, $at);
+    $context = new RunContext(TriggerType::EntrySaved, 7, null, $at)->withTriggerHandle('blog_saved');
 
-    $context->setOutput('first', ['a' => 1]);
-    $context->setOutput('second', ['b' => 2]);
+    $context->setOutput('first', ['a' => 1], 'transform');
+    $context->setOutput('second', ['b' => 2], 'httpRequest');
 
     expect($context->outputs())
         ->toBe(['first' => ['a' => 1], 'second' => ['b' => 2]])
         ->and($context->trigger)
         ->toBe(TriggerType::EntrySaved)
+        ->and($context->triggerHandle())
+        ->toBe('blog_saved')
         ->and($context->entryId)
         ->toBe(7)
         ->and($context->templateVariables())
         ->toBe([
-            'entry' => null,
-            'trigger' => ['type' => 'entrySaved', 'time' => $at],
-            'steps' => ['first' => ['a' => 1], 'second' => ['b' => 2]],
-        ]);
+            'blog_saved' => ['type' => 'entrySaved', 'time' => $at, 'data' => ['entry' => null]],
+            'first' => ['type' => 'transform', 'data' => ['a' => 1]],
+            'second' => ['type' => 'httpRequest', 'data' => ['b' => 2]],
+        ])
+        ->and($context->templateVariables())
+        ->not->toHaveKeys(['entry', 'trigger', 'steps']);
 });
 
 it('exposes loop state in template variables only while inside a loop', function (): void {

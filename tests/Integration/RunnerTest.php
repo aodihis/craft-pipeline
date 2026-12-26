@@ -119,7 +119,7 @@ it('resumes a failed run from the failed step and seeds prior step outputs', fun
             [
                 'handle' => 'third',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ steps.first.value }}-{{ steps.second.value }}'],
+                'settings' => ['value' => '{{ first.data.value }}-{{ second.data.value }}'],
             ],
         ],
     ]);
@@ -136,7 +136,7 @@ it('resumes a failed run from the failed step and seeds prior step outputs', fun
             [
                 'handle' => 'third',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ steps.first.value }}-{{ steps.second.value }}'],
+                'settings' => ['value' => '{{ first.data.value }}-{{ second.data.value }}'],
             ],
         ],
     ]);
@@ -181,7 +181,7 @@ it('backs up to loopStart when resuming a step that failed inside a loop', funct
             [
                 'handle' => 'body',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ steps.before.value }}-{{ loop.item }}'],
+                'settings' => ['value' => '{{ before.data.value }}-{{ loop.item }}'],
             ],
             ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
         ],
@@ -261,7 +261,7 @@ it('dispatches StepExecuting and StepExecuted events and applies listener mutati
 
     $trigger = trigger_with([
         ['handle' => 'first', 'type' => 'recording', 'settings' => ['value' => 'orig']],
-        ['handle' => 'second', 'type' => 'transform', 'settings' => ['value' => '{{ steps.first.tagged }}']],
+        ['handle' => 'second', 'type' => 'transform', 'settings' => ['value' => '{{ first.data.tagged }}']],
     ]);
 
     $run = app(Runner::class)->run($trigger);

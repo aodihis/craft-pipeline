@@ -23,8 +23,8 @@ it('sends an email rendered from Twig templates via Laravel mail', function (): 
                     'to' => 'alice@example.com, bob@example.com',
                     'cc' => 'carol@example.com, dave@example.com',
                     'bcc' => 'audit@example.com',
-                    'subject' => "Pipeline {{ trigger.type }}\r\nAlert",
-                    'body' => 'Triggered via {{ trigger.type }}',
+                    'subject' => "Pipeline {{ manual.type }}\r\nAlert",
+                    'body' => 'Triggered via {{ manual.type }}',
                 ],
             ],
         ],
@@ -138,7 +138,7 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
                 'handle' => 'plain_mail',
                 'type' => 'sendEmail',
                 'settings' => [
-                    'to' => '{{ steps.recipient.value }}',
+                    'to' => '{{ recipient.data.value }}',
                     'subject' => 'Plain test',
                     'body' => "<b>Hello</b>\nLine 2",
                 ],
@@ -147,7 +147,7 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
                 'handle' => 'html_mail',
                 'type' => 'sendEmail',
                 'settings' => [
-                    'to' => '{{ steps.recipient.value }}',
+                    'to' => '{{ recipient.data.value }}',
                     'subject' => 'HTML test',
                     'body' => '<h1>Hello</h1><p>World</p>',
                     'html' => true,

@@ -102,7 +102,7 @@ it('updates an entry as a draft by default and publishes title, fields and enabl
                 'type' => 'updateEntry',
                 'settings' => [
                     'authorId' => $author->id,
-                    'title' => '{{ entry.title }} (Draft)',
+                    'title' => '{{ manual.data.entry.title }} (Draft)',
                     'fields' => ['summary' => 'Proposed'],
                 ],
             ],
@@ -140,7 +140,7 @@ it('updates an entry as a draft by default and publishes title, fields and enabl
                 'handle' => 'publish',
                 'type' => 'updateEntry',
                 'settings' => [
-                    'entry' => '{{ entry.id }}',
+                    'entry' => '{{ manual.data.entry.id }}',
                     'title' => 'Published',
                     'fields' => ['summary' => 'Live'],
                     'publish' => true,
@@ -201,7 +201,7 @@ it('fails when target entry ID is missing, invalid, or not found without leaving
         'steps' => [[
             'handle' => 'up',
             'type' => 'updateEntry',
-            'settings' => ['entry' => '{{ steps.missing.id }}', 'title' => 'Oops'],
+            'settings' => ['entry' => '{{ missing.data.id }}', 'title' => 'Oops'],
         ]],
     ]);
 
@@ -252,7 +252,7 @@ it('passes self-updates through loop-safety guards without infinite recursion', 
             [
                 'handle' => 'update',
                 'type' => 'updateEntry',
-                'settings' => ['title' => '{{ entry.title }}!', 'publish' => true],
+                'settings' => ['title' => '{{ entry_saved.data.entry.title }}!', 'publish' => true],
             ],
         ],
         'limits' => ['debounceSeconds' => 0],

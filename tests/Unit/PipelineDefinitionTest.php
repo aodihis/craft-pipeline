@@ -23,8 +23,13 @@ it('normalizes trimmed name, default enabled flag, trigger IDs and null settings
         ->toBeTrue()
         ->and($definition->triggers)
         ->toBe([
-            ['id' => 12, 'type' => TriggerType::Schedule, 'settings' => ['frequency' => 'daily']],
-            ['id' => null, 'type' => TriggerType::Manual, 'settings' => []],
+            [
+                'id' => 12,
+                'handle' => 'schedule',
+                'type' => TriggerType::Schedule,
+                'settings' => ['frequency' => 'daily'],
+            ],
+            ['id' => null, 'handle' => 'manual', 'type' => TriggerType::Manual, 'settings' => []],
         ])
         ->and($definition->steps)
         ->toBe([
@@ -65,6 +70,22 @@ it('rejects invalid pipeline definitions', function (array $input, string $messa
             ],
         ],
         'Duplicate step handle: fetch.',
+    ],
+    'duplicate trigger and step handle' => [
+        [
+            'name' => 'Node collision',
+            'triggers' => [['handle' => 'on_save', 'type' => 'entrySaved']],
+            'steps' => [['handle' => 'on_save', 'type' => 'transform']],
+        ],
+        'Duplicate step handle: on_save.',
+    ],
+    'reserved trigger handle' => [
+        [
+            'name' => 'Reserved handle',
+            'triggers' => [['handle' => 'loop', 'type' => 'manual']],
+            'steps' => [],
+        ],
+        'Reserved trigger handle: loop.',
     ],
     'unclosed loop start' => [
         [

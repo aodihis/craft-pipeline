@@ -12,10 +12,10 @@ use InvalidArgumentException;
  */
 final readonly class PipelineDefinition
 {
-    public const string HANDLE_PATTERN = '/^[A-Za-z_]\w*$/';
+    public const string HANDLE_PATTERN = NodeDefinition::HANDLE_PATTERN;
 
     /**
-     * @param list<array{id: int|null, type: TriggerType, settings: array<string, mixed>}> $triggers
+     * @param list<array{id: int|null, handle: string, type: TriggerType, settings: array<string, mixed>}> $triggers
      * @param list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
      */
     private function __construct(
@@ -29,7 +29,7 @@ final readonly class PipelineDefinition
      * @param array{
      *     name: string,
      *     enabled?: bool,
-     *     triggers: list<array{id?: int|null, type: string, settings?: array<string, mixed>|null}>,
+     *     triggers: list<array{id?: int|null, handle?: string|null, type: string, settings?: array<string, mixed>|null}>,
      *     steps: list<array{handle: string, type: string, settings?: array<string, mixed>|null}>,
      * } $data
      */
@@ -41,69 +41,53 @@ final readonly class PipelineDefinition
             throw new InvalidArgumentException('Pipeline name is required.');
         }
 
+        $seen = [];
+        $triggers = self::normalizeTriggers($data['triggers'], $seen);
+        $steps = self::normalizeSteps($data['steps'], $seen);
+
         return new self(
             name: $name,
             enabled: (bool) ($data['enabled'] ?? true),
-            triggers: self::normalizeTriggers($data['triggers']),
-            steps: self::normalizeSteps($data['steps']),
+            triggers: array_map(static fn(TriggerDefinition $trigger): array => $trigger->toArray(), $triggers),
+            steps: array_map(static fn(StepDefinition $step): array => $step->toArray(), $steps),
         );
     }
 
     /**
-     * @param list<array{id?: int|null, type: string, settings?: array<string, mixed>|null}> $triggers
-     * @return list<array{id: int|null, type: TriggerType, settings: array<string, mixed>}>
+     * @param list<array{id?: int|null, handle?: string|null, type: string, settings?: array<string, mixed>|null}> $triggers
+     * @param list<string> $seen
+     * @return list<TriggerDefinition>
      */
-    private static function normalizeTriggers(array $triggers): array
+    private static function normalizeTriggers(array $triggers, array &$seen): array
     {
         if ($triggers === []) {
             throw new InvalidArgumentException('At least one trigger is required.');
         }
 
-        return array_map(static function (array $trigger): array {
-            $type = TriggerType::tryFrom($trigger['type']) ?? throw new InvalidArgumentException(
-                "Unknown trigger type: {$trigger['type']}.",
-            );
+        $normalized = [];
 
-            $id = $trigger['id'] ?? null;
+        foreach ($triggers as $trigger) {
+            $normalized[] = TriggerDefinition::fromArray($trigger, $seen);
+        }
 
-            return [
-                'id' => is_int($id) ? $id : null,
-                'type' => $type,
-                'settings' => is_array($trigger['settings'] ?? null) ? $trigger['settings'] : [],
-            ];
-        }, $triggers);
+        return $normalized;
     }
 
     /**
      * @param list<array{handle: string, type: string, settings?: array<string, mixed>|null}> $steps
-     * @return list<array{handle: string, type: string, settings: array<string, mixed>}>
+     * @param list<string> $seen
+     * @return list<StepDefinition>
      */
-    private static function normalizeSteps(array $steps): array
+    private static function normalizeSteps(array $steps, array &$seen): array
     {
-        $seen = [];
         $normalized = [];
 
         foreach ($steps as $step) {
-            $handle = $step['handle'];
-
-            if (preg_match(self::HANDLE_PATTERN, $handle) !== 1) {
-                throw new InvalidArgumentException("Invalid step handle: {$handle}.");
-            }
-
-            if (in_array($handle, $seen, strict: true)) {
-                throw new InvalidArgumentException("Duplicate step handle: {$handle}.");
-            }
-
-            $seen[] = $handle;
-
-            $normalized[] = [
-                'handle' => $handle,
-                'type' => $step['type'],
-                'settings' => is_array($step['settings'] ?? null) ? $step['settings'] : [],
-            ];
+            $normalized[] = StepDefinition::fromArray($step, $seen);
         }
 
-        $loopError = LoopStructure::validate($normalized);
+        $stepArrays = array_map(static fn(StepDefinition $step): array => $step->toArray(), $normalized);
+        $loopError = LoopStructure::validate($stepArrays);
 
         if ($loopError !== null) {
             throw new InvalidArgumentException($loopError);

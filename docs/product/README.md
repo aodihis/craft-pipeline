@@ -15,3 +15,4 @@ Each file lists **Affects**: the features, screens and docs it touches.
 | [0007](0007-several-triggers-per-pipeline.md) | A pipeline can have several triggers              | Accepted |
 | [0008](0008-loop-steps.md)                  | Paired loop start and loop end steps                | Accepted |
 | [0009](0009-manual-run-retries.md)          | Manual run retries (all or from failed step)        | Accepted |
+| [0010](0010-unified-node-handles.md)        | Unified node handles for triggers and steps         | Accepted |

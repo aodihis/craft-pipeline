@@ -16,6 +16,9 @@ final class RunContext
     /** @var array<string, array<string, mixed>> */
     private array $outputs = [];
 
+    /** @var array<string, string|null> */
+    private array $stepTypes = [];
+
     private bool $stopped = false;
 
     private ?int $stepTokens = null;
@@ -29,6 +32,8 @@ final class RunContext
     /** @var array{iterations: int, skipped: int}|null */
     public ?array $loopResult = null;
 
+    private ?string $triggerHandle = null;
+
     public function __construct(
         public readonly TriggerType $trigger,
         public readonly ?int $entryId = null,
@@ -37,10 +42,28 @@ final class RunContext
         public readonly bool $dryRun = false,
     ) {}
 
+    public function triggerHandle(): string
+    {
+        return $this->triggerHandle ?? $this->trigger->defaultHandle();
+    }
+
+    public function withTriggerHandle(string $handle): self
+    {
+        if ($handle === '') {
+            return $this;
+        }
+
+        $clone = clone $this;
+        $clone->triggerHandle = $handle;
+
+        return $clone;
+    }
+
     /** @param array<string, mixed> $output */
-    public function setOutput(string $handle, array $output): void
+    public function setOutput(string $handle, array $output, ?string $type = null): void
     {
         $this->outputs[$handle] = $output;
+        $this->stepTypes[$handle] = $type;
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -52,7 +75,9 @@ final class RunContext
     public function withEntry(Entry $entry): self
     {
         $clone = new self($this->trigger, $entry->id, $entry, $this->triggeredAt, $this->dryRun);
+        $clone->triggerHandle = $this->triggerHandle;
         $clone->outputs = $this->outputs;
+        $clone->stepTypes = $this->stepTypes;
         $clone->overrides = $this->overrides;
         $clone->loop = $this->loop;
 
@@ -95,13 +120,21 @@ final class RunContext
     public function templateVariables(): array
     {
         $variables = [
-            'entry' => $this->entry,
-            'trigger' => [
+            $this->triggerHandle() => [
                 'type' => $this->trigger->value,
                 'time' => $this->triggeredAt,
+                'data' => [
+                    'entry' => $this->entry,
+                ],
             ],
-            'steps' => $this->outputs,
         ];
+
+        foreach ($this->outputs as $handle => $output) {
+            $variables[$handle] = [
+                'type' => $this->stepTypes[$handle] ?? null,
+                'data' => $output,
+            ];
+        }
 
         if ($this->loop !== null) {
             $variables['loop'] = $this->loop;

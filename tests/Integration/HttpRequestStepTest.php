@@ -28,18 +28,18 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
                     'type' => 'httpRequest',
                     'settings' => [
                         'method' => 'post',
-                        'url' => 'https://api.example.com/items/{{ trigger.type }}',
+                        'url' => 'https://api.example.com/items/{{ manual.type }}',
                         'headers' => [
                             ['name' => 'Authorization', 'value' => 'Bearer ${PIPE_TEST_TOKEN}'],
                             ['name' => 'X-Direct', 'value' => '$PIPE_TEST_TOKEN'],
                         ],
-                        'body' => ['source' => '{{ trigger.type }}'],
+                        'body' => ['source' => '{{ manual.type }}'],
                     ],
                 ],
                 [
                     'handle' => 'echo',
                     'type' => 'transform',
-                    'settings' => ['value' => '{{ steps.send.status }}:{{ steps.send.body.id }}'],
+                    'settings' => ['value' => '{{ send.data.status }}:{{ send.data.body.id }}'],
                 ],
             ],
         ]);
@@ -84,7 +84,7 @@ it('supports raw Twig request bodies and returns plain text responses', function
                 'settings' => [
                     'method' => 'PUT',
                     'url' => 'https://api.example.com/raw',
-                    'body' => '{"trigger":"{{ trigger.type }}"}',
+                    'body' => '{"trigger":"{{ manual.type }}"}',
                 ],
             ],
         ],
@@ -368,7 +368,7 @@ it('supports GET and PATCH methods with associative header maps', function (): v
                 'settings' => [
                     'method' => 'PATCH',
                     'url' => 'https://api.example.com/items/1',
-                    'body' => ['healthy' => '{{ steps.check.body.healthy }}'],
+                    'body' => ['healthy' => '{{ check.data.body.healthy }}'],
                 ],
             ],
         ],
