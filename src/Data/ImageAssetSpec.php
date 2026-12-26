@@ -55,7 +55,9 @@ final readonly class ImageAssetSpec
 
     public static function formatFromMime(string $mime): string
     {
-        return self::MIME_FORMAT[strtolower($mime)] ?? 'png';
+        $base = trim(explode(separator: ';', string: strtolower($mime))[0]);
+
+        return self::MIME_FORMAT[$base] ?? 'png';
     }
 
     public function filenameFor(string $format): string
@@ -71,6 +73,10 @@ final readonly class ImageAssetSpec
 
     private static function normalizeFolder(string $raw): string
     {
+        if (preg_match('/[\x00-\x1F\x7F]/', $raw) === 1) {
+            throw new InvalidArgumentException('Folder path contains invalid characters.');
+        }
+
         $normalized = trim(str_replace(search: '\\', replace: '/', subject: trim($raw)), characters: '/');
 
         $segments = array_values(array_filter(

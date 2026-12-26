@@ -68,12 +68,15 @@ final class McpSerializer
                     'id' => $trigger->id,
                     'handle' => $trigger->handle,
                     'type' => $trigger->type->value,
-                    'settings' => $trigger->settings ?? [],
+                    'settings' => (object) ($trigger->settings ?? []),
                     'nextRunAt' => $trigger->nextRunAt?->toIso8601String(),
                 ])
                 ->values()
                 ->all(),
-            'steps' => $pipeline->steps,
+            'steps' => array_map(static fn(array $step): array => [
+                ...$step,
+                'settings' => (object) $step['settings'],
+            ], $pipeline->steps),
         ];
     }
 

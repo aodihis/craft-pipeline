@@ -157,9 +157,27 @@ const filteredAuthors = computed(() => {
 });
 
 const selectedAuthorName = computed(() => {
-  const id = Number(draftBuiltIn.value.authorId);
+  const raw = (draftBuiltIn.value.authorId ?? "").trim();
 
-  return props.authors.find((author) => author.id === id)?.name ?? "Any author";
+  if (raw === "") {
+    return "Any author";
+  }
+
+  const id = Number(raw);
+
+  return Number.isInteger(id)
+    ? (props.authors.find((author) => author.id === id)?.name ?? raw)
+    : raw;
+});
+
+watch(tab, () => {
+  authorOpen.value = false;
+});
+
+watch(availableCustomFields, (fields) => {
+  if (!fields.some((field) => field.handle === nextFieldHandle.value)) {
+    nextFieldHandle.value = fields[0]?.handle ?? "";
+  }
 });
 
 watch(
@@ -212,7 +230,13 @@ watch(
     const nextFields: FieldFilterRow[] = [];
 
     for (const [key, value] of Object.entries(criteria)) {
-      const text = typeof value === "string" || typeof value === "number" ? String(value) : "";
+      let text = "";
+
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        text = String(value);
+      } else if (Array.isArray(value)) {
+        text = JSON.stringify(value);
+      }
 
       if (builtInKeys.includes(key)) {
         nextBuiltIn[key] = text;
@@ -225,6 +249,7 @@ watch(
     draftFieldFilters.value = nextFields;
     nextFieldHandle.value = availableCustomFields.value[0]?.handle ?? "";
   },
+  { immediate: true },
 );
 
 /**
@@ -272,7 +297,7 @@ function selectAuthor(id: string): void {
 function addFieldFilter(): void {
   const handle = nextFieldHandle.value || availableCustomFields.value[0]?.handle;
 
-  if (!handle) {
+  if (!handle || draftFieldFilters.value.some((row) => row.handle === handle)) {
     return;
   }
 

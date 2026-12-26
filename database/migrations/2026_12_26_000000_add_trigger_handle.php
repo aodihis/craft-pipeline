@@ -51,6 +51,7 @@ return new class extends Migration {
         }
 
         Schema::table(Table::TRIGGERS, static function (Blueprint $table): void {
+            $table->string('handle')->change();
             $table->unique(['pipelineId', 'handle']);
         });
     }
@@ -62,6 +63,7 @@ return new class extends Migration {
         }
 
         Schema::table(Table::TRIGGERS, static function (Blueprint $table): void {
+            $table->index('pipelineId');
             $table->dropUnique(['pipelineId', 'handle']);
             $table->dropColumn('handle');
         });

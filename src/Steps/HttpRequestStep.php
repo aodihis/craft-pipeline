@@ -10,12 +10,15 @@ use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Twig;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 /**
  * Sends an HTTP request built from Twig templates and environment-backed headers.
  */
 final class HttpRequestStep extends BaseStep
 {
+    private const int MAX_RESPONSE_BYTES = 2_097_152;
+
     public function __construct(
         private readonly Twig $twig,
     ) {}
@@ -39,16 +42,28 @@ final class HttpRequestStep extends BaseStep
             return [
                 'dryRun' => true,
                 'method' => $spec->method,
-                'url' => $spec->url,
+                'url' => $spec->safeUrl,
                 'headers' => array_keys($spec->headers),
                 'body' => $body,
                 'status' => null,
             ];
         }
 
-        $response = Http::timeout(Settings::current()->httpTimeoutSeconds)
-            ->withHeaders($spec->headers)
-            ->send($spec->method, $spec->url, $this->requestOptions($body));
+        $timeout = Settings::current()->httpTimeoutSeconds;
+
+        try {
+            $response = Http::timeout($timeout)
+                ->connectTimeout(min(10, $timeout))
+                ->withoutRedirecting()
+                ->withHeaders($spec->headers)
+                ->send($spec->method, $spec->url, $this->requestOptions($body));
+        } catch (Throwable $exception) {
+            $message = $spec->url !== $spec->safeUrl
+                ? str_replace($spec->url, $spec->safeUrl, $exception->getMessage())
+                : $exception->getMessage();
+
+            throw new RuntimeException($message, previous: $exception);
+        }
 
         if ($response->status() >= 400) {
             throw new RuntimeException("HTTP request failed with status {$response->status()}.");
@@ -56,9 +71,15 @@ final class HttpRequestStep extends BaseStep
 
         $raw = $response->body();
 
+        if (strlen($raw) > self::MAX_RESPONSE_BYTES) {
+            throw new RuntimeException('HTTP response exceeded maximum allowed size.');
+        }
+
+        $decoded = json_decode($raw, associative: true);
+
         return [
             'status' => $response->status(),
-            'body' => json_validate($raw) ? json_decode($raw, associative: true) : $raw,
+            'body' => json_last_error() === JSON_ERROR_NONE ? $decoded : $raw,
         ];
     }
 

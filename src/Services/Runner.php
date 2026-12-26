@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\Chain;
+use aodihis\craftpipeline\Data\CraftLookup;
+use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Events\StepExecuted;
 use aodihis\craftpipeline\Events\StepExecuting;
 use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\RunStep;
 use aodihis\craftpipeline\Models\Trigger;
-use CraftCms\Cms\Entry\Elements\Entry;
 use Illuminate\Container\Attributes\Scoped;
 use RuntimeException;
 use Throwable;
@@ -29,28 +31,34 @@ final class Runner
         private readonly RunResumer $resumer,
     ) {}
 
-    public function run(Trigger $trigger, ?int $entryId = null, ?Run $run = null, ?Run $resumeFrom = null): Run
-    {
+    public function run(
+        Trigger $trigger,
+        ?int $entryId = null,
+        ?Run $run = null,
+        ?Run $resumeFrom = null,
+        ?int $siteId = null,
+    ): Run {
         $previous = Chain::fromContext();
-        $chain = $this->nextChain($previous, $run?->chainId);
-        $started = $this->startRun($trigger, $chain, $entryId, $run);
+        $chain = $previous?->next() ?? Chain::start($run?->chainId);
+        $started = $this->startRun($trigger, $chain, $entryId, $run, $siteId);
 
         return $this->execute($trigger, $started, $chain, $previous, $resumeFrom);
     }
 
-    public function dryRun(Trigger $trigger, ?int $entryId = null): Run
+    public function dryRun(Trigger $trigger, ?int $entryId = null, ?int $siteId = null): Run
     {
-        $pipeline = $trigger->pipeline;
         $previous = Chain::fromContext();
-        $chain = $this->nextChain($previous, null);
+        $chain = $previous?->next() ?? Chain::start(null);
 
-        $started = $pipeline
+        $started = $trigger
+            ->pipeline
             ->runs()
             ->create([
                 'triggerId' => $trigger->id,
                 'dryRun' => true,
                 'status' => RunStatus::Running,
                 'entryId' => $entryId,
+                'siteId' => $siteId,
                 'chainId' => $chain->id,
                 'depth' => $chain->depth,
                 'startedAt' => now(),
@@ -62,7 +70,7 @@ final class Runner
     private function execute(Trigger $trigger, Run $run, Chain $chain, ?Chain $previous, ?Run $resumeFrom = null): Run
     {
         $pipeline = $trigger->pipeline;
-        $entry = $this->loadEntry($run->entryId);
+        $entry = $run->entryId !== null ? CraftLookup::runEntry($run->entryId, $run->siteId) : null;
 
         $context = new RunContext(
             $trigger->type,
@@ -75,19 +83,13 @@ final class Runner
         $chain->writeToContext();
 
         try {
-            $sequence = 0;
-            $stepsToRun = $pipeline->steps;
+            $sequence = $resumeFrom !== null
+                ? $this->resumer->seed($run, $context, $pipeline->steps, $resumeFrom) ?? throw new RuntimeException(
+                    'Failed step no longer exists in the pipeline.',
+                )
+                : 0;
 
-            if ($resumeFrom !== null) {
-                $startIndex = $this->resumer->seed($run, $context, $pipeline->steps, $resumeFrom);
-
-                if ($startIndex === null) {
-                    throw new RuntimeException('Failed step no longer exists in the pipeline.');
-                }
-
-                $stepsToRun = array_slice($pipeline->steps, $startIndex);
-                $sequence = $startIndex;
-            }
+            $stepsToRun = array_slice($pipeline->steps, $sequence);
 
             $this->loops->runSteps($context, $stepsToRun, function (array $definition) use (
                 $run,
@@ -114,12 +116,7 @@ final class Runner
         return $run;
     }
 
-    private function nextChain(?Chain $previous, ?string $chainId): Chain
-    {
-        return $previous !== null ? $previous->next() : Chain::start($chainId);
-    }
-
-    private function startRun(Trigger $trigger, Chain $chain, ?int $entryId, ?Run $run): Run
+    private function startRun(Trigger $trigger, Chain $chain, ?int $entryId, ?Run $run, ?int $siteId): Run
     {
         if ($run === null) {
             return $trigger
@@ -130,6 +127,7 @@ final class Runner
                     'dryRun' => false,
                     'status' => RunStatus::Running,
                     'entryId' => $entryId,
+                    'siteId' => $siteId,
                     'chainId' => $chain->id,
                     'depth' => $chain->depth,
                     'startedAt' => now(),
@@ -138,9 +136,10 @@ final class Runner
 
         $run->update([
             'status' => RunStatus::Running,
+            'siteId' => $run->siteId ?? $siteId,
             'chainId' => $run->chainId ?? $chain->id,
-            'depth' => $run->depth > 0 ? $run->depth : $chain->depth,
-            'startedAt' => now(),
+            'depth' => max($run->depth, $chain->depth),
+            'startedAt' => $run->startedAt ?? now(),
         ]);
 
         return $run;
@@ -152,80 +151,76 @@ final class Runner
      */
     private function runStep(Run $run, RunContext $context, array $definition, int $position): array
     {
+        $type = $definition['type'];
         $input = $definition['settings'];
 
         $record = $run->steps()->create([
             'handle' => $definition['handle'],
             'position' => $position,
             'status' => RunStatus::Running->value,
-            'input' => $input,
+            'input' => HttpSettingsRedactor::forStep($type, $input),
         ]);
 
         $record->setRelation('run', $run);
         $started = hrtime(true);
 
         try {
-            $step = $this->steps->make($definition['type']);
-            $executing = new StepExecuting($record, $step, $context, $input);
-            $shouldRun = $executing->dispatch();
-            $input = $executing->settings;
-            $output = ['skipped' => true];
-
-            if ($shouldRun) {
-                $executed = new StepExecuted($record, $step, $context, $input, $step->run($context, $input));
-                $executed->dispatch();
-                $output = $executed->output;
-            }
+            [$shouldRun, $input, $output] = $this->invokeStep($record, $context, $type, $input);
         } catch (Throwable $exception) {
-            $record->update($this->stepResult([
+            $this->finishStep($record, $context, $started, [
                 'status' => RunStatus::Failed->value,
-                'durationMs' => $this->elapsedMs($started),
-                'input' => $input,
+                'input' => HttpSettingsRedactor::forStep($type, $input),
                 'error' => $exception->getMessage(),
-            ], $context));
+            ]);
 
             throw $exception;
         }
 
-        $context->setOutput($definition['handle'], $output, $definition['type']);
-        $record->update($this->stepResult([
+        $context->setOutput($definition['handle'], $output, $type);
+        $this->finishStep($record, $context, $started, [
             'status' => $shouldRun ? RunStatus::Succeeded->value : 'skipped',
-            'durationMs' => $this->elapsedMs($started),
-            'input' => $input,
+            'input' => HttpSettingsRedactor::forStep($type, $input),
             'output' => $output,
-        ], $context));
+        ]);
 
         return $output;
     }
 
-    private function elapsedMs(int $startedNs): int
+    /**
+     * @param array<string, mixed> $input
+     * @return array{0: bool, 1: array<string, mixed>, 2: array<string, mixed>}
+     */
+    private function invokeStep(RunStep $record, RunContext $context, string $type, array $input): array
     {
-        return (int) max(0, round((hrtime(true) - $startedNs) / 1_000_000));
+        $step = $this->steps->make($type);
+        $executing = new StepExecuting($record, $step, $context, $input);
+        $shouldRun = $executing->dispatch();
+        $settings = $executing->settings;
+
+        if (!$shouldRun) {
+            return [false, $settings, ['skipped' => true]];
+        }
+
+        $executed = new StepExecuted($record, $step, $context, $settings, $step->run($context, $settings));
+        $executed->dispatch();
+
+        return [true, $settings, $executed->output];
     }
 
-    /**
-     * @param array<string, mixed> $attributes
-     * @return array<string, mixed>
-     */
-    private function stepResult(array $attributes, RunContext $context): array
+    /** @param array<string, mixed> $attributes */
+    private function finishStep(RunStep $record, RunContext $context, int $startedNs, array $attributes): void
     {
         $tokens = $context->takeTokens();
 
+        $payload = [
+            ...$attributes,
+            'durationMs' => (int) max(0, round((hrtime(true) - $startedNs) / 1_000_000)),
+        ];
+
         if ($tokens !== null) {
-            $attributes['tokens'] = $tokens;
+            $payload['tokens'] = $tokens;
         }
 
-        return $attributes;
-    }
-
-    private function loadEntry(?int $entryId): ?Entry
-    {
-        if ($entryId === null) {
-            return null;
-        }
-
-        $entry = Entry::find()->id($entryId)->status(null)->trashed(null)->one();
-
-        return $entry instanceof Entry ? $entry : null;
+        $record->update($payload);
     }
 }

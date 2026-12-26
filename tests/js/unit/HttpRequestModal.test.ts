@@ -249,4 +249,84 @@ describe("HttpRequestModal", () => {
 
     meta.remove();
   });
+
+  it("ignores stale test responses after close, handles non-JSON errors, shifts env picker on header removal, and disables auth autocomplete", async () => {
+    let resolveFetch!: (value: unknown) => void;
+
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new SyntaxError("Unexpected token <");
+        },
+      });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const wrapper = mount(HttpRequestModal, {
+      props: {
+        open: true,
+        handle: "hook",
+        settings: {
+          url: "https://example.com/hook",
+          auth: { type: "bearer", token: "$API_SECRET_KEY" },
+          headers: [
+            { name: "X-First", value: "1" },
+            { name: "X-Second", value: "2" },
+          ],
+        },
+        envVars,
+        testHttpUrl: "/admin/pipeline/test-http",
+        dataGroups,
+      },
+    });
+
+    const tabs = wrapper.findAll(".modal-tab");
+
+    await tabs[1].trigger("click");
+    expect(wrapper.get(".http-auth-token").attributes("autocomplete")).toBe("off");
+
+    const envButtons = wrapper.findAll(".header-row .env-btn");
+
+    await envButtons[1].trigger("click");
+    expect(wrapper.find(".env-panel").exists()).toBe(true);
+
+    await wrapper.findAll(".header-row .remove-btn")[0].trigger("click");
+    expect(wrapper.find(".env-panel").exists()).toBe(false);
+
+    await tabs[2].trigger("click");
+    await wrapper.get(".send-test-btn").trigger("click");
+    await wrapper.setProps({ open: false });
+
+    resolveFetch({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        status: 200,
+        body: { leaked: true },
+        schema: { type: "object" },
+      }),
+    });
+    await flushPromises();
+
+    await wrapper.setProps({ open: true });
+    await tabs[2].trigger("click");
+    expect(wrapper.get(".send-test-btn").attributes("disabled")).toBe("false");
+    expect(wrapper.find(".test-body").exists()).toBe(false);
+
+    await wrapper.get(".send-test-btn").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".test-output .error-text").text()).toContain("502");
+
+    vi.unstubAllGlobals();
+  });
 });

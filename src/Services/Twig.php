@@ -17,9 +17,38 @@ use InvalidArgumentException;
 #[Singleton]
 final class Twig
 {
-    public function render(string $template, RunContext $context): string
+    public function render(string $template, RunContext $context, bool $escapeHtml = false): string
     {
-        return Template::renderSandboxedString($template, $context->templateVariables(), TemplateMode::Site, false);
+        return Template::renderSandboxedString(
+            $template,
+            $context->templateVariables(),
+            TemplateMode::Site,
+            $escapeHtml,
+        );
+    }
+
+    /**
+     * Evaluates a sandboxed Twig expression and captures its raw PHP value.
+     */
+    public function evaluateValue(string $expression, RunContext $context): mixed
+    {
+        $capture = new class {
+            public mixed $value = null;
+
+            #[AllowedInSandbox]
+            public function store(mixed $value): string
+            {
+                $this->value = $value;
+
+                return '';
+            }
+        };
+
+        $this->render("{{ _pipeline_capture.store(({$expression})) }}", $context->withVariables([
+            '_pipeline_capture' => $capture,
+        ]));
+
+        return $capture->value;
     }
 
     public function evaluate(string $expression, RunContext $context): bool
@@ -55,7 +84,7 @@ final class Twig
         }
 
         if (str_contains($trimmed, '{%') || str_contains($trimmed, '{{')) {
-            $rendered = html_entity_decode(trim($this->render($trimmed, $context)), ENT_QUOTES | ENT_HTML5);
+            $rendered = trim($this->render($trimmed, $context));
             $decoded = json_decode($rendered, associative: true);
 
             if (!is_array($decoded)) {
@@ -65,29 +94,13 @@ final class Twig
             return array_values($decoded);
         }
 
-        $capture = new class {
-            public mixed $value = null;
+        $value = $this->evaluateValue($trimmed, $context);
 
-            #[AllowedInSandbox]
-            public function store(mixed $value): string
-            {
-                $this->value = $value;
-
-                return '';
-            }
-        };
-
-        $this->render("{{ _pipeline_capture.store(({$trimmed})) }}", $context->withVariables([
-            '_pipeline_capture' => $capture,
-        ]));
-
-        if (!is_iterable($capture->value)) {
+        if (!is_iterable($value)) {
             throw new InvalidArgumentException('Loop items expression must evaluate to a list.');
         }
 
-        return is_array($capture->value)
-            ? array_values($capture->value)
-            : iterator_to_array($capture->value, preserve_keys: false);
+        return is_array($value) ? array_values($value) : iterator_to_array($value, preserve_keys: false);
     }
 
     /**

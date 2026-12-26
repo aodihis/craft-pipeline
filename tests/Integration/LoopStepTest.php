@@ -266,3 +266,24 @@ it('falls back to plugin defaultLoopMaxIterations when maxIterations is omitted 
         $settings->defaultLoopMaxIterations = $previous;
     }
 });
+
+it('caps step maxIterations at the hard ceiling and EntryWriteScope handles array entries without crashing', function (): void {
+    $trigger = loop_trigger([
+        [
+            'handle' => 'loop_start',
+            'type' => 'loopStart',
+            'settings' => ['items' => '1..2', 'maxIterations' => 100_000],
+        ],
+        ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
+    ]);
+
+    $run = app(Runner::class)->run($trigger);
+
+    expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toContain('cannot exceed');
+
+    $writes = \aodihis\craftpipeline\Data\EntryWriteScope::forSteps([
+        ['handle' => 'upd', 'type' => 'updateEntry', 'settings' => ['entries' => [1, 2]]],
+    ], [new \aodihis\craftpipeline\Data\EntryTriggerScope(0, TriggerType::EntrySaved, [], [], [])]);
+
+    expect($writes)->toHaveCount(1);
+});

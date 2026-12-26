@@ -13,7 +13,7 @@ Verified by integration tests: the default policy blocks saving or deleting elem
 A model can't reliably separate instructions from the content it reads. Text in an entry, such as a front-end submission, can change what the agent does (prompt injection).
 
 - The step's settings decide which fields are written, not the agent.
-- Output must match a declared schema, with allowed values and maximum lengths.
+- Output matches a declared schema (with allowed values and maximum lengths) when a schema is configured. Free-form JSON mode (`outputFormat: 'json'` without a schema) skips schema constraints and should only be used with trusted inputs.
 - Entry writes default to drafts.
 - Agents get no tools in v1.
 - Output is data. It is never rendered as Twig.
@@ -36,8 +36,14 @@ Both are admin only by default, and plugin settings (`pipeline/settings`) are ad
 - Enforces Craft's `pipeline:managePipelines` and `pipeline:viewRuns` permissions, plus OAuth `mcp:read` / `mcp:write` scopes over HTTP and approval prompts for write tools in Craft's AI assistant.
 - Pipelines created through `pipeline_create` default to disabled (`enabled: false`) so they can be reviewed or dry-run before running live.
 
+## Outbound HTTP and email
+
+- Outbound HTTP requests block loopback, private RFC1918, link-local, and cloud metadata hosts by default (`allowPrivateUrls: false`), disable automatic redirects, and cap response bodies at 2 MiB.
+- Environment variable references in HTTP URLs are kept isolated from Twig evaluation (neither env→Twig nor Twig→env expansion occurs) and remain symbolic in dry-run outputs and error messages.
+- HTML emails (`html: true`) render with Twig HTML autoescaping enabled so interpolated untrusted values are escaped while template markup stays intact.
+
 ## Secrets and logs
 
 - Provider keys stay in the site's `laravel/ai` config. The plugin doesn't store them.
-- HTTP headers reference environment variables rather than holding secret values, and resolved values are not logged.
+- HTTP headers and auth settings reference environment variables rather than holding secret values; resolved values are not logged, and literal non-env values are redacted in recorded step inputs.
 - Run logs contain entry content and may contain personal data, hence pruning.

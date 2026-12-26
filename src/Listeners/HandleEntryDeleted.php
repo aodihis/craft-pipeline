@@ -19,7 +19,7 @@ final class HandleEntryDeleted
 
     public function __invoke(ElementDeleted $event): void
     {
-        if (!$event->element instanceof Entry) {
+        if (!$event->element instanceof Entry || $event->element->hardDelete && $event->element->trashed) {
             return;
         }
 

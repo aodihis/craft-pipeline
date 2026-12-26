@@ -68,6 +68,16 @@ final readonly class PipelineCapabilities
         ],
     ];
 
+    private const array NULLABLE_TRIGGERS_SCHEMA = [
+        ...self::TRIGGERS_SCHEMA,
+        'type' => ['array', 'null'],
+    ];
+
+    private const array NULLABLE_STEPS_SCHEMA = [
+        ...self::STEPS_SCHEMA,
+        'type' => ['array', 'null'],
+    ];
+
     public function __construct(
         private Pipelines $pipelines,
         private Steps $steps,
@@ -193,9 +203,9 @@ final readonly class PipelineCapabilities
         #[Schema(minLength: 1, maxLength: 255)]
         ?string $name = null,
         ?bool $enabled = null,
-        #[Schema(definition: self::TRIGGERS_SCHEMA)]
+        #[Schema(definition: self::NULLABLE_TRIGGERS_SCHEMA)]
         ?array $triggers = null,
-        #[Schema(definition: self::STEPS_SCHEMA)]
+        #[Schema(definition: self::NULLABLE_STEPS_SCHEMA)]
         ?array $steps = null,
     ): array {
         $pipeline = $this->findPipeline($id, null);
@@ -239,7 +249,7 @@ final readonly class PipelineCapabilities
     /** @return array{run: array<string, mixed>} */
     #[McpTool(
         name: 'pipeline_dry_run',
-        description: 'Executes a pipeline in dry-run mode without entry writes, asset saves, emails, or non-GET HTTP requests, and returns per-step results.',
+        description: 'Executes a pipeline in dry-run mode without entry writes, asset saves, emails, or HTTP requests (AI text steps still call the configured provider), and returns per-step results.',
         annotations: new ToolAnnotations(destructiveHint: false),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
@@ -257,12 +267,11 @@ final readonly class PipelineCapabilities
             throw new ToolCallException('Pipeline has no triggers.');
         }
 
+        $trigger->setRelation('pipeline', $pipeline);
         $run = $this->runner->dryRun($trigger, $entryId);
-        $run->load([
-            'pipeline',
-            'trigger',
-            'steps' => static fn($query) => $query->orderBy('position')->orderBy('id'),
-        ]);
+        $run->setRelation('pipeline', $pipeline);
+        $run->setRelation('trigger', $trigger);
+        $run->load(['steps' => static fn($query) => $query->orderBy('position')->orderBy('id')]);
 
         return ['run' => McpSerializer::runDetail($run)];
     }

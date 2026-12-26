@@ -27,13 +27,16 @@ final class FieldValueCast
 
     public static function positiveInt(mixed $value): ?int
     {
-        if (is_bool($value)) {
-            return null;
-        }
-
-        $parsed = filter_var($value, FILTER_VALIDATE_INT);
+        $parsed = is_bool($value) ? false : filter_var($value, FILTER_VALIDATE_INT);
 
         return is_int($parsed) && $parsed > 0 ? $parsed : null;
+    }
+
+    public static function nonNegativeInt(mixed $value): ?int
+    {
+        $parsed = is_bool($value) ? false : filter_var($value, FILTER_VALIDATE_INT);
+
+        return is_int($parsed) && $parsed >= 0 ? $parsed : null;
     }
 
     /**
@@ -56,13 +59,16 @@ final class FieldValueCast
 
     private static function toBool(mixed $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        $text = strtolower(trim((string) $value));
-
-        return $text !== '' && !in_array($text, ['0', 'false', 'no', 'off', 'null'], strict: true);
+        return match (true) {
+            is_bool($value) => $value,
+            is_array($value) => $value !== [],
+            !is_scalar($value) => false,
+            default => !in_array(
+                strtolower(trim((string) $value)),
+                ['', '0', 'false', 'no', 'off', 'null'],
+                strict: true,
+            ),
+        };
     }
 
     /**
@@ -70,17 +76,10 @@ final class FieldValueCast
      */
     private static function toStringList(mixed $value): array
     {
-        $list = [];
+        $scalars = array_filter(self::unpackList($value), is_scalar(...));
+        $trimmed = array_map(static fn(mixed $item): string => trim((string) $item), $scalars);
 
-        foreach (self::unpackList($value) as $item) {
-            $text = trim((string) $item);
-
-            if ($text !== '') {
-                $list[] = $text;
-            }
-        }
-
-        return $list;
+        return array_values(array_filter($trimmed, static fn(string $item): bool => $item !== ''));
     }
 
     /**
@@ -102,14 +101,8 @@ final class FieldValueCast
             return [];
         }
 
-        if (str_starts_with($trimmed, '[')) {
-            $decoded = json_decode($trimmed, associative: true);
+        $decoded = str_starts_with($trimmed, '[') ? json_decode($trimmed, associative: true) : null;
 
-            if (is_array($decoded)) {
-                return array_values($decoded);
-            }
-        }
-
-        return array_map(trim(...), explode(',', $trimmed));
+        return is_array($decoded) ? array_values($decoded) : array_map(trim(...), explode(',', $trimmed));
     }
 }

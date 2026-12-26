@@ -31,6 +31,8 @@ final class Settings extends PluginSettings
 
     public bool $enableMcp = false;
 
+    public bool $allowPrivateUrls = false;
+
     public static function current(): self
     {
         $settings = Plugin::getInstance()?->getSettings();
@@ -52,6 +54,7 @@ final class Settings extends PluginSettings
             'pruneDays' => ['required', 'integer', 'min:0'],
             'queueName' => ['nullable', 'string', 'max:255'],
             'enableMcp' => ['boolean'],
+            'allowPrivateUrls' => ['boolean'],
         ];
     }
 }

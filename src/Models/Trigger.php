@@ -29,7 +29,7 @@ class Trigger extends BaseModel
     protected static function booted(): void
     {
         static::creating(static function (self $trigger): void {
-            if (is_string($trigger->handle) && $trigger->handle !== '') {
+            if (is_string($trigger->handle) && $trigger->handle !== '' || !$trigger->type instanceof TriggerType) {
                 return;
             }
 
@@ -37,7 +37,13 @@ class Trigger extends BaseModel
                 ? self::query()->where('pipelineId', $trigger->pipelineId)->pluck('handle')->all()
                 : [];
 
-            $trigger->handle = NodeDefinition::uniqueHandle($trigger->type->defaultHandle(), $existing);
+            $steps = $trigger->pipelineId !== null ? $trigger->pipeline->steps ?? [] : [];
+            $stepHandles = array_values(array_filter(array_column($steps, 'handle'), is_string(...)));
+
+            $trigger->handle = NodeDefinition::uniqueHandle(
+                $trigger->type->defaultHandle(),
+                [...$existing, ...$stepHandles],
+            );
         });
     }
 

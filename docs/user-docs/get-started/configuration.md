@@ -19,6 +19,7 @@ Global defaults for loop safety, step limits, and run retention are configured i
 | **Prune runs after (days)** | `pruneDays` | `30` | `0` | Number of days to keep historical run records and step logs before pruning. Set to `0` to disable automatic pruning. |
 | **Queue name** | `queueName` | *(blank)* | — | Queue name for pipeline jobs. Leave blank to use Craft's default queue. Supports environment variables (for example `$PIPELINE_QUEUE`). |
 | **Enable MCP and AI assistant tools** | `enableMcp` | `false` | — | Exposes Pipeline tools to Craft's authenticated MCP server and AI assistant. Users still need the `Manage pipelines` or `View runs` permission. |
+| **Allow private network URLs** | `allowPrivateUrls` | `false` | — | Allows `HTTP request` steps to reach loopback, private network, or local addresses. Leave disabled in production to prevent SSRF. |
 
 ## Where Pipelines Are Stored
 

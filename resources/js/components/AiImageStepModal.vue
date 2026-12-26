@@ -144,7 +144,12 @@ watch(
       typeof props.settings.provider === "string" ? props.settings.provider : "";
     draftModel.value = typeof props.settings.model === "string" ? props.settings.model : "";
   },
+  { immediate: true },
 );
+
+watch(tab, () => {
+  modelOpen.value = false;
+});
 
 /**
  * Updates the selected provider and clears the model override so mismatched models aren't kept.

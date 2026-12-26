@@ -170,3 +170,37 @@ it('deletes a pipeline and returns 404 when saving or deleting a missing pipelin
     expect(static fn() => app(SavePipelineController::class)($updateRequest, app(Pipelines::class), id: 999_999))
         ->toThrow(NotFoundHttpException::class);
 });
+
+it('preserves trigger IDs passed as numeric strings and rejects handles over 255 characters', function (): void {
+    $createRequest = Request::create('/pipeline', 'POST', [
+        'name' => 'String ID test',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual', 'settings' => []]],
+        'steps' => [],
+    ]);
+
+    app(SavePipelineController::class)($createRequest, app(Pipelines::class));
+    $created = Pipeline::query()->with('triggers')->firstOrFail();
+    $triggerId = $created->triggers->firstOrFail()->id;
+
+    $updateRequest = Request::create('/pipeline/' . $created->id, 'PUT', [
+        'name' => 'String ID test v2',
+        'enabled' => true,
+        'triggers' => [['id' => (string) $triggerId, 'type' => 'manual', 'settings' => []]],
+        'steps' => [],
+    ]);
+
+    app(SavePipelineController::class)($updateRequest, app(Pipelines::class), $created->id);
+    $created->refresh()->load('triggers');
+
+    expect($created->triggers->firstOrFail()->id)->toBe($triggerId);
+
+    $tooLongRequest = Request::create('/pipeline', 'POST', [
+        'name' => 'Too long handle',
+        'triggers' => [['type' => 'manual']],
+        'steps' => [['handle' => str_repeat('a', times: 256), 'type' => 'transform', 'settings' => []]],
+    ]);
+
+    expect(static fn() => app(SavePipelineController::class)($tooLongRequest, app(Pipelines::class)))
+        ->toThrow(ValidationException::class);
+});

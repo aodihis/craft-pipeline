@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
+use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\EntryWriter;
 use CraftCms\Cms\Entry\Data\EntryType;
@@ -11,7 +12,6 @@ use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Enums\SectionType;
 use CraftCms\Cms\Support\Facades\EntryTypes;
-use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
 use InvalidArgumentException;
 
@@ -39,9 +39,13 @@ final class CreateEntryStep extends BaseStep
         $section = $this->resolveSection($settings['section'] ?? null);
         $entryType = $this->resolveEntryType($section, $settings['entryType'] ?? null);
         $authorId = $this->writer->positiveInt($settings['authorId'] ?? null);
-        $siteId = $this->resolveSiteId($settings['siteId'] ?? null, $context);
+
+        $siteId =
+            $this->writer->positiveInt($settings['siteId'] ?? null)
+            ?? $context->entry->siteId
+            ?? Sites::getPrimarySite()->id;
+
         $rendered = $this->writer->render($settings, $context);
-        $publish = (bool) ($settings['publish'] ?? false);
 
         if ($context->dryRun) {
             return $this->writer->dryRunPayload(null, $settings, $rendered, [
@@ -63,31 +67,16 @@ final class CreateEntryStep extends BaseStep
 
         $this->writer->apply($entry, $rendered);
 
-        if ($publish) {
-            return $this->writer->save($entry);
-        }
-
-        return $this->writer->saveDraft($entry, $authorId);
-    }
-
-    private function resolveSiteId(mixed $value, RunContext $context): int
-    {
-        return $this->writer->positiveInt($value) ?? $context->entry->siteId ?? Sites::getPrimarySite()->id;
+        return (bool) ($settings['publish'] ?? false)
+            ? $this->writer->save($entry)
+            : $this->writer->saveDraft($entry, $authorId);
     }
 
     private function resolveSection(mixed $value): Section
     {
-        $id = $this->writer->positiveInt($value);
-
-        $section = match (true) {
-            $id !== null => Sections::getSectionById($id),
-            is_string($value) && $value !== '' => Sections::getSectionByHandle($value),
-            default => null,
-        };
-
-        if ($section === null) {
-            throw new InvalidArgumentException('Section is required and must exist.');
-        }
+        $section = CraftLookup::section($value) ?? throw new InvalidArgumentException(
+            'Section is required and must exist.',
+        );
 
         if ($section->type === SectionType::Single) {
             throw new InvalidArgumentException('Cannot create an entry in a Single section.');
@@ -98,15 +87,12 @@ final class CreateEntryStep extends BaseStep
 
     private function resolveEntryType(Section $section, mixed $value): EntryType
     {
-        $id = $this->writer->positiveInt($value);
+        $allowed = EntryTypes::getEntryTypesBySectionId($section->id);
+        $blank = in_array($value, [null, ''], strict: true);
 
-        $entryType = match (true) {
-            $id !== null => EntryTypes::getEntryTypeById($id),
-            is_string($value) && $value !== '' => EntryTypes::getEntryTypeByHandle($value),
-            default => EntryTypes::getEntryTypesBySectionId($section->id)->first(),
-        };
+        $entryType = $blank ? $allowed->first() : CraftLookup::entryType($value);
 
-        if (!$entryType instanceof EntryType) {
+        if (!$entryType instanceof EntryType || !$allowed->contains('id', $entryType->id)) {
             throw new InvalidArgumentException('Entry type could not be resolved for section.');
         }
 

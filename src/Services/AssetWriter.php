@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Services;
 
+use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\ImageAssetSpec;
 use CraftCms\Cms\Asset\Data\Volume;
 use CraftCms\Cms\Asset\Data\VolumeFolder;
@@ -19,6 +20,7 @@ use Illuminate\Contracts\Container\Container;
 use InvalidArgumentException;
 use Laravel\Ai\Responses\Data\GeneratedImage;
 use RuntimeException;
+use Throwable;
 
 /**
  * Resolves asset locations and saves generated images as Craft assets.
@@ -35,10 +37,10 @@ final class AssetWriter
 
     public function resolveVolume(mixed $value): Volume
     {
-        $id = is_int($value) || is_string($value) && ctype_digit($value) ? (int) $value : 0;
+        $id = FieldValueCast::positiveInt($value);
 
         $volume = match (true) {
-            $id > 0 => $this->volumes->getVolumeById($id),
+            $id !== null => $this->volumes->getVolumeById($id),
             is_string($value) && trim($value) !== '' => $this->volumes->getVolumeByHandle(trim($value)),
             default => null,
         };
@@ -110,7 +112,14 @@ final class AssetWriter
         }
 
         $convertedPath = $this->tempFilePath($targetFormat);
-        $this->container->make(Images::class)->loadImage($sourcePath)->saveAs($convertedPath);
+
+        try {
+            $this->container->make(Images::class)->loadImage($sourcePath)->saveAs($convertedPath);
+        } catch (Throwable $exception) {
+            $this->cleanupFiles([$sourcePath, $convertedPath]);
+
+            throw $exception;
+        }
 
         return [$convertedPath, [$sourcePath, $convertedPath]];
     }

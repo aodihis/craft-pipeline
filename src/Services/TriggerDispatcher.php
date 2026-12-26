@@ -32,15 +32,19 @@ final class TriggerDispatcher
             return;
         }
 
+        $types = [];
+
         if ($entry->firstSave) {
-            $this->dispatchMatching(TriggerType::EntryCreated, $entry);
+            $types[] = TriggerType::EntryCreated;
         }
 
-        $this->dispatchMatching(TriggerType::EntrySaved, $entry);
+        $types[] = TriggerType::EntrySaved;
 
         if ($this->filter->wasDisabled($entry)) {
-            $this->dispatchMatching(TriggerType::EntryRemoved, $entry);
+            $types[] = TriggerType::EntryRemoved;
         }
+
+        $this->dispatchMatchingTypes($types, $entry);
     }
 
     public function forEntryDeleted(Entry $entry): void
@@ -49,11 +53,15 @@ final class TriggerDispatcher
             return;
         }
 
-        $this->dispatchMatching(TriggerType::EntryRemoved, $entry);
+        $this->dispatchMatchingTypes([TriggerType::EntryRemoved], $entry);
     }
 
-    public function dispatch(Trigger $trigger, ?int $entryId = null, ?CarbonInterface $scheduledFor = null): ?Run
-    {
+    public function dispatch(
+        Trigger $trigger,
+        ?int $entryId = null,
+        ?CarbonInterface $scheduledFor = null,
+        ?int $siteId = null,
+    ): ?Run {
         if (!$this->guard->allow($trigger, $entryId)) {
             return null;
         }
@@ -70,23 +78,31 @@ final class TriggerDispatcher
                 'scheduledFor' => $scheduledFor,
                 'status' => RunStatus::Queued,
                 'entryId' => $entryId,
+                'siteId' => $siteId,
                 'chainId' => $chain->id,
                 'depth' => $chain->depth,
             ]);
 
-        RunPipeline::dispatch($trigger->id, $entryId, $run->id)->afterCommit();
+        RunPipeline::dispatch($trigger->id, $entryId, $run->id, null, $siteId)->afterCommit();
 
         return $run;
     }
 
-    private function dispatchMatching(TriggerType $type, Entry $entry): void
+    /** @param list<TriggerType> $types */
+    private function dispatchMatchingTypes(array $types, Entry $entry): void
     {
-        foreach ($this->pipelines->enabledFor($type) as $trigger) {
-            if (!$this->filter->matches($trigger, $entry)) {
-                continue;
-            }
+        $byType = $this->pipelines
+            ->enabledFor($types)
+            ->groupBy(static fn(Trigger $trigger): string => $trigger->type->value);
 
-            $this->dispatch($trigger, $entry->id);
+        foreach ($types as $type) {
+            foreach ($byType->get($type->value, []) as $trigger) {
+                if (!$this->filter->matches($trigger, $entry)) {
+                    continue;
+                }
+
+                $this->dispatch($trigger, $entry->id, siteId: $entry->siteId);
+            }
         }
     }
 }

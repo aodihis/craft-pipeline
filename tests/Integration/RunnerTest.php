@@ -371,3 +371,29 @@ it('runs BaseStep lifecycle hooks in order around step execution and allows befo
         ->and($records[1]->output)
         ->toBe(['skipped' => true]);
 });
+
+it('configures RunPipeline with tries=1 and marks stuck runs failed via failed()', function (): void {
+    $trigger = trigger_with([['handle' => 'one', 'type' => 'recording', 'settings' => []]]);
+
+    $queued = $trigger
+        ->pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Queued,
+        ]);
+
+    $job = new RunPipeline($trigger->id, null, $queued->id);
+
+    expect($job->tries)->toBe(1);
+
+    $job->failed(new RuntimeException('Worker timed out'));
+    $queued->refresh();
+
+    expect($queued->status)
+        ->toBe(RunStatus::Failed)
+        ->and($queued->error)
+        ->toBe('Worker timed out')
+        ->and($queued->finishedAt)
+        ->not->toBeNull();
+});

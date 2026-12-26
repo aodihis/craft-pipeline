@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
+use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\EntryTargets;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\EntryWriter;
 use aodihis\craftpipeline\Services\Twig;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Support\Facades\Drafts;
-use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -35,29 +35,30 @@ final class UpdateEntryStep extends BaseStep
 
     public function run(RunContext $context, array $settings): array
     {
+        $siteId = $this->writer->positiveInt($settings['siteId'] ?? null) ?? $context->entry?->siteId;
         $entries = $settings['entries'] ?? null;
 
-        if (!in_array($entries, [null, ''], strict: true)) {
-            return $this->updateMany($entries, $context, $settings);
+        if ($entries !== null && $entries !== '') {
+            return $this->updateMany($entries, $context, $settings, $siteId);
         }
 
-        $entry = EntryTargets::load($this->resolveEntryId($settings['entry'] ?? null, $context));
+        $entryId = CraftLookup::targetEntryId($settings['entry'] ?? null, $context, $this->twig, $this->writer);
 
-        return $this->writeEntry($entry, $context, $settings);
+        return $this->writeEntry(EntryTargets::load($entryId, $siteId), $context, $settings);
     }
 
     /**
      * @param array<string, mixed> $settings
      * @return array<string, mixed>
      */
-    private function updateMany(mixed $target, RunContext $context, array $settings): array
+    private function updateMany(mixed $target, RunContext $context, array $settings, ?int $siteId): array
     {
-        $results = [];
+        $entryIds = EntryTargets::entryIds($target, $context, $this->writer);
 
-        foreach (EntryTargets::entryIds($target, $context, $this->writer) as $entryId) {
-            $entry = EntryTargets::load($entryId);
-            $results[] = $this->writeEntry($entry, $context->withEntry($entry), $settings);
-        }
+        $results = array_map(
+            fn(Entry $entry): array => $this->writeEntry($entry, $context->withEntry($entry), $settings),
+            EntryTargets::loadMany($entryIds, $siteId),
+        );
 
         return [
             'entryIds' => array_column($results, 'entryId'),
@@ -97,22 +98,5 @@ final class UpdateEntryStep extends BaseStep
 
             throw $exception;
         }
-    }
-
-    private function resolveEntryId(mixed $value, RunContext $context): int
-    {
-        $trimmed = is_string($value) ? trim($value) : $value;
-
-        if (in_array($trimmed, [null, ''], strict: true)) {
-            return $context->entryId ?? throw new InvalidArgumentException('Target entry ID is required.');
-        }
-
-        $rendered = is_string($value) ? trim($this->twig->render($value, $context)) : $value;
-
-        return (
-            $this->writer->positiveInt($rendered) ?? throw new InvalidArgumentException(
-                'Target entry ID must be a positive integer.',
-            )
-        );
     }
 }

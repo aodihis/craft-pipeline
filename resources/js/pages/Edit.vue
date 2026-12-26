@@ -572,9 +572,77 @@ const panel = computed(() => {
   return null;
 });
 
+const invalidLoopIndices = computed<Set<number>>(() => {
+  const invalid = new Set<number>();
+  let openStart: number | null = null;
+
+  for (let index = 0; index < pipeline.steps.length; index++) {
+    const type = pipeline.steps[index].type;
+
+    if (type === "loopStart") {
+      if (openStart !== null) {
+        invalid.add(index);
+      } else {
+        openStart = index;
+      }
+    } else if (type === "loopEnd") {
+      if (openStart === null) {
+        invalid.add(index);
+      } else {
+        openStart = null;
+      }
+    }
+  }
+
+  if (openStart !== null) {
+    invalid.add(openStart);
+  }
+
+  return invalid;
+});
+
+const loopSlotInside = computed<boolean[]>(() => {
+  const flags: boolean[] = [];
+  let depth = 0;
+
+  for (let slot = 0; slot <= pipeline.steps.length; slot++) {
+    flags.push(depth > 0);
+
+    if (slot < pipeline.steps.length) {
+      const type = pipeline.steps[slot].type;
+
+      if (type === "loopStart") {
+        depth++;
+      } else if (type === "loopEnd" && depth > 0) {
+        depth--;
+      }
+    }
+  }
+
+  return flags;
+});
+
+const handleCounts = computed<Map<string, number>>(() => {
+  const counts = new Map<string, number>();
+
+  for (const trigger of pipeline.triggers) {
+    counts.set(trigger.handle, (counts.get(trigger.handle) ?? 0) + 1);
+  }
+
+  for (const step of pipeline.steps) {
+    counts.set(step.handle, (counts.get(step.handle) ?? 0) + 1);
+  }
+
+  return counts;
+});
+
 const statuses = computed(() =>
   pipeline.steps.map((step, index) => {
-    if (handleError(step) || brokenRefs(step, index).length > 0) {
+    if (
+      handleError(step) ||
+      invalidLoopIndices.value.has(index) ||
+      brokenRefs(step, index).length > 0
+    ) {
       return "error";
     }
 
@@ -691,6 +759,7 @@ const canSave = computed(
     !saving.value &&
     !isNameMissing.value &&
     attention.value === 0 &&
+    invalidLoopIndices.value.size === 0 &&
     pipeline.triggers.every((trigger) => triggerStatus(trigger) === "ok"),
 );
 
@@ -866,7 +935,7 @@ const dataGroups = computed<DataGroup[]>(() => {
               trigger.settings.entryTypes.length === 0 ||
               trigger.settings.entryTypes.includes(type.id),
           )
-          .flatMap((type) => type.fields.map((field) => field.handle)),
+          .flatMap((type) => (type.fields ?? []).map((field) => field.handle)),
       ),
     ];
 
@@ -972,7 +1041,7 @@ function isEntryTrigger(type: TriggerType): boolean {
 /**
  * Returns entry types belonging to the trigger's selected sections.
  */
-function availableEntryTypes(trigger: Trigger): Option[] {
+function availableEntryTypes(trigger: Trigger): EntryTypeOption[] {
   const allowedIds = new Set(
     props.sections
       .filter((section) => trigger.settings.sections.includes(section.id))
@@ -1303,7 +1372,7 @@ function handleError(node: { id: string; handle: string }): string | null {
     return `"${node.handle}" is reserved and cannot be used as a handle.`;
   }
 
-  return usedNodeHandles(node.id).has(node.handle)
+  return (handleCounts.value.get(node.handle) ?? 0) > 1
     ? "Another trigger or step already uses this handle."
     : null;
 }
@@ -1315,7 +1384,11 @@ function statusLabel(index: number): string {
   const status = statuses.value[index];
 
   if (status === "error") {
-    return handleError(pipeline.steps[index]) ? "Invalid handle" : "Broken reference";
+    if (handleError(pipeline.steps[index])) {
+      return "Invalid handle";
+    }
+
+    return invalidLoopIndices.value.has(index) ? "Unpaired loop" : "Broken reference";
   }
 
   return status === "ok" ? "Ready" : "Needs setup";
@@ -1382,9 +1455,22 @@ const pan = { active: false, moved: false, x: 0, y: 0, left: 0, top: 0 };
  * Starts panning the canvas when a drag begins on empty space.
  */
 function startPan(event: MouseEvent): void {
-  const target = event.target as Element;
+  if (!(event.target instanceof Element) || !canvas.value || event.button !== 0) {
+    return;
+  }
 
-  if (event.button === 0 && canvas.value && !target.closest("button, .menu")) {
+  const rect = canvas.value.getBoundingClientRect();
+
+  if (
+    canvas.value.clientWidth > 0 &&
+    canvas.value.clientHeight > 0 &&
+    (event.clientX >= rect.left + canvas.value.clientWidth ||
+      event.clientY >= rect.top + canvas.value.clientHeight)
+  ) {
+    return;
+  }
+
+  if (!event.target.closest("button, .menu")) {
     Object.assign(pan, {
       active: true,
       moved: false,
@@ -1432,7 +1518,10 @@ function onCanvasClick(event: MouseEvent): void {
  * Closes the step picker when a click lands outside it and its "+" buttons.
  */
 function closeOnOutsideClick(event: MouseEvent): void {
-  if (adding.value !== null && !(event.target as Element).closest(".menu, .add")) {
+  if (
+    adding.value !== null &&
+    (!(event.target instanceof Element) || !event.target.closest(".menu, .add"))
+  ) {
     adding.value = null;
   }
 }
@@ -1441,6 +1530,7 @@ onMounted(() => {
   document.addEventListener("click", closeOnOutsideClick);
   document.addEventListener("mousemove", movePan);
   document.addEventListener("mouseup", endPan);
+  window.addEventListener("blur", endPan);
   window.addEventListener("resize", refitCanvas);
   fitCanvas();
 });
@@ -1449,6 +1539,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("click", closeOnOutsideClick);
   document.removeEventListener("mousemove", movePan);
   document.removeEventListener("mouseup", endPan);
+  window.removeEventListener("blur", endPan);
   window.removeEventListener("resize", refitCanvas);
 });
 
@@ -1782,7 +1873,6 @@ function applyAgentStep(settings: Record<string, unknown>): void {
 
   selectedStep.value.settings = settings;
   agentModalOpen.value = false;
-  aiImageModalOpen.value = false;
 }
 
 /**
@@ -1849,9 +1939,12 @@ function applyFieldEditor(): void {
  */
 function extractStepRefs(value: unknown, isExpression = false): string[] {
   if (typeof value === "string") {
-    const sources = isExpression
-      ? [value]
-      : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
+    const hasTwigTags = /\{[{%]/.test(value);
+
+    const sources =
+      isExpression && !hasTwigTags
+        ? [value]
+        : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
 
     const locals = new Set<string>();
 
@@ -1905,6 +1998,10 @@ function brokenRefs(step: Step, index: number): string[] {
   }
 
   const refs = Object.entries(step.settings).flatMap(([key, value]) => {
+    if (key === "schema" || key === "responseSchema") {
+      return [];
+    }
+
     const isExpression =
       key === "criteriaTwig" ||
       fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
@@ -1982,19 +2079,7 @@ function hasValidLoops(steps: Step[]): boolean {
  * Returns whether a connector slot falls inside an open loop block.
  */
 function isInsideLoopSlot(slot: number): boolean {
-  let inLoop = false;
-
-  for (let index = 0; index < slot && index < pipeline.steps.length; index++) {
-    const type = pipeline.steps[index].type;
-
-    if (type === "loopStart") {
-      inLoop = true;
-    } else if (type === "loopEnd") {
-      inLoop = false;
-    }
-  }
-
-  return inLoop;
+  return loopSlotInside.value[slot] ?? false;
 }
 
 /**
@@ -2172,7 +2257,17 @@ function leaveSlot(event: DragEvent): void {
 function overSlot(slot: number): void {
   const from = dragging.value;
 
-  dropSlot.value = from !== null && canDropAt(from, slot) ? slot : null;
+  if (from === null) {
+    dropSlot.value = null;
+
+    return;
+  }
+
+  if (dropSlot.value === slot) {
+    return;
+  }
+
+  dropSlot.value = canDropAt(from, slot) ? slot : null;
 }
 
 /**
@@ -2271,9 +2366,17 @@ function savePipeline(): void {
  * Deletes the current pipeline.
  */
 function deletePipeline(): void {
-  if (props.deleteUrl) {
-    router.delete(props.deleteUrl);
+  if (!props.deleteUrl) {
+    return;
   }
+
+  const label = pipeline.name.trim() || "this pipeline";
+
+  if (!window.confirm(`Are you sure you want to delete “${label}”?`)) {
+    return;
+  }
+
+  router.delete(props.deleteUrl);
 }
 
 /**
@@ -2293,7 +2396,11 @@ function csrfHeaders(): Record<string, string> {
     ?.slice("XSRF-TOKEN=".length);
 
   if (cookie) {
-    headers["X-XSRF-TOKEN"] = decodeURIComponent(cookie);
+    try {
+      headers["X-XSRF-TOKEN"] = decodeURIComponent(cookie);
+    } catch {
+      headers["X-XSRF-TOKEN"] = cookie;
+    }
   }
 
   return headers;
@@ -2309,6 +2416,7 @@ async function runDryRun(): Promise<void> {
 
   dryRunning.value = true;
   dryRunError.value = null;
+  dryRunResult.value = null;
 
   const trimmed = String(dryRunEntryId.value).trim();
   const parsed = trimmed !== "" ? Number(trimmed) : null;
@@ -2326,13 +2434,18 @@ async function runDryRun(): Promise<void> {
       body: JSON.stringify({ entryId }),
     });
 
-    if (!response.ok) {
-      dryRunError.value = `Dry run failed (${response.status}).`;
+    const payload = (await response.json().catch(() => null)) as
+      | (DryRunResult & { error?: string; message?: string })
+      | null;
+
+    if (!response.ok || !payload) {
+      dryRunError.value =
+        payload?.error ?? payload?.message ?? `Dry run failed (${response.status}).`;
 
       return;
     }
 
-    dryRunResult.value = (await response.json()) as DryRunResult;
+    dryRunResult.value = payload;
   } catch {
     dryRunError.value = "Could not reach the server to run a dry run.";
   } finally {
@@ -2932,13 +3045,12 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                     v-model.number="selectedTrigger.settings.dayOfMonth"
                     class="native-input"
                     :class="{
-                      'is-missing':
-                        selectedTrigger.settings.dayOfMonth < 1 ||
-                        selectedTrigger.settings.dayOfMonth > 31,
+                      'is-missing': !isValidDayOfMonth(selectedTrigger.settings.dayOfMonth),
                     }"
                     type="number"
                     min="1"
                     max="31"
+                    step="1"
                   />
                 </craft-field>
                 <craft-field
@@ -3435,57 +3547,62 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
     </craft-dialog>
     <FindEntriesModal
       v-if="selectedStep && selectedStep.type === 'findEntries'"
+      :key="selectedStep.id"
       :open="findModalOpen"
       :settings="selectedStep.settings"
       :sections="props.sections"
       :entry-types="props.entryTypes"
       :sites="props.sites"
       :authors="props.authors"
-      :data-groups="dataGroups"
+      :data-groups="findModalOpen ? dataGroups : []"
       @close="findModalOpen = false"
       @apply="applyFindEntriesStep"
     />
     <EntryStepModal
       v-if="selectedStep && isEntryWriteStep(selectedStep)"
+      :key="selectedStep.id"
       :open="entryModalOpen"
       :step-type="selectedStep.type as 'createEntry' | 'updateEntry'"
       :settings="selectedStep.settings"
       :sections="props.sections"
       :entry-types="props.entryTypes"
       :authors="props.authors"
-      :data-groups="dataGroups"
+      :data-groups="entryModalOpen ? dataGroups : []"
       @close="entryModalOpen = false"
       @apply="applyEntryStep"
     />
     <AgentStepModal
       v-if="selectedStep && selectedStep.type === 'agent'"
+      :key="selectedStep.id"
       :open="agentModalOpen"
       :handle="selectedStep.handle"
       :settings="selectedStep.settings"
       :ai="props.ai"
-      :data-groups="dataGroups"
+      :data-groups="agentModalOpen ? dataGroups : []"
       @close="agentModalOpen = false"
       @apply="applyAgentStep"
     />
     <AiImageStepModal
       v-if="selectedStep && selectedStep.type === 'aiImage'"
+      :key="selectedStep.id"
       :open="aiImageModalOpen"
       :handle="selectedStep.handle"
       :settings="selectedStep.settings"
       :ai="props.aiImage"
       :volumes="props.volumes"
-      :data-groups="dataGroups"
+      :data-groups="aiImageModalOpen ? dataGroups : []"
       @close="aiImageModalOpen = false"
       @apply="applyAiImageStep"
     />
     <HttpRequestModal
       v-if="selectedStep && selectedStep.type === 'httpRequest'"
+      :key="selectedStep.id"
       :open="httpModalOpen"
       :handle="selectedStep.handle"
       :settings="selectedStep.settings"
       :env-vars="props.envVars"
       :test-http-url="props.testHttpUrl"
-      :data-groups="dataGroups"
+      :data-groups="httpModalOpen ? dataGroups : []"
       @close="httpModalOpen = false"
       @apply="applyHttpRequestStep"
     />

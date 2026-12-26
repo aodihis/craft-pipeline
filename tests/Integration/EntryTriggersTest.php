@@ -286,3 +286,65 @@ it('does not dispatch a run or consume debounce when the outer transaction rolls
 
     expect($saved->runs()->count())->toBe(2)->and(Run::query()->count())->toBe(2);
 });
+
+it('loads the triggering secondary site entry on multi-site saves and ignores permanent delete of trashed entries', function (): void {
+    $primary = Sites::getPrimarySite();
+
+    $second = new Site([
+        'groupId' => $primary->groupId,
+        'name' => 'German',
+        'handle' => 'de',
+        'language' => 'de-DE',
+        'baseUrl' => 'https://localhost/de/',
+        'hasUrls' => true,
+    ]);
+
+    Sites::saveSite($second);
+
+    ['section' => $section, 'type' => $type] = make_section('multisite_ctx');
+
+    $saved = Pipeline::query()->create([
+        'name' => 'Read German slug',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'capture',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ entry_saved.data.entry.slug }}:{{ entry_saved.data.entry.siteId }}'],
+            ],
+        ],
+    ]);
+
+    $saved
+        ->triggers()
+        ->create([
+            'type' => TriggerType::EntrySaved,
+            'settings' => ['sections' => [$section->id], 'sites' => [$second->id]],
+        ]);
+
+    $removed = make_entry_pipeline(TriggerType::EntryRemoved, ['sections' => [$section->id]]);
+
+    $entry = new Entry();
+    $entry->sectionId = $section->id;
+    $entry->typeId = $type->id;
+    $entry->title = 'English Title';
+    $entry->slug = 'english-slug';
+    Elements::saveElement($entry);
+
+    $german = Entry::find()->id($entry->id)->siteId($second->id)->one();
+    $german->title = 'Deutscher Titel';
+    $german->slug = 'deutscher-slug';
+    Elements::saveElement($german);
+
+    $step = $saved->runs()->latest('id')->firstOrFail()->steps()->firstOrFail();
+
+    expect($step->output)->toBe(['value' => "deutscher-slug:{$second->id}"]);
+
+    Elements::deleteElement($entry, false);
+    expect($removed->runs()->count())->toBe(1);
+
+    $trashed = Entry::find()->id($entry->id)->trashed()->one();
+    Elements::deleteElement($trashed, true);
+
+    expect($removed->runs()->count())->toBe(1);
+});

@@ -228,3 +228,14 @@ it('allows admins to access pipelines, runs, retry, and settings', function (): 
     $this->postJson(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'), ['mode' => 'all'])->assertSuccessful();
     $this->getJson(Url::cpUrl('pipeline/settings'))->assertOk();
 });
+
+it('scopes EditorOptions authors to active control-panel users', function (): void {
+    $admin = create_admin_user('author-admin');
+    $cpUser = create_cp_user('author-cp', permissions: ['accessCp']);
+    $frontendUser = create_cp_user('frontend-member', permissions: []);
+
+    $authors = app(\aodihis\craftpipeline\Services\EditorOptions::class)->authors();
+    $ids = array_column($authors, 'id');
+
+    expect($ids)->toContain($admin->id)->toContain($cpUser->id)->not->toContain($frontendUser->id);
+});

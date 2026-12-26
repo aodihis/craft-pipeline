@@ -32,15 +32,17 @@ final class RunsController
     public function __invoke(Request $request, Runs $runs, Pipelines $pipelines): CpScreenResponse
     {
         $filters = RunFilters::fromRequest($request);
-        $paginator = $runs->filter($filters, RunFilters::perPageFromRequest($request));
+        $perPage = RunFilters::perPageFromRequest($request);
+        $paginator = $runs->filter($filters, $perPage);
 
         $filtersHtml = template(
             'pipeline/runs/filters',
             [
-                'pipelines' => $pipelines->all(),
+                'pipelines' => $pipelines->listNames(),
                 'statuses' => RunStatus::cases(),
                 'filters' => $filters->toViewArray(),
                 'hasFilters' => $filters->hasAny(),
+                'perPage' => $perPage,
                 'indexUrl' => Url::cpUrl('pipeline/runs'),
             ],
             templateMode: TemplateMode::Cp,

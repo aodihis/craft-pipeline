@@ -10,11 +10,15 @@ declare module "@craftcms/cp" {
 }
 
 declare module "@inertiajs/vue3" {
+  import type { DefineComponent } from "vue";
+
   export interface VisitOptions {
     onStart?: () => void;
     onError?: (errors: Record<string, string>) => void;
     onFinish?: () => void;
   }
+
+  export const Head: DefineComponent<{ title?: string }>;
 
   export const router: {
     post: (url: string, data?: Record<string, unknown>, options?: VisitOptions) => void;

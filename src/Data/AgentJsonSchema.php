@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Data;
 
-use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\JsonSchema as LaravelJsonSchema;
-use Illuminate\JsonSchema\Types\ArrayType;
+use Illuminate\JsonSchema\Types\ObjectType;
 use Illuminate\JsonSchema\Types\Type;
 
 /**
@@ -17,51 +16,27 @@ final readonly class AgentJsonSchema
     /** @param array<string, mixed> $schema */
     private function __construct(
         private array $schema,
+        private ?ObjectType $objectType,
     ) {}
 
     /** @param array<string, mixed> $raw */
     public static function tryFrom(array $raw): ?self
     {
         $properties = $raw['properties'] ?? null;
+        $isSimplePropertiesField = !array_key_exists('type', $raw) && is_string($properties['type'] ?? null);
 
-        if (!is_array($properties) || ($raw['type'] ?? 'object') !== 'object') {
+        if (!is_array($properties) || ($raw['type'] ?? 'object') !== 'object' || $isSimplePropertiesField) {
             return null;
         }
 
         if ($properties === []) {
-            return new self([]);
+            return new self([], null);
         }
 
         $normalized = [...$raw, 'type' => 'object'];
-        LaravelJsonSchema::fromArray($normalized);
+        $deserialized = LaravelJsonSchema::fromArray($normalized);
 
-        return new self($normalized);
-    }
-
-    public static function buildFieldType(AgentField $field, JsonSchema $jsonSchema): Type
-    {
-        /** @var Type $type */
-        $type = $jsonSchema->{$field->type}();
-
-        if ($type instanceof ArrayType) {
-            /** @var Type $itemSchema */
-            $itemSchema = $jsonSchema->{$field->itemType()}();
-            $type->items($itemSchema);
-        }
-
-        if ($field->description() !== null) {
-            $type->description($field->description());
-        }
-
-        if ($field->enum() !== []) {
-            $type->enum($field->enum());
-        }
-
-        if ($field->required()) {
-            $type->required();
-        }
-
-        return $type;
+        return $deserialized instanceof ObjectType ? new self($normalized, $deserialized) : null;
     }
 
     public function isEmpty(): bool
@@ -72,10 +47,7 @@ final readonly class AgentJsonSchema
     /** @return array<string, Type> */
     public function toJsonSchema(): array
     {
-        $required = is_array($this->schema['required'] ?? null)
-            ? array_map(strval(...), $this->schema['required'])
-            : [];
-
+        $required = array_map(strval(...), (array) ($this->schema['required'] ?? []));
         $defs = array_intersect_key($this->schema, ['$defs' => true, 'definitions' => true]);
         $result = [];
 
@@ -95,6 +67,6 @@ final readonly class AgentJsonSchema
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
-        return LaravelJsonSchema::rules($this->schema);
+        return LaravelJsonSchema::rules($this->objectType ?? []);
     }
 }

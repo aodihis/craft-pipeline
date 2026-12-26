@@ -72,23 +72,38 @@ class Plugin extends BasePlugin
 
     public function boot(): void
     {
-        $this->app->make(Steps::class)->registerBuiltIn(
-            ContinueIfStep::class,
-            LoopStartStep::class,
-            LoopEndStep::class,
-            TransformStep::class,
-            FindEntriesStep::class,
-            CreateEntryStep::class,
-            UpdateEntryStep::class,
-            AgentStep::class,
-            AiImageStep::class,
-            HttpRequestStep::class,
-            SendEmailStep::class,
-        );
+        $registerSteps = static function (Steps $steps): void {
+            $steps->registerBuiltIn(
+                ContinueIfStep::class,
+                LoopStartStep::class,
+                LoopEndStep::class,
+                TransformStep::class,
+                FindEntriesStep::class,
+                CreateEntryStep::class,
+                UpdateEntryStep::class,
+                AgentStep::class,
+                AiImageStep::class,
+                HttpRequestStep::class,
+                SendEmailStep::class,
+            );
+        };
 
-        $capabilities = $this->app->make(CapabilityRegistry::class);
-        $capabilities->register(PipelineCapabilities::class);
-        $capabilities->register(RunCapabilities::class);
+        $this->app->afterResolving(Steps::class, $registerSteps);
+
+        if ($this->app->resolved(Steps::class)) {
+            $registerSteps($this->app->make(Steps::class));
+        }
+
+        $registerCapabilities = static function (CapabilityRegistry $capabilities): void {
+            $capabilities->register(PipelineCapabilities::class);
+            $capabilities->register(RunCapabilities::class);
+        };
+
+        $this->app->afterResolving(CapabilityRegistry::class, $registerCapabilities);
+
+        if ($this->app->resolved(CapabilityRegistry::class)) {
+            $registerCapabilities($this->app->make(CapabilityRegistry::class));
+        }
     }
 
     #[Override]
@@ -146,6 +161,9 @@ class Plugin extends BasePlugin
             Field::make('Enable MCP and AI assistant tools', Lightswitch::make('enableMcp'))->instructions(
                 'Exposes Pipeline tools to Craft’s authenticated MCP server and AI assistant. Users still need the Manage pipelines or View runs permission.',
             ),
+            Field::make('Allow private network URLs', Lightswitch::make('allowPrivateUrls'))->instructions(
+                'Allows HTTP Request steps to reach loopback, private network, or local addresses. Leave off in production to prevent SSRF.',
+            ),
         ]);
     }
 
@@ -157,7 +175,8 @@ class Plugin extends BasePlugin
                 $this->app->make(Scheduler::class)->dispatchDue();
             })
             ->everyMinute()
-            ->name('pipeline:dispatch-due-schedules');
+            ->name('pipeline:dispatch-due-schedules')
+            ->withoutOverlapping();
 
         $schedule
             ->call(function (): void {
@@ -168,7 +187,8 @@ class Plugin extends BasePlugin
                 }
             })
             ->daily()
-            ->name('pipeline:prune-runs');
+            ->name('pipeline:prune-runs')
+            ->withoutOverlapping();
     }
 
     #[Override]

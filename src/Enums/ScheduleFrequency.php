@@ -32,9 +32,10 @@ enum ScheduleFrequency: string
     /** @param array<string, mixed> $settings */
     private static function withDay(array $settings, string $key, int $min, int $max, string $pattern): ?string
     {
-        $day = $settings[$key] ?? null;
+        $raw = $settings[$key] ?? null;
+        $day = is_bool($raw) ? false : filter_var($raw, FILTER_VALIDATE_INT);
 
-        if (!is_int($day) || $day < $min || $day > $max) {
+        if ($day === false || $day < $min || $day > $max) {
             return null;
         }
 
@@ -50,7 +51,14 @@ enum ScheduleFrequency: string
             return null;
         }
 
-        return sprintf('%d %d %s', (int) $matches[2], (int) $matches[1], $suffix);
+        $hour = (int) $matches[1];
+        $minute = (int) $matches[2];
+
+        if ($hour > 23 || $minute > 59) {
+            return null;
+        }
+
+        return sprintf('%d %d %s', $minute, $hour, $suffix);
     }
 
     /** @param array<string, mixed> $settings */
@@ -58,6 +66,12 @@ enum ScheduleFrequency: string
     {
         $value = $settings[$key] ?? null;
 
-        return is_string($value) ? trim($value) : null;
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 }

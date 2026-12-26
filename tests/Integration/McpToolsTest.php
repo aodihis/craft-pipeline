@@ -482,3 +482,40 @@ it('returns run details and step history via pipeline_runs_get', function (): vo
     $notFound = app(McpTools::class)->call('pipeline_runs_get', ['id' => 999_999]);
     expect($notFound)->toContain('Error:')->toContain('Run not found.');
 });
+
+it('serializes empty MCP settings as JSON objects and exposes valid MCP tool schemas', function (): void {
+    set_mcp_enabled(true);
+    $admin = create_mcp_admin('mcp-schema-admin');
+    act_as_mcp_user($admin);
+
+    $created = call_mcp_tool('pipeline_create', [
+        'name' => 'Empty settings round-trip',
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '1..2']],
+            ['handle' => 'loop_end', 'type' => 'loopEnd'],
+        ],
+    ]);
+
+    $pipeline = Pipeline::query()->with('triggers')->findOrFail($created['pipeline']['id']);
+    $detailJson = json_encode(\aodihis\craftpipeline\Mcp\McpSerializer::pipelineDetail($pipeline));
+
+    expect($detailJson)->toContain('"settings":{}')->not->toContain('"settings":[]');
+
+    $discovered = app(CapabilityDiscovery::class)->discover(craft_mcp_capabilities_dir(), ['.']);
+    $tools = $discovered->getTools();
+
+    $runsStatusEnum = $tools['pipeline_runs_list']->tool->inputSchema['properties']['filters']['properties']['status']['enum']
+    ?? [];
+
+    expect($runsStatusEnum)->not->toContain('skipped');
+
+    $updated = call_mcp_tool('pipeline_update', [
+        'id' => $pipeline->id,
+        'name' => 'Renamed with nulls',
+        'triggers' => null,
+        'steps' => null,
+    ]);
+
+    expect($updated['pipeline']['name'])->toBe('Renamed with nulls');
+});

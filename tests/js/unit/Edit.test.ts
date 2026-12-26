@@ -1075,8 +1075,11 @@ describe("Edit page", () => {
     await wrapper.get(".node:not(.trigger)").trigger("click");
     expect(wrapper.get(".inspector .problem").text()).toContain("Infinite loop detected");
 
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
     await wrapper.get(".delete-pipeline").trigger("click");
     expect(del).toHaveBeenCalledExactlyOnceWith("/admin/pipeline/7");
+    confirmSpy.mockRestore();
   });
 
   it("runs a dry run and displays step output or server errors", async () => {
@@ -1889,5 +1892,96 @@ describe("Edit page", () => {
       }),
       expect.any(Object),
     );
+  });
+
+  it("handles entry types without fields, blocks save on unpaired loops, ignores non-tag text and schemas in brokenRefs, clears stale dry-run results, and confirms delete", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const delSpy = vi.spyOn(router, "delete").mockImplementation(() => {});
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 1,
+          status: "succeeded",
+          dryRun: true,
+          error: null,
+          startedAt: null,
+          finishedAt: null,
+          steps: [],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ message: "Server blew up" }),
+      });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 12,
+        saveUrl: "/admin/pipeline/12",
+        deleteUrl: "/admin/pipeline/12",
+        dryRunUrl: "/admin/pipeline/12/dry-run",
+        sections: [{ id: 1, name: "Blog", handle: "blog", type: "channel", entryTypeIds: [10] }],
+        entryTypes: [{ id: 10, name: "Post", handle: "post", hasTitleField: true }],
+        pipeline: {
+          id: 12,
+          name: "Review checks",
+          enabled: true,
+          triggers: [
+            { id: 1, handle: "blog_saved", type: "entrySaved", settings: { sections: [1] } },
+          ],
+          steps: [
+            {
+              handle: "check",
+              type: "continueIf",
+              settings: { expression: "{% if blog_saved.data.entry.id %}yes.ok{% endif %}" },
+            },
+            {
+              handle: "ask",
+              type: "agent",
+              settings: {
+                prompt: "Hi",
+                schema: {
+                  type: "object",
+                  properties: { note: { type: "string", description: "{{ bogus.ref }}" } },
+                },
+              },
+            },
+            { handle: "unclosed", type: "loopStart", settings: { items: "1..3" } },
+          ],
+        },
+      },
+    });
+
+    const stepStatuses = wrapper.findAll(".node:not(.trigger) .status");
+
+    expect(stepStatuses[0].classes()).toContain("is-ok");
+    expect(stepStatuses[1].classes()).toContain("is-ok");
+    expect(stepStatuses[2].classes()).toContain("is-error");
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBeDefined();
+
+    await wrapper.get(".delete-pipeline").trigger("click");
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    expect(delSpy).not.toHaveBeenCalled();
+
+    await wrapper.get(".dry-run-toggle").trigger("click");
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".dry-run-result").exists()).toBe(true);
+
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".dry-run .problem").text()).toContain("Server blew up");
+    expect(wrapper.find(".dry-run-result").exists()).toBe(false);
+
+    vi.unstubAllGlobals();
+    confirmSpy.mockRestore();
   });
 });

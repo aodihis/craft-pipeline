@@ -1,4 +1,7 @@
 <form method="get" action="{{ $indexUrl }}" class="pipe-run-filters">
+    @if (($perPage ?? 25) !== 25)
+        <input type="hidden" name="per_page" value="{{ $perPage }}">
+    @endif
     <div class="pipe-filter-field">
         <label for="pipe-filter-pipeline">Pipeline</label>
         <select id="pipe-filter-pipeline" name="pipeline" class="pipe-select">

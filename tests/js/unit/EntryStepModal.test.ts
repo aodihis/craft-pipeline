@@ -410,4 +410,57 @@ describe("EntryStepModal", () => {
     ]);
     expect(updateWrapper.get(".entry-id-input").classes()).toContain("is-missing");
   });
+
+  it("omits hidden title when switching to an entry type without title field and preserves non-Twig value when toggling Twig mode", async () => {
+    const types = [
+      {
+        id: 10,
+        name: "With Title",
+        handle: "withTitle",
+        hasTitleField: true,
+        fields: [{ handle: "publishDay", name: "Publish day", kind: "date" as const }],
+      },
+      {
+        id: 20,
+        name: "No Title",
+        handle: "noTitle",
+        hasTitleField: false,
+        fields: [{ handle: "publishDay", name: "Publish day", kind: "date" as const }],
+      },
+    ];
+
+    const wrapper = mount(EntryStepModal, {
+      props: {
+        open: true,
+        stepType: "createEntry",
+        settings: {
+          section: 1,
+          entryType: 10,
+          title: "Old title",
+          fields: { publishDay: "2026-12-26" },
+        },
+        sections: [
+          { id: 1, name: "Blog", handle: "blog", type: "channel", entryTypeIds: [10, 20] },
+        ],
+        entryTypes: types,
+        authors,
+        dataGroups,
+      },
+    });
+
+    await wrapper.findAll('input[name="entry-step-type"]')[1].setValue(true);
+    await wrapper.get(".goto-fields").trigger("click");
+
+    const twigToggle = wrapper.get(".twig-toggle input[type='checkbox']");
+
+    await twigToggle.setValue(true);
+    await twigToggle.setValue(false);
+
+    await wrapper.get(".entry-modal-apply").trigger("click");
+
+    const emitted = wrapper.emitted("apply")?.[0]?.[0] as Record<string, unknown>;
+
+    expect(emitted).not.toHaveProperty("title");
+    expect(emitted.fields).toEqual({ publishDay: "2026-12-26" });
+  });
 });

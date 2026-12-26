@@ -282,7 +282,12 @@ watch(
     activeHandle.value = customFields.value[0]?.handle ?? null;
     syncMatrixType();
   },
+  { immediate: true },
 );
+
+watch(tab, () => {
+  authorOpen.value = false;
+});
 
 watch(activeHandle, () => {
   syncMatrixType();
@@ -431,11 +436,24 @@ function clearField(handle: string): void {
  */
 function toggleTwigMode(handle: string, enabled: boolean): void {
   twigHandles.value[handle] = enabled;
+  const current = draftFields.value[handle];
 
-  if (enabled && typeof draftFields.value[handle] !== "string") {
+  if (enabled && typeof current !== "string") {
     draftFields.value[handle] = "";
-  } else if (!enabled && typeof draftFields.value[handle] === "string") {
-    delete draftFields.value[handle];
+  } else if (!enabled && typeof current === "string") {
+    const field = customFields.value.find((item) => item.handle === handle);
+    const hasTwig = current.includes("{{") || current.includes("{%");
+
+    const nonStringKind =
+      field?.kind === "lightswitch" ||
+      field?.kind === "multiSelect" ||
+      field?.kind === "link" ||
+      field?.kind === "table" ||
+      field?.kind === "matrix";
+
+    if (hasTwig || nonStringKind) {
+      delete draftFields.value[handle];
+    }
   }
 }
 
@@ -683,7 +701,7 @@ function apply(): void {
     next.enabled = false;
   }
 
-  if (draftTitle.value.trim() !== "") {
+  if (selectedEntryType.value?.hasTitleField !== false && draftTitle.value.trim() !== "") {
     next.title = draftTitle.value;
   }
 

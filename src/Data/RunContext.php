@@ -80,6 +80,9 @@ final class RunContext
         $clone->stepTypes = $this->stepTypes;
         $clone->overrides = $this->overrides;
         $clone->loop = $this->loop;
+        $clone->loopResult = $this->loopResult;
+        $clone->stopped = $this->stopped;
+        $clone->stepTokens = $this->stepTokens;
 
         return $clone;
     }

@@ -111,7 +111,7 @@ final class EditorOptions
     {
         $authors = [];
 
-        foreach (User::find()->all() as $user) {
+        foreach (User::find()->can('accessCp')->limit(200)->all() as $user) {
             if ($user->id === null) {
                 continue;
             }
