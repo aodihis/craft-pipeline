@@ -8,7 +8,7 @@
   - `src/Steps/` built-in steps extending `BaseStep` (which implements `Contracts\Step` and provides `beforeRun`/`afterRun` hooks) plus `CustomStep`.
   - `src/Events/` Craft 6 events (`StepExecuting`, `StepExecuted`).
   - `src/Listeners/` Craft event listeners that forward to services or gate MCP capabilities.
-  - `src/Mcp/` Craft MCP and AI assistant capability classes (`PipelineCapabilities`, `RunCapabilities`, `McpSerializer`).
+  - `src/Mcp/` Craft MCP and AI assistant capability classes (`PipelineCapabilities`, `RunCapabilities`, `McpSerializer`, `NodeSchemas`).
   - `src/Contracts/` interfaces. `Step` is the extension point.
   - `src/Enums/`, `src/Data/`, `src/Exceptions/`, `src/Jobs/`, `src/Database/Table.php`.
   - `src/Http/Controllers/` single-action controllers that call a service and return a `CpScreenResponse`, Inertia, redirect, or JSON response.

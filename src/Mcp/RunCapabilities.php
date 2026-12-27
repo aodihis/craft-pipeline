@@ -24,11 +24,26 @@ final readonly class RunCapabilities
 
     private const array FILTERS_SCHEMA = [
         'type' => 'object',
+        'description' => 'Optional filter criteria to narrow returned runs. Omit or pass {} to query all runs.',
         'properties' => [
-            'pipelineId' => ['type' => 'integer', 'minimum' => 1],
-            'status' => ['type' => 'string', 'enum' => ['queued', 'running', 'succeeded', 'failed']],
-            'from' => ['type' => 'string', 'description' => 'Inclusive start date in YYYY-MM-DD format.'],
-            'to' => ['type' => 'string', 'description' => 'Inclusive end date in YYYY-MM-DD format.'],
+            'pipelineId' => [
+                'type' => 'integer',
+                'minimum' => 1,
+                'description' => 'Filter to runs belonging to this numeric pipeline ID (from pipeline_list).',
+            ],
+            'status' => [
+                'type' => 'string',
+                'enum' => ['queued', 'running', 'succeeded', 'failed'],
+                'description' => 'Filter by run status: queued, running, succeeded, or failed.',
+            ],
+            'from' => [
+                'type' => 'string',
+                'description' => 'Inclusive start date in YYYY-MM-DD format (e.g. 2026-01-01).',
+            ],
+            'to' => [
+                'type' => 'string',
+                'description' => 'Inclusive end date in YYYY-MM-DD format (e.g. 2026-01-31).',
+            ],
         ],
         'additionalProperties' => false,
     ];
@@ -43,16 +58,23 @@ final readonly class RunCapabilities
      */
     #[McpTool(
         name: 'pipeline_runs_list',
-        description: 'Queries pipeline runs newest first, optionally filtered by pipelineId, status, and date range (YYYY-MM-DD).',
+        description: 'Use when auditing pipeline execution history, checking recent failures, or finding a run ID or UID to inspect. Returns runs newest first with optional filters and pagination.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_VIEW_RUNS)]
     public function listRuns(
         #[Schema(definition: self::FILTERS_SCHEMA)]
         array $filters = [],
-        #[Schema(minimum: 1, maximum: self::MAX_RUN_LIMIT)]
+        #[Schema(
+            minimum: 1,
+            maximum: self::MAX_RUN_LIMIT,
+            description: 'Maximum number of runs to return per page (1–100; defaults to 25).',
+        )]
         int $limit = self::DEFAULT_RUN_LIMIT,
-        #[Schema(minimum: 0)]
+        #[Schema(
+            minimum: 0,
+            description: 'Zero-based number of runs to skip for pagination (pass nextOffset from the previous response; defaults to 0).',
+        )]
         int $offset = 0,
     ): array {
         try {
@@ -81,12 +103,22 @@ final readonly class RunCapabilities
     /** @return array{run: array<string, mixed>} */
     #[McpTool(
         name: 'pipeline_runs_get',
-        description: 'Gets a single pipeline run by ID or UID, including all recorded step inputs, outputs, errors, token counts, and durations.',
+        description: 'Use when debugging or inspecting a specific pipeline run by ID or UID to view every executed step\'s input, output, error message, token count, and duration.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_VIEW_RUNS)]
-    public function getRun(?int $id = null, #[Schema(format: 'uuid')] ?string $uid = null): array
-    {
+    public function getRun(
+        #[Schema(
+            minimum: 1,
+            description: 'Numeric run ID from pipeline_runs_list or pipeline_dry_run. Provide exactly one of id or uid, not both.',
+        )]
+        ?int $id = null,
+        #[Schema(
+            format: 'uuid',
+            description: 'Run UUID from pipeline_runs_list or pipeline_dry_run. Provide exactly one of id or uid, not both.',
+        )]
+        ?string $uid = null,
+    ): array {
         if (($id === null) === ($uid === null)) {
             throw new ToolCallException('Provide exactly one of: id, uid.');
         }

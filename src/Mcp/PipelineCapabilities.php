@@ -30,20 +30,28 @@ final readonly class PipelineCapabilities
     private const array TRIGGERS_SCHEMA = [
         'type' => 'array',
         'minItems' => 1,
-        'description' => 'One or more triggers that start the pipeline.',
+        'description' => 'One or more triggers that start the pipeline. Call pipeline_schema first and populate each trigger\'s settings object according to triggers[].settings for its type instead of guessing keys or leaving required settings empty.',
         'items' => [
             'type' => 'object',
             'properties' => [
-                'id' => ['type' => 'integer', 'description' => 'Existing trigger ID when updating.'],
+                'id' => [
+                    'type' => 'integer',
+                    'description' => 'Existing trigger ID from pipeline_get when updating an existing trigger. Omit when creating a new trigger.',
+                ],
                 'handle' => [
                     'type' => 'string',
-                    'description' => 'Unique node handle (letters, numbers, underscores; optional, auto-generated if omitted).',
+                    'description' => 'Unique node handle across all triggers and steps in the pipeline (letters, numbers, underscores; must start with a letter or underscore; cannot be reserved: loop, true, false, null). Optional—auto-generated from the trigger type if omitted. Referenced in Twig as {{ handle.data.entry }}.',
                 ],
                 'type' => [
                     'type' => 'string',
                     'enum' => ['entryCreated', 'entrySaved', 'entryRemoved', 'schedule', 'manual'],
+                    'description' => 'Trigger type: entryCreated (first save of a new entry), entrySaved (any save), entryRemoved (deleted or disabled), schedule (timer or cron), or manual (on-demand).',
                 ],
-                'settings' => ['type' => 'object', 'additionalProperties' => true],
+                'settings' => [
+                    'type' => 'object',
+                    'additionalProperties' => true,
+                    'description' => 'Trigger settings matching triggers[].settings from pipeline_schema. Required keys depend on type: schedule requires frequency (plus runAt, time, dayOfWeek, dayOfMonth, or cron depending on frequency); entryCreated/entrySaved/entryRemoved accept optional sections, entryTypes, and sites integer ID arrays; manual uses {}.',
+                ],
             ],
             'required' => ['type'],
             'additionalProperties' => false,
@@ -52,30 +60,39 @@ final readonly class PipelineCapabilities
 
     private const array STEPS_SCHEMA = [
         'type' => 'array',
-        'description' => 'Ordered list of steps to execute.',
+        'description' => 'Ordered list of steps to execute. Call pipeline_schema first and populate each step\'s settings object using the exact keys in steps[].settings (or customSteps[].fields) for its type. Never send empty {} for steps that have required settings.',
         'items' => [
             'type' => 'object',
             'properties' => [
                 'handle' => [
                     'type' => 'string',
-                    'description' => 'Unique node handle (letters, numbers, underscores; cannot start with a number or be reserved).',
+                    'description' => 'Unique node handle across all triggers and steps in the pipeline (letters, numbers, underscores; must start with a letter or underscore; cannot be reserved: loop, true, false, null). Later steps read this step\'s outputs via {{ handle.data.<outputKey> }}.',
                 ],
-                'type' => ['type' => 'string', 'description' => 'Registered step type from pipeline_schema.'],
-                'settings' => ['type' => 'object', 'additionalProperties' => true],
+                'type' => [
+                    'type' => 'string',
+                    'description' => 'Registered built-in or custom step type from pipeline_schema (e.g. continueIf, loopStart, loopEnd, transform, findEntries, createEntry, updateEntry, agent, aiImage, httpRequest, sendEmail, or a custom step type).',
+                ],
+                'settings' => [
+                    'type' => 'object',
+                    'additionalProperties' => true,
+                    'description' => 'Step settings matching steps[].settings from pipeline_schema. Populate all required keys for the chosen step type (e.g. continueIf: expression; loopStart: items; transform: value; findEntries: limit; createEntry: section; agent: prompt; aiImage: prompt + volume; httpRequest: url; sendEmail: to + subject). Use {} only for steps with no settings (such as loopEnd).',
+                ],
             ],
             'required' => ['handle', 'type'],
             'additionalProperties' => false,
         ],
     ];
 
-    private const array NULLABLE_TRIGGERS_SCHEMA = [
+    private const array UPDATE_TRIGGERS_SCHEMA = [
         ...self::TRIGGERS_SCHEMA,
         'type' => ['array', 'null'],
+        'description' => 'Complete replacement list of triggers (at least one). Omit or pass null to keep the current triggers unchanged. When provided, this replaces every trigger on the pipeline—call pipeline_get first and include all unchanged triggers with only their previous id, handle, type, and full settings (omit read-only fields such as nextRunAt) so existing triggers are not deleted or reset.',
     ];
 
-    private const array NULLABLE_STEPS_SCHEMA = [
+    private const array UPDATE_STEPS_SCHEMA = [
         ...self::STEPS_SCHEMA,
         'type' => ['array', 'null'],
+        'description' => 'Complete replacement list of ordered steps. Omit or pass null to keep the current steps unchanged. When provided, this replaces the entire step list—call pipeline_get first and include every unchanged step with its previous handle, type, and full settings object, modifying only what needs to change.',
     ];
 
     public function __construct(
@@ -89,27 +106,33 @@ final readonly class PipelineCapabilities
     /** @return array<string, mixed> */
     #[McpTool(
         name: 'pipeline_schema',
-        description: 'Returns trigger types, registered step types (built-in and custom), and Craft context (sections, entry types with fields, sites, volumes, authors, AI providers) needed to create or update a pipeline.',
+        description: 'Use before calling pipeline_create or pipeline_update to inspect every trigger type, registered step type (built-in and custom), exact settings keys/types, step output keys, Twig variable syntax, and Craft IDs (sections, entry types with fields, sites, volumes, authors, AI providers). Always read the returned settings schemas instead of guessing keys or passing empty settings.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
     public function schema(): array
     {
+        $customSteps = $this->steps->customDefinitions();
+        $customByType = array_column($customSteps, column_key: null, index_key: 'type');
+
         $triggers = array_map(static fn(TriggerType $type): array => [
             'type' => $type->value,
             'label' => $type->label(),
             'defaultHandle' => $type->defaultHandle(),
+            ...NodeSchemas::trigger($type),
         ], TriggerType::cases());
 
         $stepTypes = array_map(fn(string $type): array => [
             'type' => $type,
             'label' => $this->steps->make($type)::label(),
+            ...NodeSchemas::step($type, $customByType[$type] ?? null),
         ], $this->steps->types());
 
         return [
             'triggers' => $triggers,
             'steps' => $stepTypes,
-            'customSteps' => $this->steps->customDefinitions(),
+            'customSteps' => $customSteps,
+            'twig' => NodeSchemas::twigReference(),
             'reservedHandles' => NodeDefinition::RESERVED_HANDLES,
             'sections' => $this->editorOptions->sections(),
             'entryTypes' => $this->editorOptions->entryTypes(),
@@ -126,12 +149,16 @@ final readonly class PipelineCapabilities
     /** @return array{count: int, pipelines: list<array<string, mixed>>} */
     #[McpTool(
         name: 'pipeline_list',
-        description: 'Lists pipelines with their status, triggers, step count, and latest run summary.',
+        description: 'Use when discovering existing pipelines, finding a pipeline ID or UID, checking whether pipelines are enabled or paused, or viewing a quick summary of triggers, step counts, and latest run statuses.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
-    public function list(?bool $enabled = null): array
-    {
+    public function list(
+        #[Schema(
+            description: 'Optional status filter: pass true for enabled pipelines only, false for disabled pipelines only, or omit/null to list all pipelines.',
+        )]
+        ?bool $enabled = null,
+    ): array {
         $items = $this->pipelines->all();
 
         if ($enabled !== null) {
@@ -149,12 +176,22 @@ final readonly class PipelineCapabilities
     /** @return array{pipeline: array<string, mixed>} */
     #[McpTool(
         name: 'pipeline_get',
-        description: 'Gets a pipeline definition, including its triggers and ordered steps, by ID or UID.',
+        description: 'Use when inspecting a pipeline\'s full configuration (triggers, ordered steps, and all settings) by ID or UID, and always call this before pipeline_update so you can preserve unchanged fields, triggers, and steps.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
-    public function get(?int $id = null, #[Schema(format: 'uuid')] ?string $uid = null): array
-    {
+    public function get(
+        #[Schema(
+            minimum: 1,
+            description: 'Numeric pipeline ID from pipeline_list. Provide exactly one of id or uid, not both.',
+        )]
+        ?int $id = null,
+        #[Schema(
+            format: 'uuid',
+            description: 'Pipeline UUID from pipeline_list. Provide exactly one of id or uid, not both.',
+        )]
+        ?string $uid = null,
+    ): array {
         return ['pipeline' => McpSerializer::pipelineDetail($this->findPipeline($id, $uid))];
     }
 
@@ -165,17 +202,24 @@ final readonly class PipelineCapabilities
      */
     #[McpTool(
         name: 'pipeline_create',
-        description: 'Creates a new pipeline. New pipelines default to disabled (enabled: false) so they can be reviewed or dry-run before enabling. Call pipeline_schema first to inspect valid trigger types, step types, and Craft IDs.',
+        description: 'Use when creating a new pipeline after calling pipeline_schema to confirm valid trigger types, step types, required settings keys, and Craft IDs. New pipelines default to disabled (enabled: false) so you can review or test them with pipeline_dry_run before enabling.',
         annotations: new ToolAnnotations(destructiveHint: false, idempotentHint: false),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
     public function create(
-        #[Schema(minLength: 1, maxLength: 255)]
+        #[Schema(
+            minLength: 1,
+            maxLength: 255,
+            description: 'Non-empty human-readable pipeline name shown in the Craft control panel (1–255 characters).',
+        )]
         string $name,
         #[Schema(definition: self::TRIGGERS_SCHEMA)]
         array $triggers,
         #[Schema(definition: self::STEPS_SCHEMA)]
         array $steps = [],
+        #[Schema(
+            description: 'Whether the pipeline activates immediately. Defaults to false so you can inspect or dry-run it before enabling live triggers.',
+        )]
         bool $enabled = false,
     ): array {
         return $this->persist(null, [
@@ -193,19 +237,29 @@ final readonly class PipelineCapabilities
      */
     #[McpTool(
         name: 'pipeline_update',
-        description: 'Updates an existing pipeline by ID. Omitted fields keep their current values.',
+        description: 'Use when changing an existing pipeline\'s name, enabled state, triggers, or steps after reading the current pipeline with pipeline_get (and pipeline_schema for any new trigger/step settings). Pass the previous value from pipeline_get for any parameter you include without changing—or omit optional top-level fields. Passing triggers or steps replaces the entire list, so always include all unchanged triggers (with only id, handle, type, and settings—omit read-only fields like nextRunAt) and all unchanged steps with their full settings.',
         annotations: new ToolAnnotations(destructiveHint: false, idempotentHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
     public function update(
-        #[Schema(minimum: 1)]
+        #[Schema(
+            minimum: 1,
+            description: 'Numeric ID of the existing pipeline to update (from pipeline_list or pipeline_get).',
+        )]
         int $id,
-        #[Schema(minLength: 1, maxLength: 255)]
+        #[Schema(
+            minLength: 1,
+            maxLength: 255,
+            description: 'Pipeline name (1–255 characters). Pass the previous name from pipeline_get if unchanged, or omit/pass null to keep the current name.',
+        )]
         ?string $name = null,
+        #[Schema(
+            description: 'Whether the pipeline is enabled (true) or disabled (false). Pass the previous enabled value from pipeline_get if unchanged, or omit/pass null to keep the current state.',
+        )]
         ?bool $enabled = null,
-        #[Schema(definition: self::NULLABLE_TRIGGERS_SCHEMA)]
+        #[Schema(definition: self::UPDATE_TRIGGERS_SCHEMA)]
         ?array $triggers = null,
-        #[Schema(definition: self::NULLABLE_STEPS_SCHEMA)]
+        #[Schema(definition: self::UPDATE_STEPS_SCHEMA)]
         ?array $steps = null,
     ): array {
         $pipeline = $this->findPipeline($id, null);
@@ -232,12 +286,22 @@ final readonly class PipelineCapabilities
     /** @return array{deleted: true, id: int, uid: string} */
     #[McpTool(
         name: 'pipeline_delete',
-        description: 'Permanently deletes a pipeline, its triggers, and its run history by ID or UID.',
+        description: 'Use only when the user explicitly asks to permanently delete a pipeline, its triggers, and all of its run history by ID or UID. This action cannot be undone.',
         annotations: new ToolAnnotations(destructiveHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
-    public function delete(?int $id = null, #[Schema(format: 'uuid')] ?string $uid = null): array
-    {
+    public function delete(
+        #[Schema(
+            minimum: 1,
+            description: 'Numeric ID of the pipeline to delete (from pipeline_list or pipeline_get). Provide exactly one of id or uid, not both.',
+        )]
+        ?int $id = null,
+        #[Schema(
+            format: 'uuid',
+            description: 'UUID of the pipeline to delete (from pipeline_list or pipeline_get). Provide exactly one of id or uid, not both.',
+        )]
+        ?string $uid = null,
+    ): array {
         $pipeline = $this->findPipeline($id, $uid);
         $deletedId = (int) $pipeline->id;
         $deletedUid = (string) $pipeline->uid;
@@ -249,15 +313,25 @@ final readonly class PipelineCapabilities
     /** @return array{run: array<string, mixed>} */
     #[McpTool(
         name: 'pipeline_dry_run',
-        description: 'Executes a pipeline in dry-run mode without entry writes, asset saves, emails, or HTTP requests (AI text steps still call the configured provider), and returns per-step results.',
+        description: 'Use after creating or updating a pipeline—or when debugging—to test execution safely without entry writes, asset saves, emails, or HTTP requests (AI text steps still call the configured provider) and inspect per-step inputs, outputs, and errors.',
         annotations: new ToolAnnotations(destructiveHint: false),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
     public function dryRun(
+        #[Schema(
+            minimum: 1,
+            description: 'Numeric ID of the pipeline to dry-run. Provide exactly one of id or uid, not both.',
+        )]
         ?int $id = null,
-        #[Schema(format: 'uuid')]
+        #[Schema(
+            format: 'uuid',
+            description: 'UUID of the pipeline to dry-run. Provide exactly one of id or uid, not both.',
+        )]
         ?string $uid = null,
-        #[Schema(minimum: 1, description: 'Optional Craft entry ID to supply as trigger payload.')]
+        #[Schema(
+            minimum: 1,
+            description: 'Optional Craft entry ID to supply as the trigger payload ({{ <trigger_handle>.data.entry }}). Pass an existing entry ID when testing entry-triggered pipelines or steps that reference the triggering entry.',
+        )]
         ?int $entryId = null,
     ): array {
         $pipeline = $this->findPipeline($id, $uid);

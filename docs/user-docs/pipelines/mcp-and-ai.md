@@ -24,11 +24,11 @@ Pipeline tools are never exposed on Craft's public (unauthenticated) MCP server.
 
 | Tool | Access | Description |
 | :--- | :----- | :---------- |
-| `pipeline_schema` | Read | Returns trigger types, built-in and custom step types, sections, entry types, fields, sites, volumes, authors, and configured AI providers. |
+| `pipeline_schema` | Read | Returns trigger types, built-in and custom step types with their settings schemas and outputs, Twig variable reference, sections, entry types, fields, sites, volumes, authors, and configured AI providers. |
 | `pipeline_list` | Read | Lists pipelines with status, triggers, step count, and latest run summary. Optionally filter by `enabled`. |
-| `pipeline_get` | Read | Gets a pipeline's full triggers and steps by `id` or `uid`. |
+| `pipeline_get` | Read | Gets a pipeline's full triggers and steps by `id` or `uid`. Call before `pipeline_update` to preserve unchanged values. |
 | `pipeline_create` | Write | Creates a new pipeline. Defaults to `enabled: false`. |
-| `pipeline_update` | Write | Updates a pipeline by `id`. Omitted fields keep their current values. |
+| `pipeline_update` | Write | Updates a pipeline by `id`. Omitted top-level fields keep their current values; passing `triggers` or `steps` replaces the entire list, so include all unchanged items with their previous values. |
 | `pipeline_delete` | Write (destructive) | Permanently deletes a pipeline, its triggers, and its run history. |
 | `pipeline_dry_run` | Write | Executes a pipeline in dry-run mode and returns per-step results. |
 
