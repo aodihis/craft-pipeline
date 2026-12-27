@@ -28,14 +28,14 @@ Repeats every step between a paired **Loop start** and **Loop end** block for ea
 ### Loop start Settings
 
 - **Items** *(required)*: a Twig expression that evaluates to a list or range, e.g. `find_entries.data.entries` or `1..5`.
-- **Max iterations** *(optional)*: upper cap on the number of items allowed. Defaults to `defaultLoopMaxIterations` from [Plugin Settings](../get-started/configuration.md) (`100` by default). If the evaluated list exceeds this limit, the step fails.
+- **Max iterations** *(optional)*: upper cap on the number of items allowed (capped at `1000`, or `defaultLoopMaxIterations` if configured higher). Defaults to `defaultLoopMaxIterations` from [Plugin Settings](../get-started/configuration.md) (`100` by default). If the evaluated list exceeds this limit, the step fails.
 
 ### Loop Variables
 
 Inside a loop block, every step can reference the `loop` variable:
 
 - `loop.item`: current item in the list
-- `loop.index`: 1-based iteration index
+- `loop.index`: 0-based iteration index (`0`, `1`, `2`, ...)
 - `loop.count`: total number of items
 - `loop.first`: `true` on the first iteration
 - `loop.last`: `true` on the last iteration

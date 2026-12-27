@@ -2,7 +2,24 @@
   "name": "aodihis/craft-pipeline",
   "description": "A lightweight workflow automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.",
   "type": "craft-plugin",
+  "keywords": [
+    "craft",
+    "cms",
+    "craftcms",
+    "craft-plugin",
+    "pipeline",
+    "workflow",
+    "automation",
+    "ai"
+  ],
+  "homepage": "https://github.com/aodihis/craft-pipeline",
   "license": "proprietary",
+  "authors": [
+    {
+      "name": "aodihis",
+      "homepage": "https://github.com/aodihis"
+    }
+  ],
   "require": {
     "php": "^8.5",
     "craftcms/cms": "^6.0.0-beta.6",
@@ -16,13 +33,19 @@
   "minimum-stability": "dev",
   "prefer-stable": true,
   "support": {
-    "docs": "https://aodihis.gitbook.io/craft-pipeline/"
+    "docs": "https://aodihis.gitbook.io/craft-pipeline/",
+    "issues": "https://github.com/aodihis/craft-pipeline/issues",
+    "source": "https://github.com/aodihis/craft-pipeline"
   },
   "extra": {
     "handle": "pipeline",
     "name": "Pipeline",
     "developer": "aodihis",
+    "developerUrl": "https://github.com/aodihis",
     "documentationUrl": "https://aodihis.gitbook.io/craft-pipeline/",
+    "changelogUrl": "https://raw.githubusercontent.com/aodihis/craft-pipeline/main/CHANGELOG.md",
+    "hasCpSettings": true,
+    "hasCpSection": true,
     "class": "aodihis\\craftpipeline\\Plugin"
   },
   "config": {
