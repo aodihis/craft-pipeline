@@ -1,6 +1,8 @@
 /.agents/ export-ignore
 /.claude/ export-ignore
+/.env.e2e.example export-ignore
 /.gitattributes export-ignore
+/.github/ export-ignore
 /.gitignore export-ignore
 /.oxfmtrc.json export-ignore
 /.oxlintrc.json export-ignore
@@ -11,9 +13,11 @@
 /package.json export-ignore
 /phpunit.xml export-ignore
 /playwright.config.ts export-ignore
+/playwright.craft.config.ts export-ignore
 /tests/ export-ignore
 /tools/ export-ignore
 /tsconfig.json export-ignore
 /vite.config.ts export-ignore
 /vite.e2e.config.ts export-ignore
 /vitest.config.ts export-ignore
+/vue-options.ts export-ignore

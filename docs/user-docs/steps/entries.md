@@ -12,12 +12,12 @@ Queries Craft entries by section, entry type, site, status, and query criteria, 
 
 ### Settings
 
-- **Limit** *(required)*: maximum number of entries to return (positive integer).
+- **Limit** *(required)*: maximum number of entries to return (positive integer, up to `1000`).
 - **Sections** *(optional)*: filter to one or more sections.
 - **Entry types** *(optional)*: filter to one or more entry types.
 - **Site** *(optional)*: restrict query to a specific site.
 - **Status** *(optional)*: filter by status (or `any` for all statuses).
-- **Additional criteria** *(optional)*: Twig-rendered query parameters such as `relatedTo`, `search`, `orderBy`, etc.
+- **Additional criteria** *(optional)*: Twig-rendered query parameters such as `relatedTo`, `search`, `orderBy`, `offset`, etc.
 
 ### Output
 
@@ -60,6 +60,7 @@ Updates one entry or a list of entries (for example, the result of a **Find entr
 ### Settings
 
 - **Entry / Entries:** target a single entry ID (defaults to the triggering entry) or a list of entries from an earlier step.
+- **Site** *(optional)*: target site ID (defaults to the triggering entry's site).
 - **Author** *(optional)*: draft creator ID when saving a draft.
 - **Publish** *(optional, default: off)*: save changes directly to the live entry instead of creating a draft.
 - **Fields:** map title, slug, and custom fields using Twig expressions.

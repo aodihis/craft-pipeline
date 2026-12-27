@@ -10,6 +10,7 @@
 | Frontend dev server | `npm run dev`                                |
 
 - Lint and format must pass before a commit. New code gets no new warnings.
+- Pull requests to `main` run [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) (`PHP`, `Frontend`, and `E2E` jobs covering validation, lint, format check, test coverage, production build, and Playwright harness tests).
 - `composer install` may need `--ignore-platform-req=ext-gd` on a machine without `ext-gd`.
 - Test in the local `cms 6` project: add this folder as a path repository and require `aodihis/craft-pipeline:@dev`.
 

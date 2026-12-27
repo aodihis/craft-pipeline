@@ -26,24 +26,24 @@ A lightweight workflow automation plugin for Craft CMS 6. Build workflows direct
 
 - **Flow control:** `Continue if`, `Loop start`, `Loop end`
 - **Entries:** `Find entries`, `Create entry`, `Update entry` (writes save as drafts by default, and publishing is opt-in)
-- **AI:** `Agent` (structured output via `laravel/ai`), `AI image` (generates and saves an image to a Craft volume)
-- **Data & messaging:** `Transform` (sandboxed Twig), `HTTP request`, `Send email` (via Laravel mail)
+- **AI:** `AI text` (freeform, JSON, or structured output via `laravel/ai`), `AI image` (generates and saves an image to a Craft volume)
+- **Data & messaging:** `Transform` (plain text or parsed JSON via sandboxed Twig), `HTTP request`, `Send email` (via Laravel mail)
 - **Custom steps:** Register your own PHP steps via `Steps::register()`
 
 ### Passing Data Between Steps
 
-Step settings accept sandboxed Twig expressions with an **Insert data** helper in the editor:
+Every trigger and step has a unique handle across the pipeline, with node metadata at `<handle>.type` and output payload at `<handle>.data.*`. Step settings accept sandboxed Twig expressions with an **Insert data** helper in the editor:
 
-- `entry`: the triggering entry, if any
-- `trigger`: trigger type and timestamp
-- `steps.<handle>`: outputs from earlier steps (e.g. `{{ steps.summary.text }}`, `{{ steps.http_request.body.id }}`)
+- `<trigger_handle>`: firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry and manual triggers, e.g. `{{ entry_saved.data.entry.title }}`)
+- `<step_handle>`: outputs from earlier steps (e.g. `{{ ai_text.data.text }}`, `{{ http_request.data.body.id }}`)
 - `loop`: inside loops: `item`, `index`, `count`, `first`, `last`
 
 ### Safety, Testing & Observability
 
-- **Dry run:** Preview a pipeline without writing entries, saving assets, sending emails, or firing non-GET HTTP requests.
+- **Dry run:** Preview a pipeline without writing entries, saving assets, sending emails, or sending HTTP requests.
 - **Loop safety:** Built-in guards prevent infinite trigger chains, with configurable limits and automatic pausing.
-- **Run log & retries:** Inspect every run's inputs, outputs, errors, duration, and AI token usage, and manually retry a failed run from the start or from the failed step.
+- **Run log & retries:** Inspect every run's live progress, inputs, outputs, errors, duration, and AI token usage, and manually retry a failed run from the start or from the failed step.
+- **MCP & AI assistant:** Optional integration with Craft's authenticated MCP server and AI assistant to inspect, create, update, and dry-run pipelines.
 - **Database-backed:** Pipelines are stored in the database (not Project Config), so they can be edited in production even when admin changes are disabled.
 
 ## Requirements
@@ -53,13 +53,10 @@ Step settings accept sandboxed Twig expressions with an **Insert data** helper i
 
 ## Installation
 
-### Local development
-
-From your Craft project:
+From your Craft CMS 6 project root:
 
 ```sh
-composer config repositories.pipeline path ../craft-pipeline
-composer require aodihis/craft-pipeline:@dev
+composer require aodihis/craft-pipeline:^1.0.0-beta.1
 php artisan craft:plugin:install pipeline
 ```
 
@@ -69,5 +66,7 @@ Once installed, open **Pipeline** in the Craft control panel sidebar to create a
 
 ## Documentation
 
-- [User documentation](docs/user-docs/README.md) (synced with GitBook)
+- [User documentation](https://aodihis.gitbook.io/craft-pipeline/) ([source](docs/user-docs/README.md))
+- [Changelog](CHANGELOG.md)
 - [Engineering & design docs](docs/README.md)
+- [License](LICENSE.md)

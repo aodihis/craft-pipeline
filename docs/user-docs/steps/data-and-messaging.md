@@ -34,10 +34,11 @@ Sends an HTTP request to an external API and makes the response status and body 
 
 > **Tip:** In a raw JSON body template, pass dynamic values through `json_encode` so quotes or newlines in entry content don't break the JSON.
 
-### Error Handling & Timeout
+### Error Handling, Timeout & Security
 
 - Any HTTP response with status `400` or higher fails the step and stops the run.
-- Requests respect the **HTTP timeout** configured in [Plugin Settings](../get-started/configuration.md) (default: `15` seconds).
+- Requests respect the **HTTP timeout** configured in [Plugin Settings](../get-started/configuration.md) (default: `15` seconds), disable automatic redirects, and reject responses larger than 2 MiB.
+- Loopback, private network, link-local, and cloud metadata addresses are blocked by default unless **Allow private network URLs** (`allowPrivateUrls`) is enabled. See [Security](../safety/security.md#outbound-http--email).
 
 ### Output
 

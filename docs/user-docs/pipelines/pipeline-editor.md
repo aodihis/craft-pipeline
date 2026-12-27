@@ -29,8 +29,8 @@ Each node on the canvas displays its current readiness state:
 
 - **Ready:** required settings are filled and references are valid.
 - **Needs setup:** one or more required settings are missing.
-- **Invalid handle:** the handle does not match the allowed pattern or duplicates another step.
-- **Invalid reference:** a Twig expression references a step handle that does not exist earlier in the pipeline (for example, after reordering steps).
+- **Invalid handle:** the handle does not match the allowed pattern or duplicates another trigger or step.
+- **Invalid reference:** a Twig expression references a trigger or step handle that does not exist earlier in the pipeline (for example, after reordering steps).
 
 ## Actions: Pause, Resume, Run Now & Dry Run
 

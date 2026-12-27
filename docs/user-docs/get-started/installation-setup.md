@@ -5,7 +5,7 @@
 From your Craft CMS 6 project root, require the package and install the plugin:
 
 ```sh
-composer require aodihis/craft-pipeline
+composer require aodihis/craft-pipeline:^1.0.0-beta.1
 php artisan craft:plugin:install pipeline
 ```
 
@@ -30,7 +30,7 @@ Once installed, **Pipeline** appears in the control panel sidebar with three sec
 
 - **Pipelines** (`/admin/pipeline`): create, edit, enable, pause, and run pipelines.
 - **Runs** (`/admin/pipeline/runs`): inspect execution history, step outputs, errors, token usage, and retry failed runs.
-- **Settings** (`/admin/pipeline/settings`): configure loop-safety limits, timeouts, and run retention.
+- **Settings** (`/admin/pipeline/settings`): configure loop-safety limits, timeouts, queue name, run retention, and MCP/AI assistant access.
 
 ![Pipelines index in the Craft control panel](../.gitbook/assets/pipeline-list.png)
 
@@ -52,6 +52,6 @@ If you plan to use **Schedule** triggers, ensure your server runs the Laravel sc
 
 Pipeline uses `laravel/ai` for **AI text** and **AI image** steps. Configure your provider API keys and default models in your Craft/Laravel `config/ai.php` and `.env` file. Pipeline reads available providers and models from `laravel/ai` and never stores provider keys in the database.
 
-### 4. Review Permissions & Limits
+### 4. Review Permissions, Limits & MCP Access
 
-By default, only administrators can manage pipelines, view runs, or change plugin settings. Review [Permissions](permissions.md) and [Configuration](configuration.md) before granting access to non-admin users.
+By default, only administrators can manage pipelines, view runs, or change plugin settings, and MCP/AI assistant tools are disabled. Review [Permissions](permissions.md), [Configuration](configuration.md), and [MCP & AI Assistant](../pipelines/mcp-and-ai.md) before granting access to non-admin users or enabling MCP tools.

@@ -12,7 +12,7 @@ You can filter runs by:
 
 - **Date range**
 - **Pipeline**
-- **Status** (e.g. queued, running, completed, failed)
+- **Status** (`queued`, `running`, `succeeded`, `failed`)
 
 ## Run Detail
 
