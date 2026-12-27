@@ -64,16 +64,6 @@ Once installed, open **Pipeline** in the Craft control panel sidebar to create a
 
 > **Note:** Scheduled triggers require the Laravel scheduler cron entry to be running on your server.
 
-### Local development
-
-To develop against a local checkout:
-
-```sh
-composer config repositories.pipeline path ../craft-pipeline
-composer require aodihis/craft-pipeline:@dev
-php artisan craft:plugin:install pipeline
-```
-
 ## Documentation
 
 - [User documentation](https://aodihis.gitbook.io/craft-pipeline/) ([source](docs/user-docs/README.md))
