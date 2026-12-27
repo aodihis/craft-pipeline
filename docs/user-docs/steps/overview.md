@@ -11,7 +11,7 @@ Each step returns a structured output object that later steps can reference via 
 | **Logic** | [Continue if](flow-control.md#continue-if) | `passed` |
 | **Logic** | [Loop start](flow-control.md#loop-start--loop-end) | `items`, `count` |
 | **Logic** | [Loop end](flow-control.md#loop-start--loop-end) | `iterations`, `skipped` |
-| **Logic** | [Transform](data-and-messaging.md#transform) | `value` |
+| **Logic** | [Transform](data-and-messaging.md#transform) | Direct on `data` (`<handle>.data` for text/arrays, `<handle>.data.<key>` for JSON objects) |
 | **Entries** | [Find entries](entries.md#find-entries) | `entries`, `ids`, `count` |
 | **Entries** | [Create entry](entries.md#create-entry) | `entryId`, `draftId` |
 | **Entries** | [Update entry](entries.md#update-entry) | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` when updating multiple entries) |

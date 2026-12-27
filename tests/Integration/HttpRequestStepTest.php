@@ -53,7 +53,7 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
             ->and($records[0]->output)
             ->toBe(['status' => 201, 'body' => ['id' => 'remote-42']])
             ->and($records[1]->output)
-            ->toBe(['value' => '201:remote-42']);
+            ->toBe(['data' => '201:remote-42']);
 
         Http::assertSent(
             static fn(HttpClientRequest $request): bool => (
@@ -449,7 +449,7 @@ it('prevents env-to-twig double evaluation, twig-to-env expansion, and env secre
                     'type' => 'httpRequest',
                     'settings' => [
                         'method' => 'GET',
-                        'url' => '${PIPE_TWIG_ENV}/?q={{ untrusted.data.value }}&k=${PIPE_URL_SECRET}',
+                        'url' => '${PIPE_TWIG_ENV}/?q={{ untrusted.data }}&k=${PIPE_URL_SECRET}',
                         'auth' => ['type' => 'bearer', 'token' => $bearerValue],
                         'headers' => [
                             ['name' => 'X-Api', 'value' => $headerValue],

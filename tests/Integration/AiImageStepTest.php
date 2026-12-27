@@ -66,7 +66,7 @@ it('generates an image and saves an asset in the volume root with rendered Twig 
                 'handle' => 'hero',
                 'type' => 'aiImage',
                 'settings' => [
-                    'prompt' => 'Editorial photo: {{ topic.data.value }}',
+                    'prompt' => 'Editorial photo: {{ topic.data }}',
                     'volume' => $volume->handle,
                     'size' => '3:2',
                     'quality' => 'high',
@@ -112,7 +112,7 @@ it('generates an image and saves an asset in the volume root with rendered Twig 
         ->and($records[1]->output['folder'])
         ->toBe('')
         ->and($records[2]->output)
-        ->toBe(['value' => "{$asset->id}:ai-image.png"]);
+        ->toBe(['data' => "{$asset->id}:ai-image.png"]);
 });
 
 it('creates nested folders, applies custom Twig filename, and converts to the requested filename format', function (): void {
@@ -135,10 +135,10 @@ it('creates nested folders, applies custom Twig filename, and converts to the re
                 'handle' => 'cover',
                 'type' => 'aiImage',
                 'settings' => [
-                    'prompt' => 'Minimal poster for {{ slug.data.value }}',
+                    'prompt' => 'Minimal poster for {{ slug.data }}',
                     'volume' => $volume->id,
-                    'folder' => 'ai/{{ slug.data.value }}',
-                    'filename' => '{{ slug.data.value }}-cover.png',
+                    'folder' => 'ai/{{ slug.data }}',
+                    'filename' => '{{ slug.data }}-cover.png',
                     'filenameFormat' => 'jpg',
                 ],
             ],

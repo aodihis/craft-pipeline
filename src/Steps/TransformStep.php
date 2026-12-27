@@ -33,11 +33,9 @@ final class TransformStep extends BaseStep
         $template = is_string($settings['value'] ?? null) ? $settings['value'] : '';
         $rendered = $this->twig->render($template, $context);
 
-        if (($settings['outputFormat'] ?? null) === 'json') {
-            return ['value' => $this->decodeJson($rendered)];
-        }
-
-        return ['value' => $rendered];
+        return [
+            'data' => ($settings['outputFormat'] ?? null) === 'json' ? $this->decodeJson($rendered) : $rendered,
+        ];
     }
 
     private function decodeJson(string $rendered): mixed

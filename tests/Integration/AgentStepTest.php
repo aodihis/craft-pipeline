@@ -31,7 +31,7 @@ it('prompts an anonymous agent with rendered Twig, no tools, and records tokens 
                 'type' => 'agent',
                 'settings' => [
                     'instructions' => 'Tone for {{ manual.type }}',
-                    'prompt' => 'Summarize: {{ prep.data.value }}',
+                    'prompt' => 'Summarize: {{ prep.data }}',
                     'provider' => 'openai',
                     'model' => 'gpt-test',
                 ],
@@ -61,7 +61,7 @@ it('prompts an anonymous agent with rendered Twig, no tools, and records tokens 
         ->and($records[1]->output)
         ->toBe(['text' => 'Summary with {{ 1 + 1 }}'])
         ->and($records[2]->output)
-        ->toBe(['value' => 'Summary with {{ 1 + 1 }}']);
+        ->toBe(['data' => 'Summary with {{ 1 + 1 }}']);
 });
 
 it('validates structured output against the declared schema and strips undeclared fields', function (): void {
@@ -133,7 +133,7 @@ it('validates structured output against the declared schema and strips undeclare
             'tags' => ['craft', 'ai'],
         ])
         ->and($records[1]->output)
-        ->toBe(['value' => 'news:9']);
+        ->toBe(['data' => 'news:9']);
 });
 
 it('rejects structured output that violates schema constraints while still recording consumed tokens', function (
@@ -323,7 +323,7 @@ it('parses free-form JSON output including fenced JSON and exposes both text and
             'json' => ['title' => 'Hello', 'tags' => ['craft']],
         ])
         ->and($records[1]->output)
-        ->toBe(['value' => 'Hello:craft']);
+        ->toBe(['data' => 'Hello:craft']);
 });
 
 it('fails when free-form JSON mode receives invalid JSON while still recording tokens', function (): void {
@@ -471,7 +471,7 @@ it('supports standard nested JSON Schema objects and exposes nested fields to la
             'items' => [['label' => 'Speed', 'score' => 9]],
         ])
         ->and($records[1]->output)
-        ->toBe(['value' => 'Ada:Speed']);
+        ->toBe(['data' => 'Ada:Speed']);
 });
 
 it('enforces JSON Schema $ref constraints, handles field named properties, and enforces enum on array items', function (): void {

@@ -290,6 +290,8 @@ it('exposes trigger and step settings schemas and Twig reference via pipeline_sc
         ->toBeTrue()
         ->and($triggersByType['entrySaved']['outputs'])
         ->toBe(['entry'])
+        ->and($stepsByType['transform']['outputs'])
+        ->toBe([])
         ->and($stepsByType['createEntry']['settings']['section']['required'])
         ->toBeTrue()
         ->and($stepsByType['notifySlack']['settings']['channel']['required'])
@@ -336,7 +338,7 @@ it('creates disabled pipelines by default, supports CRUD and dry run via Craft A
         ->and($dryRun['run']['steps'][0]['handle'])
         ->toBe('greet')
         ->and($dryRun['run']['steps'][0]['output'])
-        ->toBe(['value' => 'Hello world']);
+        ->toBe(['data' => 'Hello world']);
 
     $fetchedByUid = call_mcp_tool('pipeline_get', ['uid' => $pipeline['uid']]);
     expect($fetchedByUid['pipeline']['id'])->toBe($pipeline['id']);

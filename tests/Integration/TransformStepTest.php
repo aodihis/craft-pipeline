@@ -89,7 +89,7 @@ it('renders Twig values using entry, trigger and earlier step outputs and defaul
                 'type' => 'transform',
                 'settings' => ['value' => '{{ manual.data.entry.title|upper }} ({{ manual.type }})'],
             ],
-            ['handle' => 'wrap', 'type' => 'transform', 'settings' => ['value' => '[{{ upper.data.value }}]']],
+            ['handle' => 'wrap', 'type' => 'transform', 'settings' => ['value' => '[{{ upper.data }}]']],
             ['handle' => 'blank', 'type' => 'transform', 'settings' => []],
         ],
     ]);
@@ -100,11 +100,11 @@ it('renders Twig values using entry, trigger and earlier step outputs and defaul
     expect($run->status)
         ->toBe(RunStatus::Succeeded)
         ->and($records[0]->output)
-        ->toBe(['value' => 'HELLO WORLD (manual)'])
+        ->toBe(['data' => 'HELLO WORLD (manual)'])
         ->and($records[1]->output)
-        ->toBe(['value' => '[HELLO WORLD (manual)]'])
+        ->toBe(['data' => '[HELLO WORLD (manual)]'])
         ->and($records[2]->output)
-        ->toBe(['value' => '']);
+        ->toBe(['data' => '']);
 });
 
 it('loads trashed entries into context so entryRemoved pipelines can transform their fields', function (): void {
@@ -133,7 +133,7 @@ it('loads trashed entries into context so entryRemoved pipelines can transform t
     expect($run->status)
         ->toBe(RunStatus::Succeeded)
         ->and($run->steps()->first()->output)
-        ->toBe(['value' => 'Gone soon']);
+        ->toBe(['data' => 'Gone soon']);
 });
 
 it('parses JSON output so later steps can access nested keys and lists', function (): void {
@@ -155,16 +155,31 @@ it('parses JSON output so later steps can access nested keys and lists', functio
                 'type' => 'transform',
                 'settings' => [
                     'outputFormat' => 'json',
-                    'value' => '{"title": "{{ manual.data.entry.title|e(\'js\') }}", "tags": ["news", "featured"], "meta": {"count": 2}}',
+                    'value' => '{"title": "{{ manual.data.entry.title|e(\'js\') }}", "tags": ["news", "featured"], "meta": {"count": 2}, "data": "inner"}',
                 ],
             ],
             [
                 'handle' => 'read',
                 'type' => 'transform',
                 'settings' => [
-                    'value' => '{{ payload.data.value.title }}|{{ payload.data.value.tags[1] }}|{{ payload.data.value.meta.count }}',
+                    'value' => '{{ payload.data.title }}|{{ payload.data.tags[1] }}|{{ payload.data.meta.count }}|{{ payload.data.data }}',
                 ],
             ],
+            [
+                'handle' => 'items',
+                'type' => 'transform',
+                'settings' => [
+                    'outputFormat' => 'json',
+                    'value' => '["alpha", "beta"]',
+                ],
+            ],
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => 'items.data']],
+            [
+                'handle' => 'each',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ loop.item }}:{{ items.data[0] }}'],
+            ],
+            ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
         ],
     ]);
 
@@ -175,14 +190,21 @@ it('parses JSON output so later steps can access nested keys and lists', functio
         ->toBe(RunStatus::Succeeded)
         ->and($records[0]->output)
         ->toBe([
-            'value' => [
+            'data' => [
                 'title' => 'Tom & "Jerry"',
                 'tags' => ['news', 'featured'],
                 'meta' => ['count' => 2],
+                'data' => 'inner',
             ],
         ])
         ->and($records[1]->output)
-        ->toBe(['value' => 'Tom & "Jerry"|featured|2']);
+        ->toBe(['data' => 'Tom & "Jerry"|featured|2|inner'])
+        ->and($records[2]->output)
+        ->toBe(['data' => ['alpha', 'beta']])
+        ->and($records[4]->output)
+        ->toBe(['data' => 'alpha:alpha'])
+        ->and($records[5]->output)
+        ->toBe(['data' => 'beta:alpha']);
 });
 
 it('fails the step when outputFormat is json and rendered output is not valid JSON', function (): void {
@@ -240,9 +262,9 @@ it('exposes only the firing trigger under its custom handle when a pipeline has 
     expect($blogRun->status)
         ->toBe(RunStatus::Succeeded)
         ->and($blogRun->steps()->first()->output)
-        ->toBe(['value' => 'blog:Multi Entry'])
+        ->toBe(['data' => 'blog:Multi Entry'])
         ->and($newsRun->status)
         ->toBe(RunStatus::Succeeded)
         ->and($newsRun->steps()->first()->output)
-        ->toBe(['value' => 'news:Multi Entry']);
+        ->toBe(['data' => 'news:Multi Entry']);
 });

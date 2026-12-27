@@ -377,7 +377,7 @@ it('prevents control-character criteria injection, supports array values and pre
                 'settings' => [
                     'section' => $section->handle,
                     'limit' => 5,
-                    'criteriaTwig' => '{ title: injected.data.value }',
+                    'criteriaTwig' => '{ title: injected.data }',
                 ],
             ],
             [

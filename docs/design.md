@@ -85,7 +85,7 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
 - `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, e.g. `{{ entry_saved.data.entry.title }}`)
-- `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`)
+- `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`; for Transform steps, directly `data`, e.g. `{{ transform.data }}` or `{{ transform.data.title }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 
 The editor's Insert data list offers only outputs defined here. A step type with no row offers none until its output is documented.
@@ -95,7 +95,7 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Continue if  | `passed`                 |
 | Loop start   | `items`, `count`         |
 | Loop end     | `iterations`, `skipped`  |
-| Transform    | `value`                  |
+| Transform    | Direct on `data` (text/array as `<handle>.data`, JSON object keys as `<handle>.data.<key>`) |
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` for bulk updates) |

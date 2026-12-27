@@ -62,15 +62,15 @@ it('loops over a Twig numeric range, exposes loop variables, records steps in or
         ->and($records[0]->output)
         ->toBe(['items' => [1, 2, 3], 'count' => 3])
         ->and($records[1]->output)
-        ->toBe(['value' => '0:1/3:F-'])
+        ->toBe(['data' => '0:1/3:F-'])
         ->and($records[2]->output)
-        ->toBe(['value' => '1:2/3:--'])
+        ->toBe(['data' => '1:2/3:--'])
         ->and($records[3]->output)
-        ->toBe(['value' => '2:3/3:-L'])
+        ->toBe(['data' => '2:3/3:-L'])
         ->and($records[4]->output)
         ->toBe(['iterations' => 3, 'skipped' => 0])
         ->and($records[5]->output)
-        ->toBe(['value' => 'clean:3:0']);
+        ->toBe(['data' => 'clean:3:0']);
 });
 
 it('loops over an earlier step list output and handles empty lists with zero iterations', function (): void {
@@ -96,9 +96,9 @@ it('loops over an earlier step list output and handles empty lists with zero ite
         ->and($records->pluck('handle')->all())
         ->toBe(['seed', 'loop_start', 'greet', 'greet', 'loop_end', 'empty_start', 'empty_end'])
         ->and($records[2]->output)
-        ->toBe(['value' => 'Hi Alpha'])
+        ->toBe(['data' => 'Hi Alpha'])
         ->and($records[3]->output)
-        ->toBe(['value' => 'Hi Beta'])
+        ->toBe(['data' => 'Hi Beta'])
         ->and($records[6]->output)
         ->toBe(['iterations' => 0, 'skipped' => 0]);
 });
@@ -134,13 +134,13 @@ it('skips only the current iteration when continueIf fails inside a loop', funct
             'summary',
         ])
         ->and($records[3]->output)
-        ->toBe(['value' => 'even:2'])
+        ->toBe(['data' => 'even:2'])
         ->and($records[6]->output)
-        ->toBe(['value' => 'even:4'])
+        ->toBe(['data' => 'even:4'])
         ->and($records[7]->output)
         ->toBe(['iterations' => 2, 'skipped' => 2])
         ->and($records[8]->output)
-        ->toBe(['value' => 'done:2/2']);
+        ->toBe(['data' => 'done:2/2']);
 });
 
 it('fails the whole run when a step inside a loop fails', function (): void {
@@ -257,9 +257,9 @@ it('falls back to plugin defaultLoopMaxIterations when maxIterations is omitted 
             ->and($dryRun->dryRun)
             ->toBeTrue()
             ->and($records[1]->output)
-            ->toBe(['value' => 'dry:1'])
+            ->toBe(['data' => 'dry:1'])
             ->and($records[2]->output)
-            ->toBe(['value' => 'dry:2'])
+            ->toBe(['data' => 'dry:2'])
             ->and($records[3]->output)
             ->toBe(['iterations' => 2, 'skipped' => 0]);
     } finally {
