@@ -19,7 +19,8 @@ You can filter runs by:
 Click any run to inspect its full execution history (`/admin/pipeline/runs/{id}`):
 
 - Trigger metadata and triggering entry (if applicable)
-- Chain ID and execution timestamps
+- Execution timestamps and duration
+- Live progress banner and automatic step-by-step updates while a run is queued or running (stops automatically when finished and pauses when the tab is hidden)
 - Step-by-step inputs, outputs, error messages, duration, and AI token usage
 
 ## Manual Retries

@@ -12,6 +12,7 @@ use aodihis\craftpipeline\Http\Controllers\RetryRunController;
 use aodihis\craftpipeline\Http\Controllers\RunController;
 use aodihis\craftpipeline\Http\Controllers\RunPipelineController;
 use aodihis\craftpipeline\Http\Controllers\RunsController;
+use aodihis\craftpipeline\Http\Controllers\RunStatusController;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
 use aodihis\craftpipeline\Http\Controllers\SettingsController;
 use aodihis\craftpipeline\Http\Controllers\TestHttpRequestController;
@@ -49,6 +50,10 @@ Route::middleware('can:' . Plugin::PERMISSION_VIEW_RUNS)->group(static function 
     Route::get('pipeline/runs', RunsController::class)->name('pipeline.runs');
 
     Route::get('pipeline/runs/{id}', RunController::class)->whereNumber('id')->name('pipeline.runs.show');
+
+    Route::get('pipeline/runs/{id}/status', RunStatusController::class)->whereNumber('id')->name(
+        'pipeline.runs.status',
+    );
 });
 
 Route::middleware(RequireAdmin::class)->group(static function (): void {

@@ -54,6 +54,59 @@ final class Runs
         return $this->detailQuery()->where('uid', $uid)->first();
     }
 
+    /**
+     * Computes an ETag for a run's live status using scalar columns only.
+     */
+    public function statusTag(int $id, string $scope = ''): ?string
+    {
+        $run = Run::query()
+            ->with([
+                'pipeline:id,enabled,pausedAt,dateUpdated',
+                'steps' => static fn($query) => $query
+                    ->select(['id', 'runId', 'status', 'durationMs', 'tokens', 'dateUpdated'])
+                    ->orderBy('position')
+                    ->orderBy('id'),
+            ])
+            ->find($id, ['id', 'pipelineId', 'status', 'error', 'startedAt', 'finishedAt', 'dateUpdated']);
+
+        if ($run === null) {
+            return null;
+        }
+
+        return $this->etagFor($run, $scope);
+    }
+
+    /**
+     * Computes a deterministic quoted ETag for a loaded run and its steps.
+     */
+    public function etagFor(Run $run, string $scope = ''): string
+    {
+        $parts = [
+            (string) $run->id,
+            $run->status->value,
+            (string) $run->error,
+            (string) $run->startedAt?->getTimestamp(),
+            (string) $run->finishedAt?->getTimestamp(),
+            (string) $run->dateUpdated?->getTimestamp(),
+            $scope,
+            $run->pipeline?->enabled ? '1' : '0',
+            (string) $run->pipeline?->pausedAt?->getTimestamp(),
+            (string) $run->pipeline?->dateUpdated?->getTimestamp(),
+        ];
+
+        foreach ($run->steps as $step) {
+            $parts[] = implode(':', [
+                (string) $step->id,
+                (string) $step->status,
+                (string) $step->durationMs,
+                (string) $step->tokens,
+                (string) $step->dateUpdated?->getTimestamp(),
+            ]);
+        }
+
+        return '"' . substr(hash('sha256', implode('|', $parts)), offset: 0, length: 24) . '"';
+    }
+
     /** @return Builder<Run> */
     private function buildQuery(RunFilters $filters): Builder
     {
