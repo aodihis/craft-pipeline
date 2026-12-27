@@ -17,6 +17,7 @@ use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\Plugins;
 use CraftCms\Cms\Support\Facades\UserPermissions;
 use CraftCms\Cms\User\Elements\User;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Passport\Contracts\ScopeAuthorizable;
 
 /**
@@ -261,20 +262,53 @@ it('enforces MCP OAuth read and write scopes and never exposes tools publicly', 
     expect(pipeline_tool_names(array_keys($writeDiscovered->getTools())))->toHaveCount(9);
 });
 
-it('creates disabled pipelines by default, supports CRUD and dry run via Craft AI MCP tools', function (): void {
+it('exposes trigger and step settings schemas and Twig reference via pipeline_schema', function (): void {
     set_mcp_enabled(true);
     app(Steps::class)->register(NotifySlackStep::class);
 
-    $admin = create_mcp_admin('mcp-crud-admin');
+    $admin = create_mcp_admin('mcp-schema-detail-admin');
     act_as_mcp_user($admin);
 
     $schema = call_mcp_tool('pipeline_schema');
-    expect(array_column($schema['triggers'], 'type'))
-        ->toContain('manual', 'entrySaved', 'schedule')
-        ->and(array_column($schema['steps'], 'type'))
-        ->toContain('transform', 'notifySlack')
+    $triggersByType = array_column($schema['triggers'], column_key: null, index_key: 'type');
+    $stepsByType = array_column($schema['steps'], column_key: null, index_key: 'type');
+
+    foreach (TriggerType::cases() as $triggerType) {
+        expect($triggersByType)->toHaveKey($triggerType->value);
+        expect($triggersByType[$triggerType->value])->toHaveKeys(['settings', 'outputs']);
+    }
+
+    foreach ($stepsByType as $type => $step) {
+        expect($step)->toHaveKeys(['settings', 'outputs']);
+
+        if ($type !== 'loopEnd') {
+            expect($step['settings'])->not->toBeEmpty("Expected non-empty settings schema for {$type}");
+        }
+    }
+
+    expect($triggersByType['schedule']['settings']['frequency']['required'])
+        ->toBeTrue()
+        ->and($triggersByType['entrySaved']['outputs'])
+        ->toBe(['entry'])
+        ->and($stepsByType['createEntry']['settings']['section']['required'])
+        ->toBeTrue()
+        ->and($stepsByType['notifySlack']['settings']['channel']['required'])
+        ->toBeTrue()
+        ->and($stepsByType['notifySlack']['settings']['threadTs']['required'])
+        ->toBeFalse()
+        ->and($stepsByType['notifySlack']['outputs'])
+        ->toBe(['messageTs', 'ok'])
+        ->and($schema['twig'])
+        ->toHaveKeys(['trigger', 'stepOutput', 'loop'])
         ->and(array_column($schema['customSteps'], 'type'))
         ->toContain('notifySlack');
+});
+
+it('creates disabled pipelines by default, supports CRUD and dry run via Craft AI MCP tools', function (): void {
+    set_mcp_enabled(true);
+
+    $admin = create_mcp_admin('mcp-crud-admin');
+    act_as_mcp_user($admin);
 
     $created = call_mcp_tool('pipeline_create', [
         'name' => 'AI Draft Pipeline',
@@ -504,6 +538,34 @@ it('serializes empty MCP settings as JSON objects and exposes valid MCP tool sch
 
     $discovered = app(CapabilityDiscovery::class)->discover(craft_mcp_capabilities_dir(), ['.']);
     $tools = $discovered->getTools();
+
+    foreach (pipeline_tool_names(array_keys($tools)) as $toolName) {
+        $tool = $tools[$toolName]->tool;
+
+        expect($tool->description)->toBeString()->not->toBeEmpty();
+
+        foreach ((array) ($tool->inputSchema['properties'] ?? []) as $property) {
+            expect($property['description'] ?? '')->toBeString()->not->toBeEmpty();
+
+            $nested = $property['items']['properties'] ?? $property['properties'] ?? [];
+
+            foreach ($nested as $nestedProperty) {
+                expect($nestedProperty['description'] ?? '')->toBeString()->not->toBeEmpty();
+            }
+        }
+    }
+
+    $aiTools = array_filter(app(McpTools::class)->tools(), static fn($tool): bool => str_starts_with(
+        $tool->name(),
+        'pipeline_',
+    ));
+
+    $schemaFactory = new JsonSchemaTypeFactory();
+
+    foreach ($aiTools as $aiTool) {
+        expect($aiTool->description())->not->toBeEmpty();
+        expect($aiTool->schema($schemaFactory))->toBeArray();
+    }
 
     $runsStatusEnum = $tools['pipeline_runs_list']->tool->inputSchema['properties']['filters']['properties']['status']['enum']
     ?? [];

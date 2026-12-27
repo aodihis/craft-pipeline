@@ -1,0 +1,492 @@
+<?php
+
+declare(strict_types=1);
+
+namespace aodihis\craftpipeline\Mcp;
+
+use aodihis\craftpipeline\Enums\TriggerType;
+
+/**
+ * Trigger and step settings schemas returned by pipeline_schema for MCP clients.
+ */
+final class NodeSchemas
+{
+    /** @var array<string, array<string, mixed>> */
+    private const array ENTRY_TRIGGER_SETTINGS = [
+        'sections' => [
+            'type' => 'integer[]',
+            'required' => false,
+            'description' => 'Craft section IDs from sections[].id. Omit or pass [] to match all sections.',
+        ],
+        'entryTypes' => [
+            'type' => 'integer[]',
+            'required' => false,
+            'description' => 'Craft entry type IDs from entryTypes[].id. Omit or pass [] to match all entry types.',
+        ],
+        'sites' => [
+            'type' => 'integer[]',
+            'required' => false,
+            'description' => 'Craft site IDs from sites[].id. Omit or pass [] to match all sites.',
+        ],
+    ];
+
+    /** @var array<string, array<string, mixed>> */
+    private const array SCHEDULE_TRIGGER_SETTINGS = [
+        'frequency' => [
+            'type' => 'string',
+            'required' => true,
+            'enum' => ['once', 'hourly', 'daily', 'weekly', 'monthly', 'cron'],
+            'description' => 'Schedule interval.',
+        ],
+        'runAt' => [
+            'type' => 'string',
+            'required' => false,
+            'description' => 'Required when frequency is "once". Future date-time string, e.g. "2026-12-31 09:00".',
+        ],
+        'time' => [
+            'type' => 'string',
+            'required' => false,
+            'description' => 'Required when frequency is "daily", "weekly", or "monthly". 24-hour "HH:MM", e.g. "09:30".',
+        ],
+        'dayOfWeek' => [
+            'type' => 'integer',
+            'required' => false,
+            'description' => 'Required when frequency is "weekly". Integer 0 (Sunday) through 6 (Saturday).',
+        ],
+        'dayOfMonth' => [
+            'type' => 'integer',
+            'required' => false,
+            'description' => 'Required when frequency is "monthly". Integer 1 through 31.',
+        ],
+        'cron' => [
+            'type' => 'string',
+            'required' => false,
+            'description' => 'Required when frequency is "cron". Standard 5-field cron expression, e.g. "0 9 * * 1-5".',
+        ],
+    ];
+
+    /** @var array<string, array{settings: array<string, array<string, mixed>>, outputs: list<string>}> */
+    private const array BUILT_IN_STEPS = [
+        'continueIf' => [
+            'settings' => [
+                'expression' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Sandboxed Twig expression (without {{ }}) or Twig template evaluating to truthy/falsy, e.g. "entry_saved.data.entry.status == \'live\'". Stops the run (or skips the loop iteration) when false.',
+                ],
+            ],
+            'outputs' => ['passed'],
+        ],
+        'loopStart' => [
+            'settings' => [
+                'items' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Sandboxed Twig expression returning a list/range (e.g. "find_entries.data.entries", "1..5") or a Twig template rendering a JSON array. Must be paired with a later loopEnd step; nested loops are not allowed.',
+                ],
+                'maxIterations' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Positive integer cap on iterations (up to 1000 or plugin default). Omit to use the plugin default.',
+                ],
+            ],
+            'outputs' => ['items', 'count'],
+        ],
+        'loopEnd' => [
+            'settings' => [],
+            'outputs' => ['iterations', 'skipped'],
+        ],
+        'transform' => [
+            'settings' => [
+                'value' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Sandboxed Twig template producing text, or valid JSON when outputFormat is "json".',
+                ],
+                'outputFormat' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['text', 'json'],
+                    'description' => 'Defaults to "text". Use "json" to parse the rendered string into structured data.',
+                ],
+            ],
+            'outputs' => ['value'],
+        ],
+        'findEntries' => [
+            'settings' => [
+                'limit' => [
+                    'type' => 'integer',
+                    'required' => true,
+                    'description' => 'Maximum entries to return (required positive integer, 1–1000).',
+                ],
+                'sections' => [
+                    'type' => '(integer|string)[]',
+                    'required' => false,
+                    'description' => 'Section IDs or handles from sections to filter by.',
+                ],
+                'entryTypes' => [
+                    'type' => '(integer|string)[]',
+                    'required' => false,
+                    'description' => 'Entry type IDs or handles from entryTypes to filter by.',
+                ],
+                'siteId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Site ID from sites[].id.',
+                ],
+                'status' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Entry status (e.g. "live", "disabled", "pending", "expired", or "any" for all statuses).',
+                ],
+                'criteria' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Map of allowlisted query keys (id, search, slug, title, authorId, relatedTo, postDate, expiryDate, dateCreated, dateUpdated, orderBy, offset, or non-Matrix custom field handles) to Twig-rendered values.',
+                ],
+                'criteriaTwig' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Twig expression or JSON template evaluating to an object of allowlisted query criteria (overrides criteria when non-empty).',
+                ],
+            ],
+            'outputs' => ['entries', 'ids', 'count'],
+        ],
+        'createEntry' => [
+            'settings' => [
+                'section' => [
+                    'type' => 'integer|string',
+                    'required' => true,
+                    'description' => 'Target Channel or Structure section ID or handle from sections. Single sections cannot create entries.',
+                ],
+                'entryType' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Entry type ID or handle allowed in the chosen section (from sections[].entryTypeIds / entryTypes). Defaults to the section\'s first entry type.',
+                ],
+                'siteId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Target site ID from sites[].id. Defaults to the triggering entry\'s site or the primary site.',
+                ],
+                'authorId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Author user ID from authors[].id. Omit to save without an author.',
+                ],
+                'publish' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false (saves a draft). Set true only when explicitly asked to publish live.',
+                ],
+                'title' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Twig template for the entry title.',
+                ],
+                'enabled' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Whether the created entry is enabled.',
+                ],
+                'fields' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Map of custom field handle (from entryTypes[].fields[].handle) to Twig-rendered value.',
+                ],
+            ],
+            'outputs' => ['entryId', 'draftId'],
+        ],
+        'updateEntry' => [
+            'settings' => [
+                'entry' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Single target entry ID or Twig template resolving to an entry ID. Omit (with entries omitted) to target the triggering entry.',
+                ],
+                'entries' => [
+                    'type' => 'string|integer[]',
+                    'required' => false,
+                    'description' => 'Earlier step handle (e.g. "find_entries") whose output contains ids/entries, or an array of entry IDs to update multiple entries.',
+                ],
+                'siteId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Target site ID from sites[].id. Defaults to the triggering entry\'s site.',
+                ],
+                'authorId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Draft author user ID from authors[].id when saving drafts.',
+                ],
+                'publish' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false (creates a draft). Set true only when explicitly asked to overwrite the live entry.',
+                ],
+                'title' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Twig template for the updated entry title.',
+                ],
+                'enabled' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Whether the entry is enabled.',
+                ],
+                'fields' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Map of custom field handle (from entryTypes[].fields[].handle) to Twig-rendered value.',
+                ],
+            ],
+            'outputs' => ['entryId', 'draftId', 'entryIds', 'draftIds', 'count', 'results'],
+        ],
+        'agent' => [
+            'settings' => [
+                'prompt' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Non-empty Twig template sent as the user prompt.',
+                ],
+                'instructions' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template sent as system instructions.',
+                ],
+                'provider' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'AI text provider handle from ai.text.providers[].handle. Omit to use Craft\'s default text provider.',
+                ],
+                'model' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Model ID from ai.text.providers[].models[].value. Omit to use the default model.',
+                ],
+                'outputFormat' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['text', 'json'],
+                    'description' => 'Defaults to "text". Use "json" to parse the reply into data.json (ignored when schema is set).',
+                ],
+                'schema' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Structured output schema: either a map of { fieldName: { type: "string"|"integer"|"number"|"boolean"|"array", required?: bool, description?: string, enum?: [...], min?: number, max?: number, minLength?: int, maxLength?: int, items?: "string"|"integer"|"number"|"boolean" } } or a JSON Schema object ({ type: "object", properties: {...}, required: [...] }). When set, each declared field is exposed directly on {{ <handle>.data.<fieldName> }} (not data.json).',
+                ],
+            ],
+            'outputs' => ['text', 'json'],
+        ],
+        'aiImage' => [
+            'settings' => [
+                'prompt' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Non-empty Twig template describing the image to generate.',
+                ],
+                'volume' => [
+                    'type' => 'integer|string',
+                    'required' => true,
+                    'description' => 'Target Craft asset volume ID or handle from volumes.',
+                ],
+                'folder' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Subfolder path within the volume (Twig supported; no "." or ".." segments).',
+                ],
+                'filename' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Asset filename without extension (Twig supported; defaults to "ai-image").',
+                ],
+                'filenameFormat' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['auto', 'png', 'jpg', 'webp'],
+                    'description' => 'Output image format (defaults to "auto").',
+                ],
+                'size' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Image dimensions supported by the provider, e.g. "1024x1024".',
+                ],
+                'quality' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['low', 'medium', 'high'],
+                    'description' => 'Image generation quality.',
+                ],
+                'provider' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'AI image provider handle from ai.image.providers[].handle. Omit to use Craft\'s default.',
+                ],
+                'model' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Image model ID from ai.image.providers[].models[].value. Omit to use the default.',
+                ],
+            ],
+            'outputs' => ['assetId', 'filename', 'volume', 'folder', 'url'],
+        ],
+        'httpRequest' => [
+            'settings' => [
+                'url' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Valid http:// or https:// URL (supports Twig expressions and $ENV_VAR tokens).',
+                ],
+                'method' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+                    'description' => 'HTTP method (defaults to "GET").',
+                ],
+                'auth' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Authentication config: { type: "none" }, { type: "bearer", token: "$ENV_OR_TOKEN" }, { type: "apiKey", header?: "X-API-Key", value: "$ENV_OR_KEY" }, or { type: "basic", username: "...", password: "..." }. Supports $ENV_VAR values.',
+                ],
+                'headers' => [
+                    'type' => 'object|array',
+                    'required' => false,
+                    'description' => 'Map of { "Header-Name": "value" } or list of { name, value } pairs. Header values support $ENV_VAR parsing.',
+                ],
+                'body' => [
+                    'type' => 'object|string',
+                    'required' => false,
+                    'description' => 'Object (Twig-rendered recursively and sent as JSON) or raw Twig string body.',
+                ],
+            ],
+            'outputs' => ['status', 'body'],
+        ],
+        'sendEmail' => [
+            'settings' => [
+                'to' => [
+                    'type' => 'string|string[]',
+                    'required' => true,
+                    'description' => 'Comma-separated recipient email addresses or array of emails (Twig supported).',
+                ],
+                'subject' => [
+                    'type' => 'string',
+                    'required' => true,
+                    'description' => 'Non-empty email subject line (Twig supported).',
+                ],
+                'body' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Email body template (Twig supported).',
+                ],
+                'cc' => [
+                    'type' => 'string|string[]',
+                    'required' => false,
+                    'description' => 'Optional CC recipient email addresses (Twig supported).',
+                ],
+                'bcc' => [
+                    'type' => 'string|string[]',
+                    'required' => false,
+                    'description' => 'Optional BCC recipient email addresses (Twig supported).',
+                ],
+                'html' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false (plain text). Set true to send HTML email.',
+                ],
+            ],
+            'outputs' => ['to', 'cc', 'bcc', 'subject', 'sent'],
+        ],
+    ];
+
+    /** @return array{settings: array<string, mixed>|object, outputs: list<string>} */
+    public static function trigger(TriggerType $type): array
+    {
+        return [
+            'settings' => match ($type) {
+                TriggerType::EntryCreated,
+                TriggerType::EntrySaved,
+                TriggerType::EntryRemoved,
+                    => self::ENTRY_TRIGGER_SETTINGS,
+                TriggerType::Schedule => self::SCHEDULE_TRIGGER_SETTINGS,
+                TriggerType::Manual => (object) [],
+            },
+            'outputs' => $type === TriggerType::Schedule ? [] : ['entry'],
+        ];
+    }
+
+    /**
+     * @param array{
+     *     fields: list<array{
+     *         key: string,
+     *         label: string,
+     *         optional?: bool,
+     *         plain?: bool,
+     *         editor?: 'expression'|'template',
+     *         help?: string,
+     *     }>,
+     *     outputs: list<string>,
+     * }|null $customDefinition
+     * @return array{settings: array<string, array<string, mixed>>|object, outputs: list<string>}
+     */
+    public static function step(string $type, ?array $customDefinition = null): array
+    {
+        if (array_key_exists($type, self::BUILT_IN_STEPS)) {
+            $step = self::BUILT_IN_STEPS[$type];
+
+            return [
+                'settings' => $step['settings'] !== [] ? $step['settings'] : (object) [],
+                'outputs' => $step['outputs'],
+            ];
+        }
+
+        return [
+            'settings' => self::customStepSettings($customDefinition),
+            'outputs' => $customDefinition['outputs'] ?? [],
+        ];
+    }
+
+    /** @return array{trigger: string, stepOutput: string, loop: string} */
+    public static function twigReference(): array
+    {
+        return [
+            'trigger' => '{{ <trigger_handle>.data.entry.title }}, {{ <trigger_handle>.type }}, {{ <trigger_handle>.time }}',
+            'stepOutput' => '{{ <step_handle>.data.<outputKey> }}',
+            'loop' => '{{ loop.item }}, {{ loop.index }}, {{ loop.count }}, {{ loop.first }}, {{ loop.last }} (inside loopStart..loopEnd only)',
+        ];
+    }
+
+    /**
+     * @param array{
+     *     fields: list<array{
+     *         key: string,
+     *         label: string,
+     *         optional?: bool,
+     *         plain?: bool,
+     *         editor?: 'expression'|'template',
+     *         help?: string,
+     *     }>,
+     * }|null $customDefinition
+     * @return array<string, array<string, mixed>>|object
+     */
+    private static function customStepSettings(?array $customDefinition): array|object
+    {
+        if ($customDefinition === null || $customDefinition['fields'] === []) {
+            return (object) [];
+        }
+
+        $settings = [];
+
+        foreach ($customDefinition['fields'] as $field) {
+            $help = trim((string) ($field['help'] ?? ''));
+            $suffix = $field['plain'] ?? false ? ' (plain text, no Twig).' : ' (Twig supported).';
+
+            $settings[$field['key']] = [
+                'type' => 'string',
+                'required' => !($field['optional'] ?? false),
+                'description' => $field['label'] . ($help !== '' ? ": {$help}" : '') . $suffix,
+            ];
+        }
+
+        return $settings;
+    }
+}
