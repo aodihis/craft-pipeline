@@ -30,4 +30,9 @@ enum RunStatus: string
             self::Failed => 'danger',
         };
     }
+
+    public function isInProgress(): bool
+    {
+        return $this === self::Queued || $this === self::Running;
+    }
 }

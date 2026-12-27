@@ -29,8 +29,7 @@ final class RunRetrier
 
         return match (true) {
             $run->dryRun => 'Dry runs cannot be retried.',
-            in_array($run->status, [RunStatus::Queued, RunStatus::Running], strict: true)
-                => 'Cannot retry a run that is still in progress.',
+            $run->status->isInProgress() => 'Cannot retry a run that is still in progress.',
             !$run->pipeline->enabled => 'Pipeline is disabled.',
             $run->pipeline->pausedAt !== null => $run->pipeline->pausedReason ?? 'Pipeline is paused.',
             $run->trigger === null && $run->pipeline->triggers->isEmpty() => 'Pipeline has no trigger to retry with.',

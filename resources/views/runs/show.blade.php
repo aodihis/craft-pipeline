@@ -1,174 +1,17 @@
-@php
-    use aodihis\craftpipeline\Data\RunFormatting;
-    use CraftCms\Cms\Support\Html;
-@endphp
-
-<div class="pipe-run-detail">
-    <div class="pipe-run-header">
-        <div class="pipe-run-status-group">
-            <craft-badge fill="{{ $run->status->badgeFill() }}">{{ $run->status->label() }}</craft-badge>
-            @if ($run->dryRun)
-                <craft-badge fill="gray">Dry run</craft-badge>
-            @endif
-            @if ($canManage)
-                <a href="{{ $pipelineUrl }}" class="pipe-edit-link">Edit {{ $run->pipeline->name ?? 'pipeline' }}</a>
-            @endif
-        </div>
-
-        @if ($canManage)
-            <div class="pipe-run-actions">
-                <form method="post" action="{{ $retryUrl }}" class="pipe-inline-form">
-                    {!! Html::csrfInput() !!}
-                    <input type="hidden" name="mode" value="all">
-                    <craft-button
-                        type="submit"
-                        variant="outline"
-                        size="small"
-                        @disabled(!$canRetry)
-                        @if ($retryDisabledReason !== null) title="{{ $retryDisabledReason }}" @endif
-                    >
-                        Retry all
-                    </craft-button>
-                </form>
-
-                @if ($run->status->value === 'failed')
-                    <form method="post" action="{{ $retryUrl }}" class="pipe-inline-form">
-                        {!! Html::csrfInput() !!}
-                        <input type="hidden" name="mode" value="failed">
-                        <craft-button
-                            type="submit"
-                            variant="primary"
-                            size="small"
-                            @disabled(!$canRetryFromFailed)
-                            @if (!$canRetryFromFailed)
-                                title="{{ $retryDisabledReason ?? 'Failed step no longer exists in the pipeline.' }}"
-                            @endif
-                        >
-                            Retry from failed step
-                        </craft-button>
-                    </form>
-                @endif
-            </div>
-        @endif
-    </div>
-
-    @if ($run->error)
-        <div class="pipe-error-banner" role="alert">
-            <strong>Run error:</strong> {{ $run->error }}
-        </div>
-    @endif
-
-    <dl class="pipe-meta-grid">
-        <div class="pipe-meta-item">
-            <dt>Pipeline</dt>
-            <dd>
-                @if ($canManage)
-                    <a href="{{ $pipelineUrl }}">{{ $run->pipeline->name ?? '—' }}</a>
-                @else
-                    {{ $run->pipeline->name ?? '—' }}
-                @endif
-            </dd>
-        </div>
-        <div class="pipe-meta-item">
-            <dt>Trigger</dt>
-            <dd>{{ $run->trigger?->type->label() ?? '—' }}</dd>
-        </div>
-        <div class="pipe-meta-item">
-            <dt>Entry ID</dt>
-            <dd>{{ $run->entryId ?? '—' }}</dd>
-        </div>
-        <div class="pipe-meta-item">
-            <dt>Started</dt>
-            <dd>{{ $run->startedAt?->format('Y-m-d H:i:s') ?? '—' }}</dd>
-        </div>
-        <div class="pipe-meta-item">
-            <dt>Finished</dt>
-            <dd>{{ $run->finishedAt?->format('Y-m-d H:i:s') ?? '—' }}</dd>
-        </div>
-        <div class="pipe-meta-item">
-            <dt>Duration</dt>
-            <dd>{{ $durationLabel ?? '—' }}</dd>
-        </div>
-        @if ($totalTokens > 0)
-            <div class="pipe-meta-item">
-                <dt>Total tokens</dt>
-                <dd>{{ number_format($totalTokens) }}</dd>
-            </div>
-        @endif
-    </dl>
-
-    <section class="pipe-steps-section">
-        <h2 class="pipe-section-title">Steps ({{ $run->steps->count() }})</h2>
-
-        @if ($run->steps->isEmpty())
-            <craft-empty label="No steps recorded for this run."></craft-empty>
-        @else
-            <ol class="pipe-steps-list">
-                @foreach ($run->steps as $step)
-                    @php
-                        $stepFill = match ($step->status) {
-                            'succeeded' => 'success',
-                            'failed' => 'danger',
-                            'running' => 'warning',
-                            default => 'gray',
-                        };
-                    @endphp
-                    <li class="pipe-step-card @if ($step->status === 'failed') is-failed @endif">
-                        <details class="pipe-step-details" @if ($step->status === 'failed') open @endif>
-                            <summary class="pipe-step-head">
-                                <div class="pipe-step-title">
-                                    <span class="pipe-step-chevron" aria-hidden="true"></span>
-                                    <span class="pipe-step-index">#{{ $step->position + 1 }}</span>
-                                    <code class="pipe-step-handle">{{ $step->handle }}</code>
-                                    @if ($step->status)
-                                        <craft-badge fill="{{ $stepFill }}">{{ ucfirst($step->status) }}</craft-badge>
-                                    @endif
-                                </div>
-
-                                <div class="pipe-step-stats">
-                                    @if ($step->durationMs !== null)
-                                        <span>{{ $step->durationMs }} ms</span>
-                                    @endif
-                                    @if ($step->tokens !== null)
-                                        <span>{{ number_format($step->tokens) }} tokens</span>
-                                    @endif
-                                </div>
-                            </summary>
-
-                            <div class="pipe-step-body">
-                                @if ($step->error)
-                                    <p class="pipe-step-error">{{ $step->error }}</p>
-                                @endif
-
-                                @if ($step->input !== null || $step->output !== null)
-                                    <div class="pipe-step-data">
-                                        @if ($step->input !== null)
-                                            <div class="pipe-data-block">
-                                                <div class="pipe-data-label">Input</div>
-                                                <pre class="pipe-json">{{ RunFormatting::json($step->input) }}</pre>
-                                            </div>
-                                        @endif
-
-                                        @if ($step->output !== null)
-                                            <div class="pipe-data-block">
-                                                <div class="pipe-data-label">Output</div>
-                                                <pre class="pipe-json">{{ RunFormatting::json($step->output) }}</pre>
-                                            </div>
-                                        @endif
-                                    </div>
-                                @else
-                                    <p class="pipe-step-empty">No input or output recorded.</p>
-                                @endif
-                            </div>
-                        </details>
-                    </li>
-                @endforeach
-            </ol>
-        @endif
-    </section>
-</div>
+<pipe-run-poller
+    url="{{ $statusUrl }}"
+    etag="{{ $etag }}"
+    interval="2000"
+    @if ($run->status->isInProgress()) active @endif
+>
+    {!! $detailHtml !!}
+</pipe-run-poller>
 
 <style>
+pipe-run-poller {
+    display: block;
+}
+
 .pipe-run-detail {
     display: flex;
     flex-direction: column;
@@ -204,6 +47,88 @@
 .pipe-inline-form {
     display: inline-flex;
     margin: 0;
+}
+
+.pipe-progress-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: var(--c-surface-sunken, #f6f8fa);
+    border: 1px solid var(--craft-border-color, #d8dee6);
+    border-radius: 6px;
+}
+
+.pipe-progress-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+}
+
+.pipe-progress-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 500;
+}
+
+.pipe-progress-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--c-accent, #2563eb);
+    animation: pipe-pulse 1.5s ease-in-out infinite;
+}
+
+.pipe-progress-percent {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--c-text-muted, #57606a);
+}
+
+.pipe-progress-track {
+    position: relative;
+    height: 0.375rem;
+    overflow: hidden;
+    background: var(--craft-border-color, #d8dee6);
+    border-radius: 9999px;
+}
+
+.pipe-progress-fill {
+    height: 100%;
+    background: var(--c-accent, #2563eb);
+    border-radius: 9999px;
+    transition: width 0.25s ease;
+}
+
+.pipe-progress-fill.is-indeterminate {
+    position: absolute;
+    width: 35%;
+    animation: pipe-indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes pipe-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@keyframes pipe-indeterminate {
+    0% { inset-inline-start: -35%; }
+    100% { inset-inline-start: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pipe-progress-dot,
+    .pipe-progress-fill.is-indeterminate {
+        animation: none;
+    }
+
+    .pipe-progress-fill.is-indeterminate {
+        width: 100%;
+        opacity: 0.5;
+    }
 }
 
 .pipe-error-banner {

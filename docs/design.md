@@ -143,9 +143,9 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - A handle is letters, numbers and underscores, cannot start with a number, cannot be a reserved word (`loop`, `true`, `false`, `null`), and is unique across all triggers and steps in the pipeline. New triggers and steps are named after their type, with a number added only when that handle is taken. The backend must enforce the same rule.
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
-- Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
+- Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, live step-by-step progress while queued or running, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
 - Settings: loop-safety limits, run retention, queue name (`queueName`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
-- Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
+- Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/status` (live status poll), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
 
 ## Craft MCP and AI assistant
 

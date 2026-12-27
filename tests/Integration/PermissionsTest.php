@@ -173,6 +173,7 @@ it('forbids CP users without pipeline permissions from all plugin routes', funct
     $this->postJson(Url::cpUrl('pipeline/test-http'))->assertForbidden();
     $this->getJson(Url::cpUrl('pipeline/runs'))->assertForbidden();
     $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id))->assertForbidden();
+    $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id . '/status'))->assertForbidden();
     $this->postJson(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'))->assertForbidden();
     $this->getJson(Url::cpUrl('pipeline/settings'))->assertForbidden();
 });
@@ -185,6 +186,7 @@ it('allows view-runs users to read runs but not manage pipelines, retry runs, or
 
     $this->getJson(Url::cpUrl('pipeline/runs'))->assertOk();
     $detail = $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id))->assertOk();
+    $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id . '/status'))->assertOk();
 
     $this->getJson(Url::cpUrl('pipeline'))->assertForbidden();
     $this->postJson(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'))->assertForbidden();
@@ -211,6 +213,7 @@ it('allows manage-pipelines users to manage and retry runs, but forbids runs log
 
     $this->getJson(Url::cpUrl('pipeline/runs'))->assertForbidden();
     $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id))->assertForbidden();
+    $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id . '/status'))->assertForbidden();
     $this->getJson(Url::cpUrl('pipeline/settings'))->assertForbidden();
 });
 
@@ -225,6 +228,7 @@ it('allows admins to access pipelines, runs, retry, and settings', function (): 
     $this->getJson(Url::cpUrl('pipeline'))->assertOk();
     $this->getJson(Url::cpUrl('pipeline/runs'))->assertOk();
     $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id))->assertOk();
+    $this->getJson(Url::cpUrl('pipeline/runs/' . $run->id . '/status'))->assertOk();
     $this->postJson(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'), ['mode' => 'all'])->assertSuccessful();
     $this->getJson(Url::cpUrl('pipeline/settings'))->assertOk();
 });

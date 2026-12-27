@@ -7,6 +7,7 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\RetryRunController;
 use aodihis\craftpipeline\Http\Controllers\RunController;
 use aodihis\craftpipeline\Http\Controllers\RunsController;
+use aodihis\craftpipeline\Http\Controllers\RunStatusController;
 use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Pipelines;
@@ -258,13 +259,172 @@ it('renders the individual run detail page with step data and retry controls, an
         ->toContain('40 tokens')
         ->toContain('Retry all')
         ->toContain('Retry from failed step')
-        ->toMatch('/<details\s+class="pipe-step-details"\s*>/')
-        ->toMatch('/<details\s+class="pipe-step-details"\s+open\s*>/')
-        ->toContain('&quot;source&quot;: &quot;e2e&quot;')
-        ->toContain('Line 2 for {{ trigger.type }}')
-        ->toContain(Url::cpUrl('pipeline/runs/' . $run->id . '/retry'));
+        ->not->toContain('size="small"')
+        ->not->toContain('class="pipe-progress-banner"')
+        ->not->toMatch('/<pipe-run-poller[^>]*\bactive\b/')->toMatch(
+            '/<details\s+class="pipe-step-details"\s*>/',
+        )->toMatch('/<details\s+class="pipe-step-details"\s+open\s*>/')->toContain(
+            '&quot;source&quot;: &quot;e2e&quot;',
+        )->toContain('Line 2 for {{ trigger.type }}')->toContain(Url::cpUrl(
+            'pipeline/runs/' . $run->id . '/retry',
+        ))->toContain(Url::cpUrl('pipeline/runs/' . $run->id . '/status'));
 
     expect(static fn() => app(RunController::class)(app(Runs::class), app(RunRetrier::class), id: 999_999))
+        ->toThrow(NotFoundHttpException::class);
+});
+
+it('renders live progress indicators for queued, linear running, and loop running runs', function (): void {
+    $linear = Pipeline::query()->create([
+        'name' => 'Linear',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'one', 'type' => 'transform', 'settings' => ['template' => 'a']],
+            ['handle' => 'two', 'type' => 'transform', 'settings' => ['template' => 'b']],
+        ],
+    ]);
+
+    $trigger = $linear->triggers()->create(['type' => TriggerType::Manual]);
+
+    $queued = $linear->runs()->create(['triggerId' => $trigger->id, 'status' => RunStatus::Queued]);
+    $queuedHtml = render_screen_html(app(RunController::class)(app(Runs::class), app(RunRetrier::class), $queued->id));
+
+    expect($queuedHtml)
+        ->toContain('Queued — waiting for the queue worker to start…')
+        ->toContain('Waiting for steps to run…')
+        ->toMatch('/<pipe-run-poller[^>]*\bactive\b/');
+
+    $running = $linear
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Running,
+            'startedAt' => now(),
+        ]);
+
+    $running->steps()->create(['handle' => 'one', 'position' => 0, 'status' => RunStatus::Succeeded->value]);
+    $running->steps()->create(['handle' => 'two', 'position' => 1, 'status' => RunStatus::Running->value]);
+
+    $runningHtml = render_screen_html(app(RunController::class)(
+        app(Runs::class),
+        app(RunRetrier::class),
+        $running->id,
+    ));
+
+    expect($runningHtml)->toContain('Running step 2 of 2 — two')->toContain('50%')->toContain('aria-valuenow="50"');
+
+    $loopPipeline = Pipeline::query()->create([
+        'name' => 'Looped',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'start', 'type' => 'loopStart', 'settings' => ['items' => '1..3']],
+            ['handle' => 'work', 'type' => 'transform', 'settings' => ['template' => 'ok']],
+            ['handle' => 'end', 'type' => 'loopEnd', 'settings' => []],
+        ],
+    ]);
+
+    $loopTrigger = $loopPipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $loopRun = $loopPipeline
+        ->runs()
+        ->create([
+            'triggerId' => $loopTrigger->id,
+            'status' => RunStatus::Running,
+            'startedAt' => now(),
+        ]);
+
+    $loopRun->steps()->create(['handle' => 'start', 'position' => 0, 'status' => RunStatus::Succeeded->value]);
+    $loopRun->steps()->create(['handle' => 'work', 'position' => 1, 'status' => RunStatus::Running->value]);
+
+    $loopHtml = render_screen_html(app(RunController::class)(app(Runs::class), app(RunRetrier::class), $loopRun->id));
+
+    expect($loopHtml)->toContain('1 step completed — running work')->toContain('is-indeterminate');
+});
+
+it('serves run status updates with 304 ETag caching and reflects step transitions', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Live Flow',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'first', 'type' => 'transform', 'settings' => ['template' => 'ok']],
+            ['handle' => 'second', 'type' => 'transform', 'settings' => ['template' => 'done']],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $run = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'status' => RunStatus::Running,
+            'startedAt' => now(),
+        ]);
+
+    $step = $run->steps()->create([
+        'handle' => 'first',
+        'position' => 0,
+        'status' => RunStatus::Running->value,
+    ]);
+
+    $initial = app(RunStatusController::class)(
+        Request::create('/admin/pipeline/runs/' . $run->id . '/status', 'GET'),
+        app(Runs::class),
+        app(RunRetrier::class),
+        $run->id,
+    );
+
+    expect($initial)->toBeInstanceOf(JsonResponse::class)->and($initial->getStatusCode())->toBe(200);
+
+    $etag = (string) $initial->headers->get('ETag');
+    $initialPayload = json_decode((string) $initial->getContent(), associative: true);
+
+    expect($etag)
+        ->not
+        ->toBeEmpty()
+        ->and($initialPayload['status'])
+        ->toBe('running')
+        ->and($initialPayload['inProgress'])
+        ->toBeTrue()
+        ->and($initialPayload['html'])
+        ->toContain('Running step 1 of 2 — first');
+
+    $unchanged = app(RunStatusController::class)(
+        Request::create('/admin/pipeline/runs/' . $run->id . '/status', 'GET', server: [
+            'HTTP_IF_NONE_MATCH' => 'W/' . $etag,
+        ]),
+        app(Runs::class),
+        app(RunRetrier::class),
+        $run->id,
+    );
+
+    expect($unchanged->getStatusCode())->toBe(304)->and($unchanged->getContent())->toBe('');
+
+    $step->update(['status' => RunStatus::Succeeded->value, 'durationMs' => 18, 'output' => ['value' => 'ok']]);
+    $run->update(['status' => RunStatus::Succeeded, 'finishedAt' => now()]);
+
+    $finished = app(RunStatusController::class)(
+        Request::create('/admin/pipeline/runs/' . $run->id . '/status', 'GET', server: ['HTTP_IF_NONE_MATCH' => $etag]),
+        app(Runs::class),
+        app(RunRetrier::class),
+        $run->id,
+    );
+
+    expect($finished)->toBeInstanceOf(JsonResponse::class)->and($finished->getStatusCode())->toBe(200);
+
+    $finishedPayload = json_decode((string) $finished->getContent(), associative: true);
+
+    expect($finished->headers->get('ETag'))
+        ->not->toBe($etag)->and($finishedPayload['status'])->toBe('succeeded')->and(
+            $finishedPayload['inProgress'],
+        )->toBeFalse()->and($finishedPayload['html'])->toContain('Succeeded')
+        ->not->toContain('pipe-progress-banner');
+
+    expect(static fn() => app(RunStatusController::class)(
+        Request::create('/admin/pipeline/runs/999999/status', 'GET'),
+        app(Runs::class),
+        app(RunRetrier::class),
+        id: 999_999,
+    ))
         ->toThrow(NotFoundHttpException::class);
 });
 
