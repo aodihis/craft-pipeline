@@ -102,7 +102,7 @@ it('executes createEntry and updateEntry without writing to Craft in dry-run mod
                 'type' => 'createEntry',
                 'settings' => [
                     'section' => 'dryBlog',
-                    'title' => '{{ build_title.data.value }}',
+                    'title' => '{{ build_title.data }}',
                     'authorId' => $author->id,
                 ],
             ],
@@ -225,7 +225,7 @@ it('returns dry-run results as JSON from DryRunController and handles missing re
         ->and($data['steps'][0]['handle'])
         ->toBe('hello')
         ->and($data['steps'][0]['output'])
-        ->toBe(['value' => 'hi manual']);
+        ->toBe(['data' => 'hi manual']);
 
     expect(static fn() => app(DryRunController::class)(
         $request,

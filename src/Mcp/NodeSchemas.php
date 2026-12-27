@@ -101,16 +101,16 @@ final class NodeSchemas
                 'value' => [
                     'type' => 'string',
                     'required' => true,
-                    'description' => 'Sandboxed Twig template producing text, or valid JSON when outputFormat is "json".',
+                    'description' => 'Sandboxed Twig template producing text (read by later steps as {{ <handle>.data }}), or valid JSON when outputFormat is "json" (read as {{ <handle>.data.<key> }} for objects or {{ <handle>.data }} for arrays).',
                 ],
                 'outputFormat' => [
                     'type' => 'string',
                     'required' => false,
                     'enum' => ['text', 'json'],
-                    'description' => 'Defaults to "text". Use "json" to parse the rendered string into structured data.',
+                    'description' => 'Defaults to "text" ({{ <handle>.data }} is a string). Use "json" to parse the rendered string into structured data ({{ <handle>.data.<key> }} for objects, or {{ <handle>.data }} for arrays).',
                 ],
             ],
-            'outputs' => ['value'],
+            'outputs' => [],
         ],
         'findEntries' => [
             'settings' => [
@@ -309,7 +309,8 @@ final class NodeSchemas
                 'size' => [
                     'type' => 'string',
                     'required' => false,
-                    'description' => 'Image dimensions supported by the provider, e.g. "1024x1024".',
+                    'enum' => ['1:1', '3:2', '2:3'],
+                    'description' => 'Image aspect ratio ("1:1" square, "3:2" landscape, or "2:3" portrait). Omit for the provider default.',
                 ],
                 'quality' => [
                     'type' => 'string',
@@ -450,7 +451,7 @@ final class NodeSchemas
     {
         return [
             'trigger' => '{{ <trigger_handle>.data.entry.title }}, {{ <trigger_handle>.type }}, {{ <trigger_handle>.time }}',
-            'stepOutput' => '{{ <step_handle>.data.<outputKey> }}',
+            'stepOutput' => '{{ <step_handle>.data.<outputKey> }} (for transform steps, read {{ <step_handle>.data }} directly for text/arrays or {{ <step_handle>.data.<key> }} for JSON objects)',
             'loop' => '{{ loop.item }}, {{ loop.index }}, {{ loop.count }}, {{ loop.first }}, {{ loop.last }} (inside loopStart..loopEnd only)',
         ];
     }

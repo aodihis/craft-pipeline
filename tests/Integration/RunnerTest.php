@@ -119,7 +119,7 @@ it('resumes a failed run from the failed step and seeds prior step outputs', fun
             [
                 'handle' => 'third',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ first.data.value }}-{{ second.data.value }}'],
+                'settings' => ['value' => '{{ first.data }}-{{ second.data }}'],
             ],
         ],
     ]);
@@ -131,12 +131,12 @@ it('resumes a failed run from the failed step and seeds prior step outputs', fun
 
     $pipeline->update([
         'steps' => [
-            ['handle' => 'first', 'type' => 'failing', 'settings' => []],
+            ['handle' => 'first', 'type' => 'transform', 'settings' => ['value' => '{{ must_not_re_execute }}']],
             ['handle' => 'second', 'type' => 'transform', 'settings' => ['value' => 'world']],
             [
                 'handle' => 'third',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ first.data.value }}-{{ second.data.value }}'],
+                'settings' => ['value' => '{{ first.data }}-{{ second.data }}'],
             ],
         ],
     ]);
@@ -152,9 +152,9 @@ it('resumes a failed run from the failed step and seeds prior step outputs', fun
         ->and($steps->pluck('status')->all())
         ->toBe(['skipped', 'succeeded', 'succeeded'])
         ->and($steps[0]->output)
-        ->toBe(['value' => 'hello'])
+        ->toBe(['data' => 'hello'])
         ->and($steps[2]->output)
-        ->toBe(['value' => 'hello-world']);
+        ->toBe(['data' => 'hello-world']);
 });
 
 it('backs up to loopStart when resuming a step that failed inside a loop', function (): void {
@@ -176,12 +176,12 @@ it('backs up to loopStart when resuming a step that failed inside a loop', funct
 
     $pipeline->update([
         'steps' => [
-            ['handle' => 'before', 'type' => 'failing', 'settings' => []],
+            ['handle' => 'before', 'type' => 'transform', 'settings' => ['value' => '{{ must_not_re_execute }}']],
             ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '["a", "b"]']],
             [
                 'handle' => 'body',
                 'type' => 'transform',
-                'settings' => ['value' => '{{ before.data.value }}-{{ loop.item }}'],
+                'settings' => ['value' => '{{ before.data }}-{{ loop.item }}'],
             ],
             ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
         ],
@@ -198,7 +198,7 @@ it('backs up to loopStart when resuming a step that failed inside a loop', funct
         ->and($steps[0]->status)
         ->toBe('skipped')
         ->and($steps->where('handle', 'body')->pluck('output')->all())
-        ->toBe([['value' => 'seed-a'], ['value' => 'seed-b']]);
+        ->toBe([['data' => 'seed-a'], ['data' => 'seed-b']]);
 });
 
 it('fails the resumed run when the original failed step no longer exists', function (): void {
@@ -273,7 +273,7 @@ it('dispatches StepExecuting and StepExecuted events and applies listener mutati
         ->toBe(['value' => 'orig', 'added' => 'from-before'])
         ->and($records[0]->output)
         ->toBe(['value' => 'orig', 'added' => 'from-before', 'tagged' => 'from-after'])
-        ->and($records[1]->output['value'])
+        ->and($records[1]->output['data'])
         ->toBe('from-after')
         ->and($seen[0])
         ->toBe(['before', 'first', 'recording', $run->id])

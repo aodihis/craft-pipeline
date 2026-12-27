@@ -278,7 +278,6 @@ const outputsByType: Record<string, string[]> = {
   continueIf: ["passed"],
   loopStart: ["items", "count"],
   loopEnd: ["iterations", "skipped"],
-  transform: ["value"],
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
   updateEntry: ["entryId", "draftId"],
@@ -328,7 +327,7 @@ const fieldsByType: Record<string, Field[]> = {
         { value: "text", label: "Text" },
         { value: "json", label: "JSON" },
       ],
-      help: "Choose JSON to parse the rendered output into structured data for later steps.",
+      help: "Text is exposed as <handle>.data. JSON is parsed so later steps can read <handle>.data.<key> or loop over <handle>.data.",
     },
   ],
   findEntries: [],
@@ -916,6 +915,17 @@ function stepOutputs(step: Step): string[] {
   return allOutputsByType.value[step.type] ?? [];
 }
 
+/**
+ * Returns the Twig data paths a step exposes to later steps.
+ */
+function stepDataPaths(step: Step): string[] {
+  if (step.type === "transform") {
+    return [`${step.handle}.data`];
+  }
+
+  return stepOutputs(step).map((key) => `${step.handle}.data.${key}`);
+}
+
 const dataGroups = computed<DataGroup[]>(() => {
   const triggerGroups: DataGroup[] = pipeline.triggers.map((trigger) => {
     const basePaths = [`${trigger.handle}.type`, `${trigger.handle}.time`];
@@ -959,7 +969,7 @@ const dataGroups = computed<DataGroup[]>(() => {
 
   const stepPaths = pipeline.steps
     .slice(0, Math.max(selectedIndex.value, 0))
-    .flatMap((step) => stepOutputs(step).map((key) => `${step.handle}.data.${key}`));
+    .flatMap(stepDataPaths);
 
   return [
     ...triggerGroups,

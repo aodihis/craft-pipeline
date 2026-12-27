@@ -9,11 +9,20 @@ it('keeps the output of each node by handle and exposes template variables direc
     $at = new DateTimeImmutable('2026-12-21T10:00:00+00:00');
     $context = new RunContext(TriggerType::EntrySaved, 7, null, $at)->withTriggerHandle('blog_saved');
 
-    $context->setOutput('first', ['a' => 1], 'transform');
+    $context->setOutput('first', ['data' => 'hello'], 'transform');
+    $context->setOutput('parsed', ['data' => ['a' => 1]], 'transform');
+    $context->setOutput('empty_json', ['data' => null], 'transform');
+    $context->setOutput('skipped_transform', ['skipped' => true], 'transform');
     $context->setOutput('second', ['b' => 2], 'httpRequest');
 
     expect($context->outputs())
-        ->toBe(['first' => ['a' => 1], 'second' => ['b' => 2]])
+        ->toBe([
+            'first' => ['data' => 'hello'],
+            'parsed' => ['data' => ['a' => 1]],
+            'empty_json' => ['data' => null],
+            'skipped_transform' => ['skipped' => true],
+            'second' => ['b' => 2],
+        ])
         ->and($context->trigger)
         ->toBe(TriggerType::EntrySaved)
         ->and($context->triggerHandle())
@@ -23,7 +32,10 @@ it('keeps the output of each node by handle and exposes template variables direc
         ->and($context->templateVariables())
         ->toBe([
             'blog_saved' => ['type' => 'entrySaved', 'time' => $at, 'data' => ['entry' => null]],
-            'first' => ['type' => 'transform', 'data' => ['a' => 1]],
+            'first' => ['type' => 'transform', 'data' => 'hello'],
+            'parsed' => ['type' => 'transform', 'data' => ['a' => 1]],
+            'empty_json' => ['type' => 'transform', 'data' => null],
+            'skipped_transform' => ['type' => 'transform', 'data' => ['skipped' => true]],
             'second' => ['type' => 'httpRequest', 'data' => ['b' => 2]],
         ])
         ->and($context->templateVariables())

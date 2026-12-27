@@ -138,7 +138,7 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
                 'handle' => 'plain_mail',
                 'type' => 'sendEmail',
                 'settings' => [
-                    'to' => '{{ recipient.data.value }}',
+                    'to' => '{{ recipient.data }}',
                     'subject' => 'Plain test',
                     'body' => "<b>Hello</b>\nLine 2",
                 ],
@@ -147,7 +147,7 @@ it('escapes plain text with line breaks by default and sends raw HTML when html 
                 'handle' => 'html_mail',
                 'type' => 'sendEmail',
                 'settings' => [
-                    'to' => '{{ recipient.data.value }}',
+                    'to' => '{{ recipient.data }}',
                     'subject' => 'HTML test',
                     'body' => '<h1>Hello</h1><p>World</p>',
                     'html' => true,
@@ -192,7 +192,7 @@ it('auto-escapes interpolated Twig values in HTML emails while keeping template 
                 'settings' => [
                     'to' => 'alice@example.com',
                     'subject' => 'Safe HTML',
-                    'body' => '<p>Hello {{ untrusted.data.value }}</p>',
+                    'body' => '<p>Hello {{ untrusted.data }}</p>',
                     'html' => true,
                 ],
             ],

@@ -338,7 +338,7 @@ it('loads the triggering secondary site entry on multi-site saves and ignores pe
 
     $step = $saved->runs()->latest('id')->firstOrFail()->steps()->firstOrFail();
 
-    expect($step->output)->toBe(['value' => "deutscher-slug:{$second->id}"]);
+    expect($step->output)->toBe(['data' => "deutscher-slug:{$second->id}"]);
 
     Elements::deleteElement($entry, false);
     expect($removed->runs()->count())->toBe(1);

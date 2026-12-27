@@ -66,7 +66,7 @@ final readonly class PipelineCapabilities
             'properties' => [
                 'handle' => [
                     'type' => 'string',
-                    'description' => 'Unique node handle across all triggers and steps in the pipeline (letters, numbers, underscores; must start with a letter or underscore; cannot be reserved: loop, true, false, null). Later steps read this step\'s outputs via {{ handle.data.<outputKey> }}.',
+                    'description' => 'Unique node handle across all triggers and steps in the pipeline (letters, numbers, underscores; must start with a letter or underscore; cannot be reserved: loop, true, false, null). Later steps read this step\'s outputs via {{ handle.data.<outputKey> }} (or {{ handle.data }} / {{ handle.data.<key> }} for transform steps).',
                 ],
                 'type' => [
                     'type' => 'string',

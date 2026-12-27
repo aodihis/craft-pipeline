@@ -7,13 +7,17 @@ Renders a sandboxed Twig template and exposes the resulting value (as plain text
 ### Settings
 
 - **Value** *(required)*: sandboxed Twig template (e.g. `{{ entry_saved.data.entry.title|upper }}` or `{"title": "{{ entry_saved.data.entry.title|e('js') }}", "id": {{ entry_saved.data.entry.id }}}`). Use `|e('js')` inside JSON strings so quotes and newlines don't break the JSON.
-- **Output format** *(optional)*: `Text` (default) or `JSON`. When set to `JSON`, the rendered output is parsed as JSON so later steps can access nested keys directly (e.g. `{{ transform.data.value.title }}`) or iterate lists in a Loop step. Invalid JSON fails the step.
+- **Output format** *(optional)*: `Text` (default) or `JSON`. When set to `JSON`, the rendered output is parsed as JSON so later steps can access nested keys directly (e.g. `{{ transform.data.title }}`) or iterate lists in a Loop step (`transform.data`). Invalid JSON fails the step.
 
 ### Output
 
-| Key | Description |
-| :-- | :---------- |
-| `value` | Rendered string (when format is `Text`) or parsed JSON value (when format is `JSON`) |
+Transform exposes its rendered result directly on `<handle>.data`:
+
+| Mode | Access |
+| :--- | :----- |
+| `Text` | `{{ <handle>.data }}` (rendered string) |
+| `JSON` (object) | `{{ <handle>.data.<key> }}` (parsed JSON object keys) |
+| `JSON` (array) | `{{ <handle>.data[0] }}` or `<handle>.data` in a Loop step |
 
 ---
 

@@ -467,7 +467,7 @@ test.describe("Craft CMS full-stack pipeline E2E", () => {
       await page.locator(".entry-id-input").fill("{{ find_entries.data.ids[0] }}");
       await selectEntryDestination(page);
       await page.locator(".goto-fields").click();
-      await page.locator(".entry-title-input").fill("E2E Updated {{ transform.data.value }}");
+      await page.locator(".entry-title-input").fill("E2E Updated {{ transform.data }}");
       await mapFieldIfPresent(page, config.summaryFieldHandle, async () => {
         await page
           .locator(".mapping-control .mapping-input")
@@ -550,8 +550,8 @@ test.describe("Craft CMS full-stack pipeline E2E", () => {
       const transformSteps = (run?.steps ?? []).filter((step) => step.handle === "transform");
 
       expect(transformSteps).toHaveLength(2);
-      expect(transformSteps[0].output).toEqual({ value: "item-1-2.4.0" });
-      expect(transformSteps[1].output).toEqual({ value: "item-2-2.4.0" });
+      expect(transformSteps[0].output).toEqual({ data: "item-1-2.4.0" });
+      expect(transformSteps[1].output).toEqual({ data: "item-2-2.4.0" });
       expect(stepMap.get("loop_end")?.output).toEqual({ iterations: 2, skipped: 0 });
 
       if (dummyServer && !config.httpTestUrl) {

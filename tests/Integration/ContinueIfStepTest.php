@@ -28,7 +28,7 @@ it('continues when expression is truthy and stops cleanly without tripping the b
         ->and($passRecords[0]->output)
         ->toBe(['passed' => true])
         ->and($passRecords[1]->output)
-        ->toBe(['value' => 'continued']);
+        ->toBe(['data' => 'continued']);
 
     $settings = Settings::current();
     $originalMaxFailures = $settings->maxFailures;
@@ -94,7 +94,7 @@ it('evaluates full Twig templates with if/else statements and respects them duri
     expect($passingRun->status)
         ->toBe(RunStatus::Succeeded)
         ->and($passingRun->steps()->where('handle', 'out')->first()?->output)
-        ->toBe(['value' => 'reached'])
+        ->toBe(['data' => 'reached'])
         ->and($stoppingDryRun->status)
         ->toBe(RunStatus::Succeeded)
         ->and($stoppingDryRun->steps()->where('handle', 'out')->exists())

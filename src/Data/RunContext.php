@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Data;
 
 use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Steps\TransformStep;
 use CraftCms\Cms\Entry\Elements\Entry;
 use DateTimeInterface;
 
@@ -133,9 +134,13 @@ final class RunContext
         ];
 
         foreach ($this->outputs as $handle => $output) {
+            $type = $this->stepTypes[$handle] ?? null;
+
             $variables[$handle] = [
-                'type' => $this->stepTypes[$handle] ?? null,
-                'data' => $output,
+                'type' => $type,
+                'data' => $type === TransformStep::type() && array_key_exists('data', $output)
+                    ? $output['data']
+                    : $output,
             ];
         }
 

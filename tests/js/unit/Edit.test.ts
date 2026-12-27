@@ -507,6 +507,14 @@ describe("Edit page", () => {
     expect((wrapper.get(".setting craft-textarea").element as HTMLTextAreaElement).value).toBe(
       "{{ http_request.data.body }}",
     );
+
+    await addStep(wrapper, 3, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const transformTokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(transformTokens).toContain("{{ transform.data }}");
+    expect(transformTokens).not.toContain("{{ transform.data.value }}");
+    await wrapper.get(".editor-cancel").trigger("click");
   });
 
   it("configures create entry via the tabbed modal and shows a concise summary in the inspector", async () => {
