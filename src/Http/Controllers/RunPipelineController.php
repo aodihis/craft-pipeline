@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Http\Controllers;
 
-use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Data\FieldValueCast;
+use aodihis\craftpipeline\Data\TriggerSelector;
 use aodihis\craftpipeline\Models\Pipeline;
-use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\TriggerDispatcher;
 use CraftCms\Cms\Support\Flash;
@@ -28,21 +28,23 @@ final class RunPipelineController
             abort(404);
         }
 
-        $trigger = $pipeline->triggers->first(static fn(Trigger $item): bool => $item->type === TriggerType::Manual);
+        $validated = $request->validate([
+            'entryId' => ['nullable', 'integer', 'min:1'],
+            'siteId' => ['nullable', 'integer', 'min:1'],
+            'triggerId' => ['nullable', 'integer', 'min:1'],
+            'triggerHandle' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $trigger = TriggerSelector::forManualRun($pipeline, $validated);
 
         if ($trigger === null) {
             return $this->failure($request, 'Pipeline has no manual trigger.');
         }
 
         $trigger->setRelation('pipeline', $pipeline);
-
-        $validated = $request->validate([
-            'entryId' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        $rawEntryId = $validated['entryId'] ?? null;
-        $entryId = $rawEntryId !== null ? (int) $rawEntryId : null;
-        $run = $dispatcher->dispatch($trigger, $entryId);
+        $entryId = FieldValueCast::positiveInt($validated['entryId'] ?? null);
+        $siteId = FieldValueCast::positiveInt($validated['siteId'] ?? null);
+        $run = $dispatcher->dispatch($trigger, $entryId, siteId: $siteId);
 
         if ($run === null) {
             return $this->failure($request, $this->blockedMessage($pipeline));

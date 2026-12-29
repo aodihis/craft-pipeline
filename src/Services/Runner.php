@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Enums\DryRunMode;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Events\RunFailed;
 use aodihis\craftpipeline\Events\StepExecuted;
@@ -39,17 +40,19 @@ final class Runner
         ?Run $resumeFrom = null,
         ?int $siteId = null,
     ): Run {
-        $previous = Chain::fromContext();
-        $chain = $previous?->next() ?? Chain::start($run?->chainId);
+        $chain = Chain::fromContext()?->next() ?? Chain::start($run?->chainId);
         $started = $this->startRun($trigger, $chain, $entryId, $run, $siteId);
 
-        return $this->execute($trigger, $started, $chain, $previous, $resumeFrom);
+        return $this->execute($trigger, $started, $chain, $resumeFrom);
     }
 
-    public function dryRun(Trigger $trigger, ?int $entryId = null, ?int $siteId = null): Run
-    {
-        $previous = Chain::fromContext();
-        $chain = $previous?->next() ?? Chain::start(null);
+    public function dryRun(
+        Trigger $trigger,
+        ?int $entryId = null,
+        ?int $siteId = null,
+        DryRunMode $mode = DryRunMode::Live,
+    ): Run {
+        $chain = Chain::fromContext()?->next() ?? Chain::start(null);
 
         $started = $trigger
             ->pipeline
@@ -65,12 +68,18 @@ final class Runner
                 'startedAt' => now(),
             ]);
 
-        return $this->execute($trigger, $started, $chain, $previous);
+        return $this->execute($trigger, $started, $chain, mode: $mode);
     }
 
-    private function execute(Trigger $trigger, Run $run, Chain $chain, ?Chain $previous, ?Run $resumeFrom = null): Run
-    {
+    private function execute(
+        Trigger $trigger,
+        Run $run,
+        Chain $chain,
+        ?Run $resumeFrom = null,
+        DryRunMode $mode = DryRunMode::Live,
+    ): Run {
         $pipeline = $trigger->pipeline;
+        $previous = Chain::fromContext();
         $entry = $run->entryId !== null ? CraftLookup::runEntry($run->entryId, $run->siteId) : null;
 
         $context = new RunContext(
@@ -80,6 +89,8 @@ final class Runner
             $run->startedAt,
             $run->dryRun,
         )->withTriggerHandle($trigger->handle);
+
+        $context->skipAi = $mode === DryRunMode::SkipAi;
 
         $chain->writeToContext();
 

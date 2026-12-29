@@ -131,7 +131,7 @@ Old runs are pruned after a configurable number of days.
 
 Failed runs aren't retried automatically in v1, because a retry could repeat a write or an email. Operators can trigger a manual retry from a run's detail page (either retrying all steps or resuming from the failed step), which queues a new `Run` record. See [product 0009](product/0009-manual-run-retries.md).
 
-**Dry run** executes a pipeline without entry writes, asset saves, email or HTTP requests, and shows what would have happened. Agent steps still call the model and cost tokens.
+**Dry run** executes a pipeline without entry writes, asset saves, email or HTTP requests, and shows what would have happened. Dry runs and manual runs accept an optional trigger selection, entry ID and site ID; dry runs also support skipping live AI text calls (`skipAi` / `aiMode: "skip"`) to preview rendered prompts without spending tokens.
 
 ## Control panel
 

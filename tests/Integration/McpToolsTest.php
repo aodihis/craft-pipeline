@@ -583,3 +583,44 @@ it('serializes empty MCP settings as JSON objects and exposes valid MCP tool sch
 
     expect($updated['pipeline']['name'])->toBe('Renamed with nulls');
 });
+
+it('supports triggerHandle, siteId, and aiMode=skip on pipeline_dry_run', function (): void {
+    set_mcp_enabled(true);
+    act_as_mcp_user(create_mcp_admin('mcp-dryrun-admin'));
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'MCP Preview Flow',
+        'enabled' => false,
+        'steps' => [
+            ['handle' => 'ai', 'type' => 'agent', 'settings' => ['prompt' => 'From {{ second_trigger.type }}']],
+        ],
+    ]);
+
+    $pipeline->triggers()->create(['handle' => 'first_trigger', 'type' => TriggerType::EntrySaved]);
+    $pipeline->triggers()->create(['handle' => 'second_trigger', 'type' => TriggerType::Manual]);
+
+    $result = call_mcp_tool('pipeline_dry_run', [
+        'id' => $pipeline->id,
+        'options' => [
+            'triggerHandle' => 'second_trigger',
+            'siteId' => 1,
+            'aiMode' => 'skip',
+        ],
+    ]);
+
+    expect($result['run']['status'])
+        ->toBe('succeeded')
+        ->and($result['run']['steps'][0]['output'])
+        ->toMatchArray([
+            'dryRun' => true,
+            'skippedAi' => true,
+            'prompt' => 'From manual',
+        ]);
+
+    $missing = app(McpTools::class)->call('pipeline_dry_run', [
+        'id' => $pipeline->id,
+        'options' => ['triggerHandle' => 'missing_handle'],
+    ]);
+
+    expect($missing)->toContain('Trigger not found: missing_handle.');
+});

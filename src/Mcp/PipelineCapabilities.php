@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Mcp;
 
+use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\NodeDefinition;
+use aodihis\craftpipeline\Data\TriggerSelector;
+use aodihis\craftpipeline\Enums\DryRunMode;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
@@ -93,6 +96,28 @@ final readonly class PipelineCapabilities
         ...self::STEPS_SCHEMA,
         'type' => ['array', 'null'],
         'description' => 'Complete replacement list of ordered steps. Omit or pass null to keep the current steps unchanged. When provided, this replaces the entire step list—call pipeline_get first and include every unchanged step with its previous handle, type, and full settings object, modifying only what needs to change.',
+    ];
+
+    private const array DRY_RUN_OPTIONS_SCHEMA = [
+        'type' => 'object',
+        'description' => 'Optional dry-run controls for multi-trigger or multi-site pipelines and AI preview mode.',
+        'properties' => [
+            'siteId' => [
+                'type' => 'integer',
+                'minimum' => 1,
+                'description' => 'Optional Craft site ID used when loading the triggering entry on multi-site installs.',
+            ],
+            'triggerHandle' => [
+                'type' => 'string',
+                'description' => 'Optional trigger handle to execute when a pipeline has multiple triggers. Defaults to the first trigger.',
+            ],
+            'aiMode' => [
+                'type' => 'string',
+                'enum' => ['live', 'skip'],
+                'description' => 'Whether AI text steps call the live provider ("live", default) or return rendered prompt previews without spending tokens ("skip").',
+            ],
+        ],
+        'additionalProperties' => false,
     ];
 
     public function __construct(
@@ -310,10 +335,13 @@ final readonly class PipelineCapabilities
         return ['deleted' => true, 'id' => $deletedId, 'uid' => $deletedUid];
     }
 
-    /** @return array{run: array<string, mixed>} */
+    /**
+     * @param array{siteId?: int|null, triggerHandle?: string|null, aiMode?: string|null} $options
+     * @return array{run: array<string, mixed>}
+     */
     #[McpTool(
         name: 'pipeline_dry_run',
-        description: 'Use after creating or updating a pipeline—or when debugging—to test execution safely without entry writes, asset saves, emails, or HTTP requests (AI text steps still call the configured provider) and inspect per-step inputs, outputs, and errors.',
+        description: 'Use after creating or updating a pipeline—or when debugging—to test execution safely without entry writes, asset saves, emails, or HTTP requests (AI text steps call the configured provider unless options.aiMode is "skip") and inspect per-step inputs, outputs, and errors.',
         annotations: new ToolAnnotations(destructiveHint: false),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
@@ -333,16 +361,20 @@ final readonly class PipelineCapabilities
             description: 'Optional Craft entry ID to supply as the trigger payload ({{ <trigger_handle>.data.entry }}). Pass an existing entry ID when testing entry-triggered pipelines or steps that reference the triggering entry.',
         )]
         ?int $entryId = null,
+        #[Schema(definition: self::DRY_RUN_OPTIONS_SCHEMA)]
+        array $options = [],
     ): array {
         $pipeline = $this->findPipeline($id, $uid);
-        $trigger = $pipeline->triggers->first();
 
-        if ($trigger === null) {
-            throw new ToolCallException('Pipeline has no triggers.');
+        try {
+            $trigger = TriggerSelector::requireForDryRun($pipeline, $options);
+        } catch (InvalidArgumentException $exception) {
+            throw new ToolCallException($exception->getMessage(), previous: $exception);
         }
 
+        $siteId = FieldValueCast::positiveInt($options['siteId'] ?? null);
         $trigger->setRelation('pipeline', $pipeline);
-        $run = $this->runner->dryRun($trigger, $entryId);
+        $run = $this->runner->dryRun($trigger, $entryId, $siteId, DryRunMode::fromInput($options));
         $run->setRelation('pipeline', $pipeline);
         $run->setRelation('trigger', $trigger);
         $run->load(['steps' => static fn($query) => $query->orderBy('position')->orderBy('id')]);

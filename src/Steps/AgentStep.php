@@ -39,8 +39,24 @@ final class AgentStep extends BaseStep
 
     public function run(RunContext $context, array $settings): array
     {
-        $prompt = $this->renderPrompt($settings['prompt'] ?? null, $context);
-        $instructions = $this->renderInstructions($settings['instructions'] ?? null, $context);
+        $prompt = trim($this->renderTemplate($settings['prompt'] ?? null, $context));
+
+        if ($prompt === '') {
+            throw new InvalidArgumentException('Agent prompt cannot be empty.');
+        }
+
+        $instructions = $this->renderTemplate($settings['instructions'] ?? null, $context);
+
+        if ($context->skipAi) {
+            return [
+                'dryRun' => true,
+                'skippedAi' => true,
+                'prompt' => $prompt,
+                'instructions' => $instructions,
+                'text' => '',
+            ];
+        }
+
         $schema = AgentSchema::parse($settings['schema'] ?? null);
         $jsonMode = ($settings['outputFormat'] ?? null) === 'json';
 
@@ -58,11 +74,8 @@ final class AgentStep extends BaseStep
             return ['text' => $response->text, ...$schema->validate($response->structured)];
         }
 
-        if ($jsonMode) {
-            $instructions = trim($instructions . "\n\n" . self::JSON_INSTRUCTION);
-        }
-
-        $response = new AnonymousAgent($instructions, [], [])->prompt($prompt, provider: $provider, model: $model);
+        $effective = $jsonMode ? trim($instructions . "\n\n" . self::JSON_INSTRUCTION) : $instructions;
+        $response = new AnonymousAgent($effective, [], [])->prompt($prompt, provider: $provider, model: $model);
         $context->recordTokens($response->usage->totalTokens());
 
         return (
@@ -72,18 +85,7 @@ final class AgentStep extends BaseStep
         );
     }
 
-    private function renderPrompt(mixed $template, RunContext $context): string
-    {
-        $rendered = is_string($template) ? trim($this->twig->render($template, $context)) : '';
-
-        if ($rendered === '') {
-            throw new InvalidArgumentException('Agent prompt cannot be empty.');
-        }
-
-        return $rendered;
-    }
-
-    private function renderInstructions(mixed $template, RunContext $context): string
+    private function renderTemplate(mixed $template, RunContext $context): string
     {
         return is_string($template) ? $this->twig->render($template, $context) : '';
     }
