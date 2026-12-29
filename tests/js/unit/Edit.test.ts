@@ -119,6 +119,7 @@ describe("Edit page", () => {
       "Find entries",
       "Create entry",
       "Update entry",
+      "Delete entry",
     ]);
 
     await wrapper.get(".search").setValue("zzz");

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\FieldValueCast;
+use CraftCms\Cms\Element\Element;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\Field\Contracts\FieldInterface;
@@ -25,13 +26,22 @@ final class FieldNormalizer
      */
     public function forEntry(Entry $entry, array $values): array
     {
-        return $this->normalizeMap($this->customFields($entry), $values);
+        return $this->forElement($entry, $values);
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    public function forElement(Element $element, array $values): array
+    {
+        return $this->normalizeMap($this->customFields($element), $values);
     }
 
     /**
      * @return list<FieldInterface>
      */
-    private function customFields(Entry|EntryType $owner): array
+    private function customFields(Element|EntryType $owner): array
     {
         try {
             return $owner->getFieldLayout()?->getCustomFields() ?? [];

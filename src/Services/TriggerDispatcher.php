@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\Chain;
+use aodihis\craftpipeline\Data\RunTriggerPayload;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
 use Carbon\CarbonInterface;
+use CraftCms\Cms\Asset\Elements\Asset;
 use CraftCms\Cms\Entry\Elements\Entry;
 use Illuminate\Container\Attributes\Scoped;
 
@@ -54,6 +56,21 @@ final class TriggerDispatcher
         }
 
         $this->dispatchMatchingTypes([TriggerType::EntryRemoved], $entry);
+    }
+
+    public function forAssetSaved(Asset $asset): void
+    {
+        if (RunTriggerPayload::shouldIgnoreAsset($asset)) {
+            return;
+        }
+
+        foreach ($this->pipelines->enabledFor(TriggerType::AssetSaved) as $trigger) {
+            if (!RunTriggerPayload::matchesAssetVolume($trigger, $asset)) {
+                continue;
+            }
+
+            $this->dispatch($trigger, siteId: $asset->siteId, triggerData: ['assetId' => $asset->id]);
+        }
     }
 
     /** @param array<string, mixed> $triggerData */

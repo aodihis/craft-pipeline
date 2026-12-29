@@ -10,6 +10,7 @@ use aodihis\craftpipeline\Listeners\AddMcpInstructions;
 use aodihis\craftpipeline\Listeners\FilterMcpCapabilities;
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
+use aodihis\craftpipeline\Listeners\RegisterEntryActions;
 use aodihis\craftpipeline\Listeners\SendPipelinePausedAlert;
 use aodihis\craftpipeline\Listeners\SendRunFailedAlert;
 use aodihis\craftpipeline\Mcp\PipelineCapabilities;
@@ -22,15 +23,18 @@ use aodihis\craftpipeline\Steps\AgentStep;
 use aodihis\craftpipeline\Steps\AiImageStep;
 use aodihis\craftpipeline\Steps\ContinueIfStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
+use aodihis\craftpipeline\Steps\DeleteEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
 use aodihis\craftpipeline\Steps\HttpRequestStep;
 use aodihis\craftpipeline\Steps\LoopEndStep;
 use aodihis\craftpipeline\Steps\LoopStartStep;
 use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
+use aodihis\craftpipeline\Steps\UpdateAssetStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Cp\Data\NavItem;
+use CraftCms\Cms\Element\Events\ElementActionsResolving;
 use CraftCms\Cms\Element\Events\ElementDeleted;
 use CraftCms\Cms\Element\Events\ElementSaved;
 use CraftCms\Cms\Mcp\CapabilityRegistry;
@@ -70,6 +74,7 @@ class Plugin extends BasePlugin
     protected array $events = [
         ElementSaved::class => HandleEntrySaved::class,
         ElementDeleted::class => HandleEntryDeleted::class,
+        ElementActionsResolving::class => RegisterEntryActions::class,
         DiscoveringCapability::class => FilterMcpCapabilities::class,
         CollectingAdminInstructions::class => AddMcpInstructions::class,
         RunFailed::class => SendRunFailedAlert::class,
@@ -87,6 +92,8 @@ class Plugin extends BasePlugin
                 FindEntriesStep::class,
                 CreateEntryStep::class,
                 UpdateEntryStep::class,
+                DeleteEntryStep::class,
+                UpdateAssetStep::class,
                 AgentStep::class,
                 AiImageStep::class,
                 HttpRequestStep::class,

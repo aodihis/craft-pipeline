@@ -28,8 +28,9 @@ A **pipeline** has one or more triggers and an ordered list of steps. A **run** 
 | Entry created | `ElementSaved`, first save only                     | sections, entry types, sites |
 | Entry saved   | `ElementSaved`                                      | sections, entry types, sites, changed fields |
 | Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
+| Asset saved   | `ElementSaved` for Craft assets                     | volumes                      |
 | Schedule      | Laravel scheduler                                   | date and time, repeat interval, or cron expression |
-| Manual        | "Run now" button                                    | entry (optional)             |
+| Manual        | "Run now" button or Entries index bulk action       | entry (optional)             |
 
 The schedule needs the Laravel scheduler's cron entry on the server.
 
@@ -47,7 +48,9 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | Find entries | Queries by section, type and criteria, with a required limit      |
 | Create entry | Writes mapped fields to a new entry                               |
 | Update entry | Writes mapped fields to an existing entry                         |
-| Agent        | Sends a prompt through `laravel/ai` and returns structured output |
+| Delete entry | Soft-deletes (trashes) or permanently deletes an existing entry   |
+| Update asset | Updates an existing Craft asset's title, alt text and fields      |
+| Agent        | Sends a prompt (and optional Craft asset attachments) through `laravel/ai` and returns structured output |
 | AI image     | Generates an image through `laravel/ai` and saves it as a Craft asset in a chosen volume and optional folder, with configurable filename and format |
 | Transform    | Builds a text or parsed JSON value with sandboxed Twig            |
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
@@ -101,6 +104,8 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` for bulk updates) |
+| Delete entry | `entryId`, `hardDelete`, `deleted` |
+| Update asset | `assetId`, `title`, `alt`, `filename`, `url` |
 | Agent        | `text`, `json` (in JSON mode), and declared schema fields |
 | AI image     | `assetId`, `filename`, `volume`, `folder`, `url` |
 | HTTP request | `status`, `body`     |

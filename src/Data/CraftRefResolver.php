@@ -35,6 +35,7 @@ final class CraftRefResolver
             'section' => CraftLookup::section($value)?->id,
             'entryType' => CraftLookup::entryType($value)?->id,
             'site' => self::site($value)?->id,
+            'volume' => self::volume($value)?->id,
             'user' => self::user($value)?->id,
             default => null,
         };

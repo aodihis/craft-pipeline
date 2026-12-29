@@ -15,7 +15,13 @@ import type {
   SectionOption,
 } from "../components/EntryStepModal.vue";
 
-type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
+type TriggerType =
+  | "entryCreated"
+  | "entrySaved"
+  | "entryRemoved"
+  | "assetSaved"
+  | "schedule"
+  | "manual";
 
 type ScheduleFrequency = "once" | "hourly" | "daily" | "weekly" | "monthly" | "cron";
 
@@ -23,6 +29,7 @@ interface TriggerSettings {
   sections: number[];
   entryTypes: number[];
   sites: number[];
+  volumes: number[];
   changedFields: string[];
   frequency: ScheduleFrequency;
   runAt: string;
@@ -182,6 +189,7 @@ const triggers: TriggerDefinition[] = [
   { value: "entryCreated", label: "Entry created", icon: "bolt" },
   { value: "entrySaved", label: "Entry saved", icon: "bolt" },
   { value: "entryRemoved", label: "Entry removed", icon: "trash" },
+  { value: "assetSaved", label: "Asset saved", icon: "image" },
   { value: "schedule", label: "Schedule", icon: "clock" },
   { value: "manual", label: "Manual", icon: "hand" },
 ];
@@ -248,6 +256,20 @@ const stepTypes: StepType[] = [
     about: "Change an existing entry",
   },
   {
+    type: "deleteEntry",
+    label: "Delete entry",
+    icon: "trash",
+    group: "Entries",
+    about: "Trash or delete an entry",
+  },
+  {
+    type: "updateAsset",
+    label: "Update asset",
+    icon: "image",
+    group: "Entries",
+    about: "Update asset title, alt text, or fields",
+  },
+  {
     type: "agent",
     label: "AI text",
     icon: "robot",
@@ -286,6 +308,8 @@ const outputsByType: Record<string, string[]> = {
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
   updateEntry: ["entryId", "draftId"],
+  deleteEntry: ["entryId", "hardDelete", "deleted"],
+  updateAsset: ["assetId", "title", "alt", "filename", "url"],
   agent: ["text"],
   aiImage: ["assetId", "filename", "volume", "folder", "url"],
   httpRequest: ["status", "body"],
@@ -338,6 +362,48 @@ const fieldsByType: Record<string, Field[]> = {
   findEntries: [],
   createEntry: [],
   updateEntry: [],
+  deleteEntry: [
+    {
+      key: "entry",
+      label: "Entry ID",
+      optional: true,
+      editor: "template",
+      help: "Entry ID or Twig expression. Leave blank to target the triggering entry.",
+    },
+    {
+      key: "hardDelete",
+      label: "Deletion mode",
+      plain: true,
+      optional: true,
+      options: [
+        { value: "", label: "Soft delete (trash)" },
+        { value: "1", label: "Permanent delete" },
+      ],
+    },
+  ],
+  updateAsset: [
+    {
+      key: "asset",
+      label: "Asset ID",
+      optional: true,
+      editor: "template",
+      help: "Asset ID or Twig expression. Leave blank on Asset saved triggers to update the triggering asset.",
+    },
+    {
+      key: "title",
+      label: "Title",
+      optional: true,
+      editor: "template",
+      help: "Optional Twig template for the asset title.",
+    },
+    {
+      key: "alt",
+      label: "Alt text",
+      optional: true,
+      editor: "template",
+      help: "Optional Twig template for the asset alt text.",
+    },
+  ],
   agent: [],
   aiImage: [],
   httpRequest: [],
@@ -402,6 +468,8 @@ function defaultTriggerHandle(type: TriggerType): string {
       return "entry_saved";
     case "entryRemoved":
       return "entry_removed";
+    case "assetSaved":
+      return "asset_saved";
     case "schedule":
       return "schedule";
     case "manual":
@@ -442,6 +510,7 @@ function createTrigger(
       sections: [...(settings?.sections ?? [])],
       entryTypes: [...(settings?.entryTypes ?? [])],
       sites: [...(settings?.sites ?? [])],
+      volumes: [...(settings?.volumes ?? [])],
       changedFields: [...(settings?.changedFields ?? [])],
       frequency: settings?.frequency ?? "once",
       runAt: settings?.runAt ?? "",
@@ -944,6 +1013,21 @@ const dataGroups = computed<DataGroup[]>(() => {
   const triggerGroups: DataGroup[] = pipeline.triggers.map((trigger) => {
     const basePaths = [`${trigger.handle}.type`, `${trigger.handle}.time`];
 
+    if (trigger.type === "assetSaved") {
+      return {
+        label: `Trigger (${trigger.handle})`,
+        paths: [
+          ...basePaths,
+          `${trigger.handle}.data.asset.id`,
+          `${trigger.handle}.data.asset.filename`,
+          `${trigger.handle}.data.asset.title`,
+          `${trigger.handle}.data.asset.alt`,
+          `${trigger.handle}.data.asset.url`,
+          `${trigger.handle}.data.asset.mimeType`,
+        ],
+      };
+    }
+
     if (!isEntryTrigger(trigger.type)) {
       return {
         label: `Trigger (${trigger.handle})`,
@@ -1084,6 +1168,12 @@ function triggerSummary(trigger: Trigger): string {
     return "Run now";
   }
 
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, props.volumes)
+      : "All volumes";
+  }
+
   if (isEntryTrigger(trigger.type)) {
     if (trigger.settings.sections.length === 0) {
       return "Select a section";
@@ -1158,6 +1248,12 @@ function triggerStatus(trigger: Trigger): "ok" | "setup" | "error" {
     return "error";
   }
 
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, props.volumes)
+      : "All volumes";
+  }
+
   if (isEntryTrigger(trigger.type)) {
     return trigger.settings.sections.length > 0 ? "ok" : "setup";
   }
@@ -1218,6 +1314,14 @@ function toggleId(list: number[], id: number): void {
  */
 function clearSites(trigger: Trigger, event: Event): void {
   trigger.settings.sites = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Clears the volume filter so an Asset saved trigger matches all volumes.
+ */
+function clearVolumes(trigger: Trigger, event: Event): void {
+  trigger.settings.volumes = [];
   (event.target as HTMLInputElement).checked = true;
 }
 
@@ -2348,6 +2452,12 @@ function setTriggerChangedFields(trigger: Trigger, raw: string): void {
  * Serializes a trigger's settings to only the fields relevant to its type.
  */
 function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, props.volumes)
+      : "All volumes";
+  }
+
   if (isEntryTrigger(trigger.type)) {
     const payload: Record<string, unknown> = {
       sections: [...trigger.settings.sections],
@@ -2360,6 +2470,12 @@ function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
     }
 
     return payload;
+  }
+
+  if (trigger.type === "assetSaved") {
+    return {
+      volumes: [...trigger.settings.volumes],
+    };
   }
 
   if (trigger.type === "schedule") {
@@ -3168,6 +3284,32 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                       )
                     "
                   />
+                </craft-field>
+              </template>
+              <template v-else-if="selectedTrigger.type === 'assetSaved'">
+                <craft-field
+                  v-if="props.volumes.length > 0"
+                  label="Volumes"
+                  help-text="Leave on All to match assets saved in any volume."
+                >
+                  <div slot="input" class="checklist">
+                    <label class="choice">
+                      <input
+                        type="checkbox"
+                        :checked="selectedTrigger.settings.volumes.length === 0"
+                        @change="clearVolumes(selectedTrigger, $event)"
+                      />
+                      All volumes
+                    </label>
+                    <label v-for="volume in props.volumes" :key="volume.id" class="choice">
+                      <input
+                        type="checkbox"
+                        :checked="selectedTrigger.settings.volumes.includes(volume.id)"
+                        @change="toggleId(selectedTrigger.settings.volumes, volume.id)"
+                      />
+                      {{ volume.name }}
+                    </label>
+                  </div>
                 </craft-field>
               </template>
               <template v-else-if="selectedTrigger.type === 'schedule'">

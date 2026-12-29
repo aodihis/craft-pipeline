@@ -167,4 +167,24 @@ describe("AgentStepModal", () => {
     await wrapper.get(".agent-modal-cancel").trigger("click");
     expect(wrapper.emitted("close")).toHaveLength(1);
   });
+
+  it("inserts data tokens into attachments and emits attachments when set", async () => {
+    const wrapper = mount(AgentStepModal, {
+      props: {
+        open: true,
+        settings: { prompt: "Describe image" },
+        ai,
+        dataGroups: [{ label: "Trigger (asset_saved)", paths: ["asset_saved.data.asset.id"] }],
+      },
+    });
+
+    await wrapper.get(".agent-attachments-input").trigger("focus");
+    await wrapper.get(".agent-data-token").trigger("click");
+    await wrapper.get(".agent-modal-apply").trigger("click");
+
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+      prompt: "Describe image",
+      attachments: "{{ asset_saved.data.asset.id }}",
+    });
+  });
 });

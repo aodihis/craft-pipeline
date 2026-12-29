@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Data\RunTriggerPayload;
 use aodihis\craftpipeline\Enums\DryRunMode;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Events\RunFailed;
@@ -92,7 +93,7 @@ final class Runner
         )->withTriggerHandle($trigger->handle);
 
         $context->skipAi = $mode === DryRunMode::SkipAi;
-        $context->triggerData = $run->triggerPayload;
+        $context->triggerData = RunTriggerPayload::hydrate($run);
 
         $chain->writeToContext();
 

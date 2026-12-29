@@ -47,8 +47,8 @@ final readonly class PipelineCapabilities
                 ],
                 'type' => [
                     'type' => 'string',
-                    'enum' => ['entryCreated', 'entrySaved', 'entryRemoved', 'schedule', 'manual'],
-                    'description' => 'Trigger type: entryCreated (first save of a new entry), entrySaved (any save), entryRemoved (deleted or disabled), schedule (timer or cron), or manual (on-demand).',
+                    'enum' => ['entryCreated', 'entrySaved', 'entryRemoved', 'assetSaved', 'schedule', 'manual'],
+                    'description' => 'Trigger type: entryCreated (first save of a new entry), entrySaved (any save), entryRemoved (deleted or disabled), assetSaved (asset uploaded or saved), schedule (timer or cron), or manual (on-demand).',
                 ],
                 'settings' => [
                     'type' => 'object',

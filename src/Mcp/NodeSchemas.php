@@ -41,6 +41,15 @@ final class NodeSchemas
     ];
 
     /** @var array<string, array<string, mixed>> */
+    private const array ASSET_TRIGGER_SETTINGS = [
+        'volumes' => [
+            'type' => 'integer[]',
+            'required' => false,
+            'description' => 'Craft asset volume IDs from volumes[].id. Omit or pass [] to match all volumes.',
+        ],
+    ];
+
+    /** @var array<string, array<string, mixed>> */
     private const array SCHEDULE_TRIGGER_SETTINGS = [
         'frequency' => [
             'type' => 'string',
@@ -259,6 +268,51 @@ final class NodeSchemas
             ],
             'outputs' => ['entryId', 'draftId', 'entryIds', 'draftIds', 'count', 'results'],
         ],
+        'deleteEntry' => [
+            'settings' => [
+                'entry' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Target entry ID or Twig template resolving to an entry ID. Omit to target the triggering entry.',
+                ],
+                'siteId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Optional Craft site ID.',
+                ],
+                'hardDelete' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false (soft-delete/trash). Set true to permanently delete.',
+                ],
+            ],
+            'outputs' => ['entryId', 'hardDelete', 'deleted'],
+        ],
+        'updateAsset' => [
+            'settings' => [
+                'asset' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Target asset ID or Twig template resolving to an asset ID. Omit on assetSaved triggers to target the triggering asset.',
+                ],
+                'title' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the asset title.',
+                ],
+                'alt' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the asset alt text.',
+                ],
+                'fields' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Optional map of asset custom field handle to Twig-rendered value.',
+                ],
+            ],
+            'outputs' => ['assetId', 'title', 'alt', 'filename', 'url'],
+        ],
         'agent' => [
             'settings' => [
                 'prompt' => [
@@ -270,6 +324,11 @@ final class NodeSchemas
                     'type' => 'string',
                     'required' => false,
                     'description' => 'Optional Twig template sent as system instructions.',
+                ],
+                'attachments' => [
+                    'type' => 'string|integer[]',
+                    'required' => false,
+                    'description' => 'Optional Craft asset ID, comma-separated IDs, array of IDs, or Twig expression (e.g. "{{ asset_saved.data.asset.id }}") attached as multimodal image/document inputs (up to 5 files, 10 MiB each).',
                 ],
                 'provider' => [
                     'type' => 'string',
@@ -423,12 +482,14 @@ final class NodeSchemas
             'settings' => match ($type) {
                 TriggerType::EntryCreated, TriggerType::EntryRemoved => self::ENTRY_TRIGGER_SETTINGS,
                 TriggerType::EntrySaved => self::ENTRY_SAVED_TRIGGER_SETTINGS,
+                TriggerType::AssetSaved => self::ASSET_TRIGGER_SETTINGS,
                 TriggerType::Schedule => self::SCHEDULE_TRIGGER_SETTINGS,
                 TriggerType::Manual => (object) [],
             },
             'outputs' => match ($type) {
                 TriggerType::Schedule => [],
                 TriggerType::EntrySaved => ['entry', 'changedFields'],
+                TriggerType::AssetSaved => ['asset'],
                 default => ['entry'],
             },
         ];
