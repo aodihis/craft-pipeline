@@ -2093,4 +2093,41 @@ describe("Edit page", () => {
       }),
     );
   });
+
+  it("edits step-level runIf conditions, preserves them across modal saves, and flags broken refs", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        pipeline: {
+          id: 7,
+          name: "Conditional",
+          enabled: true,
+          triggers: [{ id: 1, handle: "manual", type: "manual", settings: {} }],
+          steps: [
+            {
+              handle: "ai",
+              type: "agent",
+              settings: { prompt: "hi", runIf: "future_step.data.ok" },
+            },
+            { handle: "future_step", type: "transform", settings: { value: "x" } },
+          ],
+        },
+      },
+    });
+
+    await wrapper.findAll(".node:not(.trigger)")[0].trigger("click");
+    expect(wrapper.get(".inspector .problem").text()).toContain("Reads future_step");
+
+    const input = wrapper.get(".run-if-input");
+    (input.element as HTMLInputElement).value = "manual.type == 'manual'";
+    await input.trigger("input");
+    expect(wrapper.find(".inspector .problem").exists()).toBe(false);
+
+    await wrapper.get(".configure-agent-step").trigger("click");
+    await wrapper.get(".agent-modal-apply").trigger("click");
+    expect((wrapper.get(".run-if-input").element as HTMLInputElement).value).toBe(
+      "manual.type == 'manual'",
+    );
+  });
 });

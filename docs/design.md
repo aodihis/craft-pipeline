@@ -55,6 +55,8 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 
 Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps, and when omitted the entry is saved with no author.
 
+Any step (except `loopEnd` and `continueIf`) also accepts an optional `runIf` sandboxed Twig condition: when `runIf` evaluates to `false`, that step is recorded as `skipped` (`{ skipped: true }`) and the pipeline continues to later steps (allowing lightweight conditional / if-else steps without branching the canvas).
+
 Find entries returns a list. An entry write step can take that list as its target, or a Loop start / Loop end pair can repeat any sequence of steps over a list or range (for example `find_entries.data.entries` or `1..5`), capped by a max-iterations limit (default 100). Nested loops are not allowed.
 
 ### HTTP request

@@ -65,6 +65,13 @@ final class NodeSchemas
         ],
     ];
 
+    /** @var array<string, mixed> */
+    private const array RUN_IF_SETTING = [
+        'type' => 'string',
+        'required' => false,
+        'description' => 'Optional sandboxed Twig condition (without {{ }}). When false, this step is skipped (output: { skipped: true }) and later steps continue.',
+    ];
+
     /** @var array<string, array{settings: array<string, array<string, mixed>>, outputs: list<string>}> */
     private const array BUILT_IN_STEPS = [
         'continueIf' => [
@@ -433,15 +440,23 @@ final class NodeSchemas
     {
         if (array_key_exists($type, self::BUILT_IN_STEPS)) {
             $step = self::BUILT_IN_STEPS[$type];
+            $settings = $step['settings'];
+
+            if ($type !== 'loopEnd' && $type !== 'continueIf') {
+                $settings['runIf'] = self::RUN_IF_SETTING;
+            }
 
             return [
-                'settings' => $step['settings'] !== [] ? $step['settings'] : (object) [],
+                'settings' => $settings !== [] ? $settings : (object) [],
                 'outputs' => $step['outputs'],
             ];
         }
 
+        $settings = self::customStepSettings($customDefinition);
+        $settings['runIf'] = self::RUN_IF_SETTING;
+
         return [
-            'settings' => self::customStepSettings($customDefinition),
+            'settings' => $settings,
             'outputs' => $customDefinition['outputs'] ?? [],
         ];
     }
@@ -469,10 +484,10 @@ final class NodeSchemas
      * }|null $customDefinition
      * @return array<string, array<string, mixed>>|object
      */
-    private static function customStepSettings(?array $customDefinition): array|object
+    private static function customStepSettings(?array $customDefinition): array
     {
         if ($customDefinition === null || $customDefinition['fields'] === []) {
-            return (object) [];
+            return [];
         }
 
         $settings = [];

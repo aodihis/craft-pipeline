@@ -1,5 +1,15 @@
 # Flow Control
 
+## Step-Level `Run if` Condition
+
+Any step (except **Continue if** and **Loop end**) accepts an optional **Run if** sandboxed Twig condition in its side drawer (`settings.runIf`).
+
+- When left blank, the step always runs.
+- When set and evaluated to `false`, **only that step is skipped** (recorded with status `skipped` and output `{{ <handle>.data.skipped }}` equal to `true`) and the rest of the pipeline continues.
+- To build a lightweight **if / else** pair, set `runIf` on the first step (e.g. `entry_saved.data.entry.featured`) and set `runIf` on the fallback step to `first_step.data.skipped ?? false`.
+
+---
+
 ## Continue if
 
 Evaluates a sandboxed Twig expression. If the expression evaluates to `false`:

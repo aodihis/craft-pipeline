@@ -1837,14 +1837,41 @@ function httpHeadersSummary(step: Step): string {
 }
 
 /**
- * Applies configured settings from HttpRequestModal to the selected step.
+ * Replaces the selected step's settings while preserving any step-level runIf condition.
  */
-function applyHttpRequestStep(settings: Record<string, unknown>): void {
+function assignStepSettings(settings: Record<string, unknown>): void {
   if (!selectedStep.value) {
     return;
   }
 
-  selectedStep.value.settings = settings;
+  const runIf = selectedStep.value.settings.runIf;
+
+  selectedStep.value.settings =
+    typeof runIf === "string" && runIf.trim() !== "" ? { ...settings, runIf } : settings;
+}
+
+/**
+ * Updates or clears the optional step-level runIf Twig condition.
+ */
+function setRunIf(value: string): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  if (value.trim() === "") {
+    delete selectedStep.value.settings.runIf;
+
+    return;
+  }
+
+  selectedStep.value.settings.runIf = value;
+}
+
+/**
+ * Applies configured settings from HttpRequestModal to the selected step.
+ */
+function applyHttpRequestStep(settings: Record<string, unknown>): void {
+  assignStepSettings(settings);
   httpModalOpen.value = false;
 }
 
@@ -1877,11 +1904,7 @@ function aiImageFilenameSummary(step: Step): string {
  * Applies configured settings from AiImageStepModal to the selected step.
  */
 function applyAiImageStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   aiImageModalOpen.value = false;
 }
 
@@ -1889,11 +1912,7 @@ function applyAiImageStep(settings: Record<string, unknown>): void {
  * Applies configured settings from AgentStepModal to the selected step.
  */
 function applyAgentStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   agentModalOpen.value = false;
 }
 
@@ -1901,11 +1920,7 @@ function applyAgentStep(settings: Record<string, unknown>): void {
  * Applies configured settings from FindEntriesModal to the selected step.
  */
 function applyFindEntriesStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   findModalOpen.value = false;
 }
 
@@ -1913,11 +1928,7 @@ function applyFindEntriesStep(settings: Record<string, unknown>): void {
  * Applies the configured settings from EntryStepModal to the selected step.
  */
 function applyEntryStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   entryModalOpen.value = false;
 }
 
@@ -1952,7 +1963,12 @@ function applyFieldEditor(): void {
     return;
   }
 
-  selectedStep.value.settings[editorField.value.key] = editorDraft.value;
+  if (editorField.value.key === "runIf") {
+    setRunIf(editorDraft.value);
+  } else {
+    selectedStep.value.settings[editorField.value.key] = editorDraft.value;
+  }
+
   editorField.value = null;
 }
 
@@ -2026,6 +2042,7 @@ function brokenRefs(step: Step, index: number): string[] {
 
     const isExpression =
       key === "criteriaTwig" ||
+      key === "runIf" ||
       fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
 
     return extractStepRefs(value, isExpression);
@@ -3574,6 +3591,38 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                         key: field.key,
                         label: field.label,
                         editor: field.editor,
+                      })
+                    "
+                  >
+                    Open editor
+                  </button>
+                </div>
+              </div>
+              <div
+                v-if="selectedStep.type !== 'loopEnd' && selectedStep.type !== 'continueIf'"
+                class="setting"
+              >
+                <craft-field
+                  label="Run if (optional)"
+                  help-text="Sandboxed Twig condition. Leave blank to always run; when false, this step is skipped and later steps continue."
+                >
+                  <craft-input
+                    slot="input"
+                    class="run-if-input"
+                    :value.prop="stringSetting(selectedStep, 'runIf')"
+                    placeholder="e.g. entry_saved.data.entry.status == 'live'"
+                    @input="setRunIf(($event.target as HTMLInputElement).value)"
+                  />
+                </craft-field>
+                <div class="setting-actions">
+                  <button
+                    type="button"
+                    class="open-editor"
+                    @click="
+                      openFieldEditor({
+                        key: 'runIf',
+                        label: 'Run if',
+                        editor: 'expression',
                       })
                     "
                   >
