@@ -19,6 +19,17 @@ class Run extends BaseModel
 {
     use HasUid;
 
+    /** @var array<string, mixed> */
+    public array $triggerPayload = [];
+
+    /** @param array<string, mixed> $payload */
+    public function withTriggerPayload(array $payload): self
+    {
+        $this->triggerPayload = $payload;
+
+        return $this;
+    }
+
     #[Override]
     protected $table = Table::RUNS;
 

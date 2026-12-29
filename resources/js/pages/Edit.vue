@@ -23,6 +23,7 @@ interface TriggerSettings {
   sections: number[];
   entryTypes: number[];
   sites: number[];
+  changedFields: string[];
   frequency: ScheduleFrequency;
   runAt: string;
   time: string;
@@ -441,6 +442,7 @@ function createTrigger(
       sections: [...(settings?.sections ?? [])],
       entryTypes: [...(settings?.entryTypes ?? [])],
       sites: [...(settings?.sites ?? [])],
+      changedFields: [...(settings?.changedFields ?? [])],
       frequency: settings?.frequency ?? "once",
       runAt: settings?.runAt ?? "",
       time: settings?.time ?? "09:00",
@@ -974,6 +976,7 @@ const dataGroups = computed<DataGroup[]>(() => {
         `${trigger.handle}.data.entry.slug`,
         `${trigger.handle}.data.entry.url`,
         `${trigger.handle}.data.entry.status`,
+        ...(trigger.type === "entrySaved" ? [`${trigger.handle}.data.changedFields`] : []),
         ...customFieldHandles.map((fieldHandle) => `${trigger.handle}.data.entry.${fieldHandle}`),
       ],
     };
@@ -2332,15 +2335,31 @@ function endDrag(): void {
 }
 
 /**
+ * Parses comma-separated changed-field handles for an Entry saved trigger.
+ */
+function setTriggerChangedFields(trigger: Trigger, raw: string): void {
+  trigger.settings.changedFields = raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+/**
  * Serializes a trigger's settings to only the fields relevant to its type.
  */
 function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
   if (isEntryTrigger(trigger.type)) {
-    return {
+    const payload: Record<string, unknown> = {
       sections: [...trigger.settings.sections],
       entryTypes: [...trigger.settings.entryTypes],
       sites: [...trigger.settings.sites],
     };
+
+    if (trigger.type === "entrySaved" && trigger.settings.changedFields.length > 0) {
+      payload.changedFields = [...trigger.settings.changedFields];
+    }
+
+    return payload;
   }
 
   if (trigger.type === "schedule") {
@@ -3131,6 +3150,24 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                       {{ site.name }}
                     </label>
                   </div>
+                </craft-field>
+                <craft-field
+                  v-if="selectedTrigger.type === 'entrySaved'"
+                  label="Changed fields (optional)"
+                  help-text="Comma-separated attribute or field handles (e.g. title, summary). Only runs when at least one changed."
+                >
+                  <craft-input
+                    slot="input"
+                    class="changed-fields-input"
+                    :value.prop="selectedTrigger.settings.changedFields.join(', ')"
+                    placeholder="e.g. title, summary"
+                    @input="
+                      setTriggerChangedFields(
+                        selectedTrigger,
+                        ($event.target as HTMLInputElement).value,
+                      )
+                    "
+                  />
                 </craft-field>
               </template>
               <template v-else-if="selectedTrigger.type === 'schedule'">

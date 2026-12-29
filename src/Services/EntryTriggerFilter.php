@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Services;
 
+use aodihis\craftpipeline\Data\ChangedFields;
 use aodihis\craftpipeline\Models\Trigger;
 use CraftCms\Cms\Element\ElementHelper;
 use CraftCms\Cms\Entry\Elements\Entry;
@@ -38,6 +39,12 @@ final class EntryTriggerFilter
         return $entry->getEnabledForSite() === false && $entry->isAttributeDirty('enabledForSite');
     }
 
+    /** @return list<string> */
+    public function changedFields(Entry $entry): array
+    {
+        return ChangedFields::of($entry);
+    }
+
     public function matches(Trigger $trigger, Entry $entry): bool
     {
         $settings = $trigger->settings ?? [];
@@ -54,7 +61,7 @@ final class EntryTriggerFilter
             }
         }
 
-        return true;
+        return ChangedFields::matchesTrigger($trigger, $entry);
     }
 
     private function matchesId(mixed $allowed, ?int $actual): bool

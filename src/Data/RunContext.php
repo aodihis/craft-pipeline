@@ -33,6 +33,9 @@ final class RunContext
     /** @var array{iterations: int, skipped: int}|null */
     public ?array $loopResult = null;
 
+    /** @var array<string, mixed> */
+    public array $triggerData = [];
+
     public bool $skipAi = false;
 
     private ?string $triggerHandle = null;
@@ -86,6 +89,7 @@ final class RunContext
         $clone->loopResult = $this->loopResult;
         $clone->stopped = $this->stopped;
         $clone->skipAi = $this->skipAi;
+        $clone->triggerData = $this->triggerData;
         $clone->stepTokens = $this->stepTokens;
 
         return $clone;
@@ -132,6 +136,7 @@ final class RunContext
                 'time' => $this->triggeredAt,
                 'data' => [
                     'entry' => $this->entry,
+                    ...$this->triggerData,
                 ],
             ],
         ];

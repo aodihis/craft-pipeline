@@ -12,6 +12,11 @@ use aodihis\craftpipeline\Tests\Support\RecordingStep;
 use CraftCms\Cms\Element\Enums\PropagationMethod;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Field\PlainText;
+use CraftCms\Cms\FieldLayout\FieldLayout;
+use CraftCms\Cms\FieldLayout\FieldLayoutTab;
+use CraftCms\Cms\FieldLayout\LayoutElements\CustomField;
+use CraftCms\Cms\FieldLayout\LayoutElements\Entries\EntryTitleField;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
 use CraftCms\Cms\Section\Enums\SectionType;
@@ -19,6 +24,7 @@ use CraftCms\Cms\Site\Data\Site;
 use CraftCms\Cms\Support\Facades\Drafts;
 use CraftCms\Cms\Support\Facades\Elements;
 use CraftCms\Cms\Support\Facades\EntryTypes;
+use CraftCms\Cms\Support\Facades\Fields;
 use CraftCms\Cms\Support\Facades\Revisions;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
@@ -347,4 +353,113 @@ it('loads the triggering secondary site entry on multi-site saves and ignores pe
     Elements::deleteElement($trashed, true);
 
     expect($removed->runs()->count())->toBe(1);
+});
+
+it('filters entrySaved triggers by changedFields and exposes changedFields to steps', function (): void {
+    $summaryField = new PlainText(['name' => 'Summary', 'handle' => 'dirtySummary']);
+    Fields::saveField($summaryField);
+
+    $layout = new FieldLayout(['type' => Entry::class]);
+    $layout->setTabs([
+        new FieldLayoutTab([
+            'layout' => $layout,
+            'name' => 'Content',
+            'elements' => [new EntryTitleField(), new CustomField($summaryField)],
+        ]),
+    ]);
+
+    $type = new EntryType(['name' => 'Dirty Article', 'handle' => 'dirtyArticle']);
+    $type->setFieldLayout($layout);
+    EntryTypes::saveEntryType($type);
+
+    $siteId = Sites::getPrimarySite()->id;
+
+    $section = new Section([
+        'name' => 'Dirty Check',
+        'handle' => 'dirtyCheck',
+        'type' => SectionType::Channel,
+        'siteSettings' => [
+            $siteId => new SectionSiteSettings([
+                'siteId' => $siteId,
+                'enabledByDefault' => true,
+                'hasUrls' => false,
+            ]),
+        ],
+    ]);
+
+    $section->setEntryTypes([$type]);
+    Sections::saveSection($section);
+
+    $titleWatcher = Pipeline::query()->create([
+        'name' => 'Watch title changes',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'capture',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ entry_saved.data.changedFields|join(",") }}'],
+            ],
+        ],
+    ]);
+
+    $titleWatcher
+        ->triggers()
+        ->create([
+            'type' => TriggerType::EntrySaved,
+            'settings' => ['sections' => [$section->id], 'changedFields' => ['title']],
+        ]);
+
+    $summaryWatcher = Pipeline::query()->create([
+        'name' => 'Watch summary changes',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'capture',
+                'type' => 'transform',
+                'settings' => ['value' => '{{ entry_saved.data.changedFields|join(",") }}'],
+            ],
+        ],
+    ]);
+
+    $summaryWatcher
+        ->triggers()
+        ->create([
+            'type' => TriggerType::EntrySaved,
+            'settings' => ['sections' => [$section->id], 'changedFields' => ['dirtySummary']],
+        ]);
+
+    $entry = new Entry();
+    $entry->sectionId = $section->id;
+    $entry->typeId = $type->id;
+    $entry->title = 'Initial Title';
+    $entry->setFieldValue('dirtySummary', 'Initial summary');
+    Elements::saveElement($entry);
+
+    expect($titleWatcher->runs()->count())->toBe(1)->and($summaryWatcher->runs()->count())->toBe(1);
+
+    $fresh = Entry::find()->id($entry->id)->one();
+    $fresh->title = 'New Title Only';
+    Elements::saveElement($fresh);
+
+    $latestTitleStep = $titleWatcher->runs()->latest('id')->firstOrFail()->steps()->firstOrFail();
+
+    expect($titleWatcher->runs()->count())
+        ->toBe(2)
+        ->and($summaryWatcher->runs()->count())
+        ->toBe(1)
+        ->and($latestTitleStep->output['data'])
+        ->toContain('title');
+
+    $fresh2 = Entry::find()->id($entry->id)->one();
+    $fresh2->setFieldValue('dirtySummary', 'Updated summary only');
+    Elements::saveElement($fresh2);
+
+    $latestSummaryStep = $summaryWatcher->runs()->latest('id')->firstOrFail()->steps()->firstOrFail();
+
+    expect($titleWatcher->runs()->count())
+        ->toBe(2)
+        ->and($summaryWatcher->runs()->count())
+        ->toBe(2)
+        ->and($latestSummaryStep->output['data'])
+        ->toContain('dirtySummary');
 });

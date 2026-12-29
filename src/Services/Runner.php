@@ -92,6 +92,7 @@ final class Runner
         )->withTriggerHandle($trigger->handle);
 
         $context->skipAi = $mode === DryRunMode::SkipAi;
+        $context->triggerData = $run->triggerPayload;
 
         $chain->writeToContext();
 

@@ -391,6 +391,7 @@ describe("Edit page", () => {
       "{{ entry_saved.data.entry.slug }}",
       "{{ entry_saved.data.entry.url }}",
       "{{ entry_saved.data.entry.status }}",
+      "{{ entry_saved.data.changedFields }}",
     ]);
   });
 
@@ -1865,11 +1866,11 @@ describe("Edit page", () => {
 
     expect(wrapper.get(".trigger .kind").text()).toBe("entry_saved");
 
-    await enter(wrapper.get(".inspector craft-input"), "loop");
+    await enter(wrapper.get('.inspector craft-field[label="Handle"] craft-input'), "loop");
     expect(wrapper.get(".problem").text()).toContain("reserved");
     expect(wrapper.get(".trigger .status").classes()).toContain("is-error");
 
-    await enter(wrapper.get(".inspector craft-input"), "blog_saved");
+    await enter(wrapper.get('.inspector craft-field[label="Handle"] craft-input'), "blog_saved");
     expect(wrapper.find(".problem").exists()).toBe(false);
 
     await wrapper.get(".add-trigger").trigger("click");
@@ -2129,5 +2130,46 @@ describe("Edit page", () => {
     expect((wrapper.get(".run-if-input").element as HTMLInputElement).value).toBe(
       "manual.type == 'manual'",
     );
+  });
+
+  it("serializes changedFields on entrySaved triggers and includes changedFields in Insert data", async () => {
+    const putSpy = vi.spyOn(router, "put").mockImplementation(() => {});
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        saveUrl: "/admin/pipeline/7",
+        pipeline: {
+          id: 7,
+          name: "Watch Fields",
+          enabled: true,
+          triggers: [
+            { id: 1, handle: "entry_saved", type: "entrySaved", settings: { sections: [1] } },
+          ],
+          steps: [],
+        },
+      },
+    });
+
+    await wrapper.get(".node.trigger").trigger("click");
+    const input = wrapper.get(".changed-fields-input");
+    (input.element as HTMLInputElement).value = "title, summary";
+    await input.trigger("input");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(putSpy).toHaveBeenCalledWith(
+      "/admin/pipeline/7",
+      expect.objectContaining({
+        triggers: [
+          expect.objectContaining({
+            settings: expect.objectContaining({ changedFields: ["title", "summary"] }),
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+    putSpy.mockRestore();
   });
 });

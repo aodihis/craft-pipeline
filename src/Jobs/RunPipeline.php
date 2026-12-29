@@ -22,6 +22,9 @@ final class RunPipeline extends Job
 {
     public int $tries = 1;
 
+    /** @var array<string, mixed> */
+    public array $triggerData = [];
+
     public function __construct(
         public readonly int $triggerId,
         public readonly ?int $entryId = null,
@@ -36,6 +39,14 @@ final class RunPipeline extends Job
         if ($queueName !== '') {
             $this->queue = $queueName;
         }
+    }
+
+    /** @param array<string, mixed> $triggerData */
+    public function withTriggerData(array $triggerData): self
+    {
+        $this->triggerData = $triggerData;
+
+        return $this;
     }
 
     public function handle(Runner $runner): void
@@ -74,6 +85,8 @@ final class RunPipeline extends Job
                 return;
             }
         }
+
+        $run?->withTriggerPayload($this->triggerData);
 
         $runner->run($trigger, $this->entryId, $run, $resumeFrom, $this->siteId ?? $run?->siteId);
     }

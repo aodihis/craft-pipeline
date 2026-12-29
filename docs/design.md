@@ -26,7 +26,7 @@ A **pipeline** has one or more triggers and an ordered list of steps. A **run** 
 | Trigger       | Source                                              | Settings                     |
 | :------------ | :-------------------------------------------------- | :--------------------------- |
 | Entry created | `ElementSaved`, first save only                     | sections, entry types, sites |
-| Entry saved   | `ElementSaved`                                      | sections, entry types, sites |
+| Entry saved   | `ElementSaved`                                      | sections, entry types, sites, changed fields |
 | Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
 | Schedule      | Laravel scheduler                                   | date and time, repeat interval, or cron expression |
 | Manual        | "Run now" button                                    | entry (optional)             |
@@ -86,7 +86,7 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 
 Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
-- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, e.g. `{{ entry_saved.data.entry.title }}`)
+- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, plus `data.changedFields` on `entrySaved`, e.g. `{{ entry_saved.data.entry.title }}`)
 - `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`; for Transform steps, directly `data`, e.g. `{{ transform.data }}` or `{{ transform.data.title }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 

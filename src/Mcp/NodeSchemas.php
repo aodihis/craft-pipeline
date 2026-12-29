@@ -31,6 +31,16 @@ final class NodeSchemas
     ];
 
     /** @var array<string, array<string, mixed>> */
+    private const array ENTRY_SAVED_TRIGGER_SETTINGS = [
+        ...self::ENTRY_TRIGGER_SETTINGS,
+        'changedFields' => [
+            'type' => 'string[]',
+            'required' => false,
+            'description' => 'Optional list of Craft entry attribute or custom field handles (e.g. ["title", "summary"]). When non-empty, only fires if at least one listed field changed on save.',
+        ],
+    ];
+
+    /** @var array<string, array<string, mixed>> */
     private const array SCHEDULE_TRIGGER_SETTINGS = [
         'frequency' => [
             'type' => 'string',
@@ -411,14 +421,16 @@ final class NodeSchemas
     {
         return [
             'settings' => match ($type) {
-                TriggerType::EntryCreated,
-                TriggerType::EntrySaved,
-                TriggerType::EntryRemoved,
-                    => self::ENTRY_TRIGGER_SETTINGS,
+                TriggerType::EntryCreated, TriggerType::EntryRemoved => self::ENTRY_TRIGGER_SETTINGS,
+                TriggerType::EntrySaved => self::ENTRY_SAVED_TRIGGER_SETTINGS,
                 TriggerType::Schedule => self::SCHEDULE_TRIGGER_SETTINGS,
                 TriggerType::Manual => (object) [],
             },
-            'outputs' => $type === TriggerType::Schedule ? [] : ['entry'],
+            'outputs' => match ($type) {
+                TriggerType::Schedule => [],
+                TriggerType::EntrySaved => ['entry', 'changedFields'],
+                default => ['entry'],
+            },
         ];
     }
 
