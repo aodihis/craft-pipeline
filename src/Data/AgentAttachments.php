@@ -21,6 +21,27 @@ final class AgentAttachments
     private const int MAX_BYTES = 10_485_760;
 
     /**
+     * @param list<File> $attachments
+     * @return array<string, mixed>
+     */
+    public static function skipAiOutput(string $prompt, string $instructions, array $attachments): array
+    {
+        $output = [
+            'dryRun' => true,
+            'skippedAi' => true,
+            'prompt' => $prompt,
+            'instructions' => $instructions,
+            'text' => '',
+        ];
+
+        if ($attachments !== []) {
+            $output['attachments'] = count($attachments);
+        }
+
+        return $output;
+    }
+
+    /**
      * @param array<string, mixed> $settings
      * @return list<File>
      */
@@ -67,9 +88,9 @@ final class AgentAttachments
 
     private static function toFile(Asset $asset): File
     {
-        $contents = $asset->getContents();
+        $contents = (int) $asset->size > self::MAX_BYTES ? null : $asset->getContents();
 
-        if (strlen($contents) > self::MAX_BYTES) {
+        if ($contents === null || strlen($contents) > self::MAX_BYTES) {
             throw new InvalidArgumentException("Attachment \"{$asset->filename}\" exceeds the 10 MiB limit.");
         }
 

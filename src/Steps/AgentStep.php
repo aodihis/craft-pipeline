@@ -50,14 +50,7 @@ final class AgentStep extends BaseStep
         $attachments = AgentAttachments::resolve($settings, $context, $this->twig);
 
         if ($context->skipAi) {
-            return [
-                'dryRun' => true,
-                'skippedAi' => true,
-                'prompt' => $prompt,
-                'instructions' => $instructions,
-                'attachments' => count($attachments),
-                'text' => '',
-            ];
+            return AgentAttachments::skipAiOutput($prompt, $instructions, $attachments);
         }
 
         $schema = AgentSchema::parse($settings['schema'] ?? null);
