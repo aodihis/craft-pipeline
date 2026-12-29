@@ -117,7 +117,7 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pipe_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
 
-Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. The cost is that they aren't versioned in git or deployed between environments.
+Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. Pipelines can be duplicated in place or moved between environments using portable JSON export/import, which maps sections, entry types, sites, volumes and authors by handle and imports new pipelines disabled.
 
 Old runs are pruned after a configurable number of days.
 
@@ -135,8 +135,8 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 
 ## Control panel
 
-- Pipeline list: enabled state, last run, pause/resume, and a play button to queue a live run for pipelines with a manual trigger
-- Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer. The action menu offers Pause or Resume and Dry run for saved pipelines, and Run now when the pipeline has a manual trigger. Paused pipelines show a banner with the reason and a Resume button.
+- Pipeline list: enabled state, last run, pause/resume, a play button to queue a live run for pipelines with a manual trigger, and a JSON import form
+- Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer. The action menu offers Pause or Resume, Duplicate, Export JSON, and Dry run for saved pipelines, and Run now when the pipeline has a manual trigger. Paused pipelines show a banner with the reason and a Resume button.
   - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected). Schedule triggers take a date and time, a repeat interval, or a cron expression.
   - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
   - The canvas fills the page and scrolls inside itself. Drag empty space to pan it, or its bottom corner to resize it.
@@ -145,7 +145,7 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
 - Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, live step-by-step progress while queued or running, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
 - Settings: loop-safety limits, run retention, queue name (`queueName`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
-- Routes: `pipeline` (list), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/status` (live status poll), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
+- Routes: `pipeline` (list), `pipeline/import` (JSON import), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/{id}/duplicate`, `pipeline/{id}/export`, `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/status` (live status poll), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
 
 ## Craft MCP and AI assistant
 

@@ -1992,4 +1992,27 @@ describe("Edit page", () => {
     vi.unstubAllGlobals();
     confirmSpy.mockRestore();
   });
+
+  it("exposes Duplicate and Export JSON actions for saved pipelines", async () => {
+    const postSpy = vi.spyOn(router, "post").mockImplementation(() => {});
+
+    const unsaved = mount(Edit, { props });
+    expect(unsaved.find(".duplicate-pipeline").exists()).toBe(false);
+    expect(unsaved.find(".export-pipeline").exists()).toBe(false);
+
+    const saved = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        duplicateUrl: "/admin/pipeline/7/duplicate",
+        exportUrl: "/admin/pipeline/7/export",
+      },
+    });
+
+    expect(saved.get(".export-pipeline").attributes("href")).toBe("/admin/pipeline/7/export");
+
+    await saved.get(".duplicate-pipeline").trigger("click");
+    expect(postSpy).toHaveBeenCalledExactlyOnceWith("/admin/pipeline/7/duplicate");
+    postSpy.mockRestore();
+  });
 });

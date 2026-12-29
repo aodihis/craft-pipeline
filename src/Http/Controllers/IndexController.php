@@ -13,7 +13,11 @@ use CraftCms\Cms\Support\Html;
 use CraftCms\Cms\Support\Url;
 use CraftCms\Cms\Ui\Enums\CreateActionPosition;
 use CraftCms\Cms\Ui\Nodes\Table as UiTable;
+use CraftCms\Cms\Ui\Nodes\TemplateContent;
 use CraftCms\Cms\Ui\Ui;
+use CraftCms\Cms\View\TemplateMode;
+
+use function CraftCms\Cms\template;
 
 /**
  * Renders the pipelines index table.
@@ -64,10 +68,19 @@ final class IndexController
             ->createActionPosition(CreateActionPosition::Header)
             ->deletable();
 
+        $importHtml = template(
+            'pipeline/pipelines/import',
+            ['importUrl' => Url::cpUrl('pipeline/import')],
+            templateMode: TemplateMode::Cp,
+        );
+
         return new CpScreenResponse()
             ->title('Pipelines')
             ->selectedSubnavItem('pipelines')
-            ->ui(Ui::make([$table]));
+            ->ui(Ui::make([
+                $table,
+                TemplateContent::make('pipeline-import', $importHtml)->trusted(),
+            ]));
     }
 
     private static function statusBadge(Pipeline $pipeline): string

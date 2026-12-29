@@ -134,6 +134,8 @@ const props = withDefaults(
     indexUrl: string;
     saveUrl?: string;
     deleteUrl?: string | null;
+    duplicateUrl?: string | null;
+    exportUrl?: string | null;
     pauseUrl?: string | null;
     resumeUrl?: string | null;
     runUrl?: string | null;
@@ -154,6 +156,8 @@ const props = withDefaults(
   {
     saveUrl: "",
     deleteUrl: null,
+    duplicateUrl: null,
+    exportUrl: null,
     pauseUrl: null,
     resumeUrl: null,
     runUrl: null,
@@ -2373,6 +2377,17 @@ function savePipeline(): void {
 }
 
 /**
+ * Duplicates the current pipeline as a disabled copy.
+ */
+function duplicatePipeline(): void {
+  if (!props.duplicateUrl) {
+    return;
+  }
+
+  router.post(props.duplicateUrl);
+}
+
+/**
  * Deletes the current pipeline.
  */
 function deletePipeline(): void {
@@ -2640,6 +2655,22 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                   @click="togglePause('pause')"
                 >
                   Pause
+                </craft-action-item>
+                <craft-action-item
+                  v-if="duplicateUrl"
+                  icon="copy"
+                  class="duplicate-pipeline"
+                  @click="duplicatePipeline"
+                >
+                  Duplicate
+                </craft-action-item>
+                <craft-action-item
+                  v-if="exportUrl"
+                  :href="exportUrl"
+                  icon="download"
+                  class="export-pipeline"
+                >
+                  Export JSON
                 </craft-action-item>
                 <craft-action-item :href="indexUrl" icon="xmark" class="cancel-pipeline">
                   Cancel

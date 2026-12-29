@@ -39,4 +39,10 @@ For saved pipelines, the action menu in the editor header lets you:
 - **Pause / Resume:** temporarily stop a pipeline from firing on triggers. Paused pipelines display a banner showing the reason (including automatic pauses from [loop safety](../safety/loop-safety.md)) and a **Resume** button.
 - **Dry run:** preview execution without writing entries, saving assets, sending emails, or sending HTTP requests. See [Dry Run](dry-run.md).
 - **Run now:** queue an immediate live run when the pipeline includes a **Manual** trigger (also available as a play button on the pipeline index).
+- **Duplicate:** create a disabled copy of the pipeline so you can iterate safely before enabling it.
+- **Export JSON:** download a portable `.pipeline.json` file that replaces environment-specific IDs (sections, entry types, sites, volumes, and authors) with handles and redacts literal HTTP secrets (environment variable references like `$API_TOKEN` are preserved).
 - **Delete:** permanently remove the pipeline.
+
+## Importing a Pipeline
+
+From the **Pipelines** index page, expand **Import pipeline JSON** and upload a `.pipeline.json` file. Pipeline resolves section, entry type, site, volume, and author handles on the target site and creates the imported pipeline **disabled** so you can review and dry-run it before turning it on.
