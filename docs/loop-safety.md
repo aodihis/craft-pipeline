@@ -46,7 +46,7 @@ If a third party calls back into Craft after a request, the save arrives in a ne
 | Breaker          | Reaching a cap, or repeated failures, pauses the pipeline and records why |
 | Schedule overlap | A scheduled run is skipped while the previous one is active               |
 
-A paused pipeline stays paused until someone turns it back on.
+A paused pipeline stays paused until someone turns it back on. Automatic pauses dispatch `Events\PipelinePaused` (`automatic: true`) and live failures dispatch `Events\RunFailed`; when `alertEmails` is configured in settings, Pipeline sends an email alert on automatic pauses (and optionally on every failed live run when `notifyOnRunFailure` is enabled).
 
 ## Tests required before release
 

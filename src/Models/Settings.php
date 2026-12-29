@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Models;
 
+use aodihis\craftpipeline\Models\Concerns\HasAlertSettings;
 use aodihis\craftpipeline\Plugin;
+use Closure;
 use CraftCms\Cms\Plugin\PluginSettings;
 use Override;
 
@@ -13,6 +15,8 @@ use Override;
  */
 final class Settings extends PluginSettings
 {
+    use HasAlertSettings;
+
     public int $runsPerHour = 60;
 
     public int $tokensPerDay = 100_000;
@@ -40,7 +44,7 @@ final class Settings extends PluginSettings
         return $settings instanceof self ? $settings : new self();
     }
 
-    /** @return array<string, list<string>> */
+    /** @return array<string, list<string|Closure>> */
     #[Override]
     public function getRules(): array
     {
@@ -55,6 +59,7 @@ final class Settings extends PluginSettings
             'queueName' => ['nullable', 'string', 'max:255'],
             'enableMcp' => ['boolean'],
             'allowPrivateUrls' => ['boolean'],
+            ...self::alertRules(),
         ];
     }
 }

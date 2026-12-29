@@ -9,6 +9,7 @@ use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Events\RunFailed;
 use aodihis\craftpipeline\Events\StepExecuted;
 use aodihis\craftpipeline\Events\StepExecuting;
 use aodihis\craftpipeline\Models\Run;
@@ -107,6 +108,7 @@ final class Runner
             $run->update(['status' => RunStatus::Failed, 'error' => $exception->getMessage(), 'finishedAt' => now()]);
 
             if (!$run->dryRun) {
+                event(new RunFailed($pipeline, $run, $exception->getMessage()));
                 $this->breaker->recordFailure($pipeline);
             }
         } finally {

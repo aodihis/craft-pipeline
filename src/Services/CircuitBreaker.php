@@ -6,6 +6,7 @@ namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Database\Table;
 use aodihis\craftpipeline\Enums\RunStatus;
+use aodihis\craftpipeline\Events\PipelinePaused;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Settings;
 use Illuminate\Container\Attributes\Scoped;
@@ -45,7 +46,7 @@ final class CircuitBreaker
             return;
         }
 
-        $this->pause($pipeline, "Paused after {$maxFailures} consecutive failures.");
+        $this->trip($pipeline, "Paused after {$maxFailures} consecutive failures.");
     }
 
     public function pause(Pipeline $pipeline, string $reason = 'Paused manually.'): void
@@ -54,6 +55,8 @@ final class CircuitBreaker
             'pausedAt' => now(),
             'pausedReason' => $reason,
         ]);
+
+        event(new PipelinePaused($pipeline, $reason, automatic: false));
     }
 
     public function resume(Pipeline $pipeline): void
@@ -62,6 +65,16 @@ final class CircuitBreaker
             'pausedAt' => null,
             'pausedReason' => null,
         ]);
+    }
+
+    private function trip(Pipeline $pipeline, string $reason): void
+    {
+        $pipeline->update([
+            'pausedAt' => now(),
+            'pausedReason' => $reason,
+        ]);
+
+        event(new PipelinePaused($pipeline, $reason, automatic: true));
     }
 
     private function exceedsRunCap(Pipeline $pipeline): bool
@@ -78,7 +91,7 @@ final class CircuitBreaker
             return false;
         }
 
-        $this->pause($pipeline, "Run cap reached ({$limit}/hour).");
+        $this->trip($pipeline, "Run cap reached ({$limit}/hour).");
 
         return true;
     }
@@ -101,7 +114,7 @@ final class CircuitBreaker
             return false;
         }
 
-        $this->pause($pipeline, "Token cap reached ({$limit}/day).");
+        $this->trip($pipeline, "Token cap reached ({$limit}/day).");
 
         return true;
     }

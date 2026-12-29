@@ -51,6 +51,9 @@ it('validates settings rules and rejects invalid bounds', function (
     'custom queue name accepted' => [['queueName' => 'pipeline'], true, []],
     'blank queue name accepted' => [['queueName' => ''], true, []],
     'too long queue name rejected' => [['queueName' => str_repeat('a', times: 256)], false, ['queueName']],
+    'valid comma alert emails accepted' => [['alertEmails' => 'ops@example.com, dev@example.com'], true, []],
+    'env alert emails accepted' => [['alertEmails' => '$PIPELINE_ALERTS'], true, []],
+    'invalid alert email rejected' => [['alertEmails' => 'ops@example.com, not-an-email'], false, ['alertEmails']],
 ]);
 
 it('saves plugin settings and applies them to guards and loop steps', function (): void {

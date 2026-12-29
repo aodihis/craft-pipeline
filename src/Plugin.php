@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline;
 
+use aodihis\craftpipeline\Events\PipelinePaused;
+use aodihis\craftpipeline\Events\RunFailed;
 use aodihis\craftpipeline\Listeners\AddMcpInstructions;
 use aodihis\craftpipeline\Listeners\FilterMcpCapabilities;
 use aodihis\craftpipeline\Listeners\HandleEntryDeleted;
 use aodihis\craftpipeline\Listeners\HandleEntrySaved;
+use aodihis\craftpipeline\Listeners\SendPipelinePausedAlert;
+use aodihis\craftpipeline\Listeners\SendRunFailedAlert;
 use aodihis\craftpipeline\Mcp\PipelineCapabilities;
 use aodihis\craftpipeline\Mcp\RunCapabilities;
 use aodihis\craftpipeline\Models\Settings;
@@ -68,6 +72,8 @@ class Plugin extends BasePlugin
         ElementDeleted::class => HandleEntryDeleted::class,
         DiscoveringCapability::class => FilterMcpCapabilities::class,
         CollectingAdminInstructions::class => AddMcpInstructions::class,
+        RunFailed::class => SendRunFailedAlert::class,
+        PipelinePaused::class => SendPipelinePausedAlert::class,
     ];
 
     public function boot(): void
@@ -157,6 +163,15 @@ class Plugin extends BasePlugin
             ),
             Field::make('Queue name', Text::make('queueName')->placeholder(Cms::config()->queue->name))->instructions(
                 'Queue name for pipeline jobs. Leave blank to use Craft’s default queue. Supports environment variables (e.g. $PIPELINE_QUEUE).',
+            ),
+            Field::make(
+                'Alert email addresses',
+                Text::make('alertEmails')->placeholder('ops@example.com'),
+            )->instructions(
+                'Comma-separated emails notified when a pipeline is auto-paused by a circuit breaker. Leave blank to disable alerts. Supports environment variables (e.g. $PIPELINE_ALERTS).',
+            ),
+            Field::make('Notify on every failed run', Lightswitch::make('notifyOnRunFailure'))->instructions(
+                'Also email alert recipients whenever any live pipeline run fails, before the consecutive-failure breaker trips.',
             ),
             Field::make('Enable MCP and AI assistant tools', Lightswitch::make('enableMcp'))->instructions(
                 'Exposes Pipeline tools to Craft’s authenticated MCP server and AI assistant. Users still need the Manage pipelines or View runs permission.',
