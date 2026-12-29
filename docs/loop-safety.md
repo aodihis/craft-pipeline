@@ -25,10 +25,11 @@ A custom step that clears the context, or an outside system that saves the entry
 
 ## Save-time conflict guard
 
-Saving a pipeline rejects entry-write steps (`createEntry`, `updateEntry`, whether saving drafts or publishing) whose section, entry type and site overlap an entry trigger (`entryCreated`, `entrySaved`, or `entryRemoved` when disabling an entry):
+Saving a pipeline checks **publishing** entry-write steps (`createEntry`, `updateEntry` with `publish: true`) against entry triggers (`entryCreated`, `entrySaved`, or `entryRemoved` when disabling an entry) for directed cycles:
 
-- A pipeline cannot save a step that overlaps its own entry triggers.
-- An enabled pipeline cannot save a step that overlaps another enabled pipeline's entry triggers, or a trigger that overlaps another enabled pipeline's entry-write steps.
+- Draft-saving writes (`publish: false`, the default) cannot trigger entry events and are always allowed, enabling self-enrichment workflows that save drafts.
+- A pipeline cannot save a publishing step whose section, entry type and site overlap its own entry triggers (a self-loop).
+- An enabled pipeline cannot save triggers or publishing steps that form a directed cycle across enabled pipelines (e.g. A → B → A or A → B → C → A). Acyclic combinations (such as a manual pipeline that publishes entries alongside an entry-triggered pipeline that sends email) are allowed.
 
 ## Two-way sync
 

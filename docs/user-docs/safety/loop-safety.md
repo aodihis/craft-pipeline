@@ -21,10 +21,11 @@ When the run finishes, the chain context is cleared so unrelated later saves in 
 
 ## 3. Save-Time Conflict Guard
 
-When saving a pipeline, Pipeline checks for conflicting entry triggers and entry-write steps (`Create entry` and `Update entry`, whether saving drafts or publishing):
+When saving a pipeline, Pipeline checks **publishing** entry-write steps (`Create entry` and `Update entry` with **Publish** enabled) against entry triggers for directed cycles:
 
-- A pipeline cannot save an entry-write step whose section, entry type, and site overlap its own entry triggers.
-- An enabled pipeline cannot save a step that overlaps another enabled pipeline's entry triggers, or a trigger that overlaps another enabled pipeline's entry-write steps.
+- Draft writes (**Publish** off, the default) never fire entry triggers, so self-enrichment workflows (for example, saving an AI-generated summary to a draft on `Entry saved`) are allowed.
+- A pipeline cannot save a publishing step whose section, entry type, and site overlap its own entry triggers.
+- An enabled pipeline cannot form a directed cycle with other enabled pipelines (such as A → B → A or A → B → C → A). Non-cyclic combinations (for example, a manual pipeline that publishes entries alongside an `Entry saved` pipeline that sends an email) are allowed.
 
 ## 4. Runtime Limits & Circuit Breaker
 
