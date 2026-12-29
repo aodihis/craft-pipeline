@@ -30,7 +30,7 @@ Pipeline tools are never exposed on Craft's public (unauthenticated) MCP server.
 | `pipeline_create` | Write | Creates a new pipeline. Defaults to `enabled: false`. |
 | `pipeline_update` | Write | Updates a pipeline by `id`. Omitted top-level fields keep their current values; passing `triggers` or `steps` replaces the entire list, so include all unchanged items with their previous values. |
 | `pipeline_delete` | Write (destructive) | Permanently deletes a pipeline, its triggers, and its run history. |
-| `pipeline_dry_run` | Write | Executes a pipeline in dry-run mode and returns per-step results. |
+| `pipeline_dry_run` | Write | Executes a pipeline in dry-run mode and returns per-step results. Accepts optional `entryId` and `options` (`siteId`, `triggerHandle`, and `aiMode`: `"live"` or `"skip"`). |
 
 ### Run History (`pipeline:viewRuns`)
 

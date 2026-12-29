@@ -34,6 +34,12 @@ When a run fails, users with the **Manage pipelines** permission can retry it fr
 
 Each retry creates a new `Run` record so the original failure remains in the audit log.
 
+## Failure & Auto-Pause Notifications
+
+Configure **Alert email addresses** in [Plugin Settings](../get-started/configuration.md) to receive an email whenever a circuit breaker automatically pauses a pipeline (run cap, token cap, or consecutive failures). Enable **Notify on every failed run** if you also want an alert on each individual failed live run.
+
+Developers can also listen to `aodihis\craftpipeline\Events\RunFailed` and `aodihis\craftpipeline\Events\PipelinePaused` to integrate with Slack, PagerDuty, or custom monitoring.
+
 ## Pruning Old Runs
 
 Run logs can contain entry content and personal data. Configure **Prune runs after (days)** in [Plugin Settings](../get-started/configuration.md) (default: `30` days) to automatically clean up old runs.

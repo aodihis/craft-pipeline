@@ -8,11 +8,12 @@ use aodihis\craftpipeline\Data\EntryTriggerScope;
 use aodihis\craftpipeline\Data\EntryWriteScope;
 use aodihis\craftpipeline\Data\PipelineDefinition;
 use aodihis\craftpipeline\Data\SingleSectionGuard;
+use aodihis\craftpipeline\Data\TriggerCycleFinder;
 use aodihis\craftpipeline\Models\Pipeline;
 use Illuminate\Container\Attributes\Scoped;
 
 /**
- * Rejects pipelines whose entry-write steps overlap an entry trigger.
+ * Rejects pipelines whose publishing entry-write steps form a trigger cycle.
  */
 #[Scoped]
 final class TriggerConflictGuard
@@ -28,7 +29,7 @@ final class TriggerConflictGuard
 
         $triggers = EntryTriggerScope::fromArray($definition->triggers);
         $writes = EntryWriteScope::forSteps($definition->steps, $triggers);
-        $self = $this->firstOverlap($writes, $triggers);
+        $self = TriggerCycleFinder::firstOverlap($writes, $triggers);
 
         if ($self !== null) {
             return [
@@ -37,19 +38,19 @@ final class TriggerConflictGuard
             ];
         }
 
-        if (!$definition->enabled || $writes === [] && $triggers === []) {
+        if (!$definition->enabled || $writes === [] || $triggers === []) {
             return null;
         }
 
-        return $this->conflictWithEnabledPipelines($writes, $triggers, $ignorePipelineId);
+        $cycle = TriggerCycleFinder::findCycle($writes, $triggers, $this->enabledPipelineNodes($ignorePipelineId));
+
+        return $cycle !== null ? $this->formatCycle($cycle['step'], $cycle['names']) : null;
     }
 
     /**
-     * @param list<EntryWriteScope> $writes
-     * @param list<EntryTriggerScope> $triggers
-     * @return array{key: string, message: string}|null
+     * @return array<int, array{name: string, triggers: list<EntryTriggerScope>, writes: list<EntryWriteScope>}>
      */
-    private function conflictWithEnabledPipelines(array $writes, array $triggers, ?int $ignorePipelineId): ?array
+    private function enabledPipelineNodes(?int $ignorePipelineId): array
     {
         $others = Pipeline::query()
             ->where('enabled', true)
@@ -57,45 +58,44 @@ final class TriggerConflictGuard
             ->with('triggers')
             ->get();
 
+        $nodes = [];
+
         foreach ($others as $other) {
             $otherTriggers = EntryTriggerScope::fromPipeline($other);
-            $outgoing = $this->firstOverlap($writes, $otherTriggers);
+            $otherWrites = EntryWriteScope::forSteps($other->steps, $otherTriggers);
 
-            if ($outgoing !== null) {
-                return [
-                    'key' => 'steps.' . $outgoing[0]->stepIndex,
-                    'message' => "Infinite loop detected: step \"{$outgoing[0]->handle}\" can trigger pipeline \"{$other->name}\".",
-                ];
+            if ($otherTriggers === [] || $otherWrites === []) {
+                continue;
             }
 
-            $incoming = $this->firstOverlap(EntryWriteScope::forSteps($other->steps, $otherTriggers), $triggers);
-
-            if ($incoming !== null) {
-                return [
-                    'key' => 'triggers.' . $incoming[1]->index,
-                    'message' => "Infinite loop detected: trigger \"{$incoming[1]->type->value}\" can be triggered by step \"{$incoming[0]->handle}\" in pipeline \"{$other->name}\".",
-                ];
-            }
+            $nodes[(int) $other->id] = [
+                'name' => $other->name,
+                'triggers' => $otherTriggers,
+                'writes' => $otherWrites,
+            ];
         }
 
-        return null;
+        return $nodes;
     }
 
     /**
-     * @param list<EntryWriteScope> $writes
-     * @param list<EntryTriggerScope> $triggers
-     * @return array{0: EntryWriteScope, 1: EntryTriggerScope}|null
+     * @param list<string> $names
+     * @return array{key: string, message: string}
      */
-    private function firstOverlap(array $writes, array $triggers): ?array
+    private function formatCycle(EntryWriteScope $step, array $names): array
     {
-        foreach ($writes as $write) {
-            foreach ($triggers as $trigger) {
-                if ($write->overlaps($trigger)) {
-                    return [$write, $trigger];
-                }
-            }
+        if (count($names) === 1) {
+            return [
+                'key' => 'steps.' . $step->stepIndex,
+                'message' => "Infinite loop detected: step \"{$step->handle}\" creates a loop with pipeline \"{$names[0]}\".",
+            ];
         }
 
-        return null;
+        $chain = implode(' → ', array_map(static fn(string $name): string => "\"{$name}\"", $names));
+
+        return [
+            'key' => 'steps.' . $step->stepIndex,
+            'message' => "Infinite loop detected: step \"{$step->handle}\" creates a loop through pipelines {$chain}.",
+        ];
     }
 }

@@ -35,6 +35,10 @@ final readonly class EntryWriteScope
         foreach ($steps as $index => $step) {
             $settings = $step['settings'] ?? [];
 
+            if (!(bool) ($settings['publish'] ?? false)) {
+                continue;
+            }
+
             $scopes = match ($step['type']) {
                 CreateEntryStep::type() => [self::forCreate($index, $step['handle'], $settings)],
                 UpdateEntryStep::type() => self::forUpdate($index, $step['handle'], $settings, $ownTriggers),
@@ -104,18 +108,13 @@ final readonly class EntryWriteScope
      */
     private static function inheritsOwnTriggers(EntryStepTarget $target, array $settings, array $ownTriggers): bool
     {
-        $empty = static fn(mixed $value): bool => (
-            in_array($value, [null, '', []], strict: true)
-            || is_string($value)
-            && trim($value) === ''
-        );
+        $targets = [$target->sections, $target->entryTypes, $settings['entry'] ?? null, $settings['entries'] ?? null];
 
-        return (
-            $target->sections === []
-            && $target->entryTypes === []
-            && $ownTriggers !== []
-            && $empty($settings['entry'] ?? null)
-            && $empty($settings['entries'] ?? null)
-        );
+        return $ownTriggers !== [] && array_all($targets, self::isBlank(...));
+    }
+
+    private static function isBlank(mixed $value): bool
+    {
+        return is_string($value) ? trim($value) === '' : in_array($value, [null, []], strict: true);
     }
 }

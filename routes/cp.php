@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use aodihis\craftpipeline\Http\Controllers\DeletePipelineController;
 use aodihis\craftpipeline\Http\Controllers\DryRunController;
+use aodihis\craftpipeline\Http\Controllers\DuplicatePipelineController;
 use aodihis\craftpipeline\Http\Controllers\EditController;
+use aodihis\craftpipeline\Http\Controllers\ExportPipelineController;
+use aodihis\craftpipeline\Http\Controllers\ImportPipelineController;
 use aodihis\craftpipeline\Http\Controllers\IndexController;
 use aodihis\craftpipeline\Http\Controllers\PausePipelineController;
 use aodihis\craftpipeline\Http\Controllers\ResumePipelineController;
@@ -25,6 +28,8 @@ Route::middleware('can:' . Plugin::PERMISSION_MANAGE_PIPELINES)->group(static fu
 
     Route::post('pipeline', SavePipelineController::class)->name('pipeline.store');
 
+    Route::post('pipeline/import', ImportPipelineController::class)->name('pipeline.import');
+
     Route::get('pipeline/new', EditController::class)->name('pipeline.new');
 
     Route::get('pipeline/{id}', EditController::class)->whereNumber('id')->name('pipeline.edit');
@@ -32,6 +37,12 @@ Route::middleware('can:' . Plugin::PERMISSION_MANAGE_PIPELINES)->group(static fu
     Route::put('pipeline/{id}', SavePipelineController::class)->whereNumber('id')->name('pipeline.update');
 
     Route::delete('pipeline/{id}', DeletePipelineController::class)->whereNumber('id')->name('pipeline.delete');
+
+    Route::post('pipeline/{id}/duplicate', DuplicatePipelineController::class)
+        ->whereNumber('id')
+        ->name('pipeline.duplicate');
+
+    Route::get('pipeline/{id}/export', ExportPipelineController::class)->whereNumber('id')->name('pipeline.export');
 
     Route::post('pipeline/{id}/pause', PausePipelineController::class)->whereNumber('id')->name('pipeline.pause');
 

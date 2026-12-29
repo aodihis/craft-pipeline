@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Models\Trigger;
+use aodihis\craftpipeline\Services\AlertNotifier;
 use aodihis\craftpipeline\Services\Runner;
 use CraftCms\Cms\Queue\Job;
 use CraftCms\Cms\Support\Env;
@@ -83,14 +84,7 @@ final class RunPipeline extends Job
             return;
         }
 
-        Run::query()
-            ->where('id', $this->runId)
-            ->whereIn('status', [RunStatus::Queued->value, RunStatus::Running->value])
-            ->update([
-                'status' => RunStatus::Failed->value,
-                'error' => $exception?->getMessage() ?? 'Pipeline job failed.',
-                'finishedAt' => now(),
-            ]);
+        app(AlertNotifier::class)->markJobFailed($this->runId, $exception?->getMessage() ?? 'Pipeline job failed.');
     }
 
     #[Override]

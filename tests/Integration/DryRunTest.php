@@ -245,3 +245,62 @@ it('returns dry-run results as JSON from DryRunController and handles missing re
         expect($exception->getStatusCode())->toBe(422);
     });
 });
+
+it('selects a specific trigger, records siteId, and skips live AI calls when skipAi is true', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Multi-trigger dry run',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'draft_prompt',
+                'type' => 'agent',
+                'settings' => [
+                    'prompt' => 'Summarize {{ manual_two.type }}',
+                    'instructions' => 'Be brief.',
+                ],
+            ],
+        ],
+    ]);
+
+    $pipeline->triggers()->create(['handle' => 'saved_one', 'type' => TriggerType::EntrySaved]);
+    $second = $pipeline->triggers()->create(['handle' => 'manual_two', 'type' => TriggerType::Manual]);
+
+    $request = Request::create('/pipeline/' . $pipeline->id . '/dry-run', 'POST', [
+        'triggerHandle' => 'manual_two',
+        'siteId' => Sites::getPrimarySite()->id,
+        'skipAi' => true,
+    ]);
+
+    $response = app(DryRunController::class)($request, app(Pipelines::class), app(Runner::class), $pipeline->id);
+    $data = $response->getData(true);
+    $run = $pipeline->runs()->latest('id')->firstOrFail();
+
+    expect($response->getStatusCode())
+        ->toBe(200)
+        ->and($data['status'])
+        ->toBe('succeeded')
+        ->and($data['triggerHandle'])
+        ->toBe('manual_two')
+        ->and($data['steps'][0]['output'])
+        ->toBe([
+            'dryRun' => true,
+            'skippedAi' => true,
+            'prompt' => 'Summarize manual',
+            'instructions' => 'Be brief.',
+            'text' => '',
+        ])
+        ->and($data['steps'][0]['tokens'])
+        ->toBeNull()
+        ->and($run->triggerId)
+        ->toBe($second->id)
+        ->and($run->siteId)
+        ->toBe(Sites::getPrimarySite()->id);
+
+    $badRequest = Request::create('/pipeline/' . $pipeline->id . '/dry-run', 'POST', [
+        'triggerHandle' => 'no_such_trigger',
+    ]);
+
+    $badResponse = app(DryRunController::class)($badRequest, app(Pipelines::class), app(Runner::class), $pipeline->id);
+
+    expect($badResponse->getStatusCode())->toBe(422);
+});

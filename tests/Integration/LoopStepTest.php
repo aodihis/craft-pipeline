@@ -282,7 +282,7 @@ it('caps step maxIterations at the hard ceiling and EntryWriteScope handles arra
     expect($run->status)->toBe(RunStatus::Failed)->and($run->error)->toContain('cannot exceed');
 
     $writes = \aodihis\craftpipeline\Data\EntryWriteScope::forSteps([
-        ['handle' => 'upd', 'type' => 'updateEntry', 'settings' => ['entries' => [1, 2]]],
+        ['handle' => 'upd', 'type' => 'updateEntry', 'settings' => ['entries' => [1, 2], 'publish' => true]],
     ], [new \aodihis\craftpipeline\Data\EntryTriggerScope(0, TriggerType::EntrySaved, [], [], [])]);
 
     expect($writes)->toHaveCount(1);

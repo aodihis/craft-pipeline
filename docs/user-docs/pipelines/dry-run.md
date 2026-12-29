@@ -18,6 +18,6 @@ Dry run executes the pipeline synchronously against your configured steps and re
 | **AI image** | Renders the prompt and target volume/folder/filename **without** calling the image model or saving an asset. |
 | **HTTP request** | Renders the method, URL, header names, and body **without** sending the request. |
 | **Send email** | Renders recipients, subject, and body **without** sending email. |
-| **AI text** | **Calls the configured AI model** so downstream steps receive realistic output. This **does consume tokens**. |
+| **AI text** | **Calls the configured AI model** by default so downstream steps receive realistic output (this consumes tokens). Check **Skip live AI calls** in the dry-run bar (or pass `aiMode: "skip"` via MCP) to preview rendered prompts and instructions without spending tokens. |
 
-> **Warning:** **AI text** steps still invoke the configured `laravel/ai` provider during a dry run and consume tokens.
+> **Tip:** On pipelines with multiple triggers or multi-site Craft installs, you can select which **Trigger** and **Site** to test in the dry-run bar (and in **Run now** for manual triggers).

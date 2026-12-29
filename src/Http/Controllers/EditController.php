@@ -40,6 +40,8 @@ final class EditController
             'indexUrl' => Url::cpUrl('pipeline'),
             'saveUrl' => $pipeline === null ? Url::cpUrl('pipeline') : Url::cpUrl('pipeline/' . $pipeline->id),
             'deleteUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id),
+            'duplicateUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/duplicate'),
+            'exportUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/export'),
             'pauseUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/pause'),
             'resumeUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/resume'),
             'runUrl' => $pipeline === null ? null : Url::cpUrl('pipeline/' . $pipeline->id . '/run'),

@@ -134,6 +134,8 @@ const props = withDefaults(
     indexUrl: string;
     saveUrl?: string;
     deleteUrl?: string | null;
+    duplicateUrl?: string | null;
+    exportUrl?: string | null;
     pauseUrl?: string | null;
     resumeUrl?: string | null;
     runUrl?: string | null;
@@ -154,6 +156,8 @@ const props = withDefaults(
   {
     saveUrl: "",
     deleteUrl: null,
+    duplicateUrl: null,
+    exportUrl: null,
     pauseUrl: null,
     resumeUrl: null,
     runUrl: null,
@@ -488,17 +492,25 @@ const isPaused = computed(() => pausedAt.value !== null);
 const serverErrors = ref<Record<string, string>>({});
 const openRunPanel = ref<"dry" | "live" | null>(null);
 const dryRunEntryId = ref("");
+const dryRunTriggerHandle = ref("");
+const dryRunSiteId = ref("");
+const dryRunSkipAi = ref(false);
 const dryRunning = ref(false);
 const dryRunError = ref<string | null>(null);
 const dryRunResult = ref<DryRunResult | null>(null);
 const runNowEntryId = ref("");
+const runNowTriggerHandle = ref("");
+const runNowSiteId = ref("");
 const runningNow = ref(false);
 const runNowError = ref<string | null>(null);
 const runNowQueuedId = ref<number | null>(null);
 
-const hasManualTrigger = computed(() =>
-  pipeline.triggers.some((trigger) => trigger.type === "manual"),
+const manualTriggers = computed(() =>
+  pipeline.triggers.filter((trigger) => trigger.type === "manual"),
 );
+
+const hasManualTrigger = computed(() => manualTriggers.value.length > 0);
+const hasAgentStep = computed(() => pipeline.steps.some((step) => step.type === "agent"));
 
 const selected = ref<string | null>(null);
 const adding = ref<number | null>(null);
@@ -2373,6 +2385,17 @@ function savePipeline(): void {
 }
 
 /**
+ * Duplicates the current pipeline as a disabled copy.
+ */
+function duplicatePipeline(): void {
+  if (!props.duplicateUrl) {
+    return;
+  }
+
+  router.post(props.duplicateUrl);
+}
+
+/**
  * Deletes the current pipeline.
  */
 function deletePipeline(): void {
@@ -2431,6 +2454,23 @@ async function runDryRun(): Promise<void> {
   const trimmed = String(dryRunEntryId.value).trim();
   const parsed = trimmed !== "" ? Number(trimmed) : null;
   const entryId = parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  const body: Record<string, unknown> = { entryId };
+  const siteParsed = Number(String(dryRunSiteId.value).trim());
+
+  if (Number.isInteger(siteParsed) && siteParsed > 0) {
+    body.siteId = siteParsed;
+  }
+
+  if (
+    dryRunTriggerHandle.value !== "" &&
+    pipeline.triggers.some((trigger) => trigger.handle === dryRunTriggerHandle.value)
+  ) {
+    body.triggerHandle = dryRunTriggerHandle.value;
+  }
+
+  if (dryRunSkipAi.value) {
+    body.skipAi = true;
+  }
 
   try {
     const response = await fetch(props.dryRunUrl, {
@@ -2441,7 +2481,7 @@ async function runDryRun(): Promise<void> {
         Accept: "application/json",
         ...csrfHeaders(),
       },
-      body: JSON.stringify({ entryId }),
+      body: JSON.stringify(body),
     });
 
     const payload = (await response.json().catch(() => null)) as
@@ -2484,6 +2524,19 @@ async function runNow(): Promise<void> {
 
   const parsed = Number(String(runNowEntryId.value).trim());
   const entryId = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  const body: Record<string, unknown> = { entryId };
+  const siteParsed = Number(String(runNowSiteId.value).trim());
+
+  if (Number.isInteger(siteParsed) && siteParsed > 0) {
+    body.siteId = siteParsed;
+  }
+
+  if (
+    runNowTriggerHandle.value !== "" &&
+    manualTriggers.value.some((trigger) => trigger.handle === runNowTriggerHandle.value)
+  ) {
+    body.triggerHandle = runNowTriggerHandle.value;
+  }
 
   try {
     const response = await fetch(props.runUrl, {
@@ -2494,7 +2547,7 @@ async function runNow(): Promise<void> {
         Accept: "application/json",
         ...csrfHeaders(),
       },
-      body: JSON.stringify({ entryId }),
+      body: JSON.stringify(body),
     });
 
     const payload = (await response.json().catch(() => null)) as {
@@ -2641,6 +2694,22 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                 >
                   Pause
                 </craft-action-item>
+                <craft-action-item
+                  v-if="duplicateUrl"
+                  icon="copy"
+                  class="duplicate-pipeline"
+                  @click="duplicatePipeline"
+                >
+                  Duplicate
+                </craft-action-item>
+                <craft-action-item
+                  v-if="exportUrl"
+                  :href="exportUrl"
+                  icon="download"
+                  class="export-pipeline"
+                >
+                  Export JSON
+                </craft-action-item>
                 <craft-action-item :href="indexUrl" icon="xmark" class="cancel-pipeline">
                   Cancel
                 </craft-action-item>
@@ -2688,6 +2757,24 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
     <p v-if="pauseError" class="problem pause-error" role="alert">{{ pauseError }}</p>
     <section v-if="openRunPanel === 'live' && runUrl && hasManualTrigger" class="dry-run run-now">
       <div class="dry-run-bar">
+        <label v-if="manualTriggers.length > 1" class="dry-run-entry">
+          Trigger
+          <select v-model="runNowTriggerHandle" class="native-input run-now-trigger">
+            <option value="">Default ({{ manualTriggers[0].handle }})</option>
+            <option v-for="trigger in manualTriggers" :key="trigger.id" :value="trigger.handle">
+              {{ trigger.handle }}
+            </option>
+          </select>
+        </label>
+        <label v-if="sites.length > 1" class="dry-run-entry">
+          Site
+          <select v-model="runNowSiteId" class="native-input run-now-site">
+            <option value="">Default site</option>
+            <option v-for="site in sites" :key="site.id" :value="String(site.id)">
+              {{ site.name }}
+            </option>
+          </select>
+        </label>
         <label class="dry-run-entry">
           Entry ID (optional)
           <input
@@ -2715,6 +2802,24 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
     </section>
     <section v-if="openRunPanel === 'dry' && dryRunUrl" class="dry-run">
       <div class="dry-run-bar">
+        <label v-if="pipeline.triggers.length > 1" class="dry-run-entry">
+          Trigger
+          <select v-model="dryRunTriggerHandle" class="native-input dry-run-trigger">
+            <option value="">Default ({{ pipeline.triggers[0].handle }})</option>
+            <option v-for="trigger in pipeline.triggers" :key="trigger.id" :value="trigger.handle">
+              {{ describeTrigger(trigger.type).label }} ({{ trigger.handle }})
+            </option>
+          </select>
+        </label>
+        <label v-if="sites.length > 1" class="dry-run-entry">
+          Site
+          <select v-model="dryRunSiteId" class="native-input dry-run-site">
+            <option value="">Default site</option>
+            <option v-for="site in sites" :key="site.id" :value="String(site.id)">
+              {{ site.name }}
+            </option>
+          </select>
+        </label>
         <label class="dry-run-entry">
           Entry ID (optional)
           <input
@@ -2724,6 +2829,10 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
             class="native-input"
             placeholder="e.g. 42"
           />
+        </label>
+        <label v-if="hasAgentStep" class="choice dry-run-skip-ai">
+          <input v-model="dryRunSkipAi" type="checkbox" class="dry-run-skip-ai-input" />
+          Skip live AI calls
         </label>
         <craft-button
           type="button"

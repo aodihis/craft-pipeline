@@ -49,12 +49,12 @@ function conflict_section(string $handle): array
     return ['section' => $section, 'primary' => $primary, 'secondary' => $secondary, 'siteId' => $siteId];
 }
 
-it('rejects saving a pipeline whose entry write overlaps its own entry trigger', function (): void {
+it('rejects saving a pipeline whose publishing entry write overlaps its own entry trigger', function (): void {
     ['section' => $section, 'primary' => $primary] = conflict_section('selfguard');
     $pipelines = app(Pipelines::class);
 
     expect(static fn() => $pipelines->save(null, [
-        'name' => 'Self create draft',
+        'name' => 'Self create published',
         'enabled' => true,
         'triggers' => [
             [
@@ -66,7 +66,7 @@ it('rejects saving a pipeline whose entry write overlaps its own entry trigger',
             [
                 'handle' => 'make_copy',
                 'type' => 'createEntry',
-                'settings' => ['section' => $section->id, 'entryType' => $primary->id, 'publish' => false],
+                'settings' => ['section' => $section->id, 'entryType' => $primary->id, 'publish' => true],
             ],
         ],
     ]))
@@ -88,7 +88,7 @@ it('rejects saving a pipeline whose entry write overlaps its own entry trigger',
             [
                 'handle' => 'spawn',
                 'type' => 'createEntry',
-                'settings' => ['section' => $section->handle],
+                'settings' => ['section' => $section->handle, 'publish' => true],
             ],
         ],
     ]))
@@ -110,7 +110,7 @@ it('rejects saving a pipeline whose entry write overlaps its own entry trigger',
             [
                 'handle' => 'enrich',
                 'type' => 'updateEntry',
-                'settings' => ['title' => 'Updated'],
+                'settings' => ['title' => 'Updated', 'publish' => true],
             ],
         ],
     ]))
@@ -132,7 +132,12 @@ it('rejects saving a pipeline whose entry write overlaps its own entry trigger',
             [
                 'handle' => 'archive',
                 'type' => 'updateEntry',
-                'settings' => ['section' => $section->handle, 'entryType' => $primary->handle, 'enabled' => false],
+                'settings' => [
+                    'section' => $section->handle,
+                    'entryType' => $primary->handle,
+                    'enabled' => false,
+                    'publish' => true,
+                ],
             ],
         ],
     ]))
@@ -140,6 +145,46 @@ it('rejects saving a pipeline whose entry write overlaps its own entry trigger',
             InvalidArgumentException::class,
             'Infinite loop detected: step "archive" can trigger this pipeline\'s "entryRemoved" trigger.',
         );
+});
+
+it('allows draft-saving self-enrichment and acyclic cross-pipeline publishing', function (): void {
+    ['section' => $sectionA, 'primary' => $typeA1] = conflict_section('draftsafe');
+    $pipelines = app(Pipelines::class);
+
+    $selfDraft = $pipelines->save(null, [
+        'name' => 'Self enrich draft',
+        'enabled' => true,
+        'triggers' => [
+            [
+                'type' => 'entrySaved',
+                'settings' => ['sections' => [$sectionA->id], 'entryTypes' => [$typeA1->id]],
+            ],
+        ],
+        'steps' => [
+            [
+                'handle' => 'enrich_draft',
+                'type' => 'updateEntry',
+                'settings' => ['title' => 'Draft update', 'publish' => false],
+            ],
+        ],
+    ]);
+
+    expect($selfDraft->id)->not->toBeNull();
+
+    $manualPublisher = $pipelines->save(null, [
+        'name' => 'Manual publisher into A',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            [
+                'handle' => 'publish_a',
+                'type' => 'updateEntry',
+                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA1->id, 'publish' => true],
+            ],
+        ],
+    ]);
+
+    expect($manualPublisher->id)->not->toBeNull();
 });
 
 it('allows non-overlapping triggers and steps, and allows updating a pipeline in place', function (): void {
@@ -163,7 +208,7 @@ it('allows non-overlapping triggers and steps, and allows updating a pipeline in
             [
                 'handle' => 'create_other_type',
                 'type' => 'createEntry',
-                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA2->id],
+                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA2->id, 'publish' => true],
             ],
         ],
     ]);
@@ -182,7 +227,7 @@ it('allows non-overlapping triggers and steps, and allows updating a pipeline in
             [
                 'handle' => 'create_other_type',
                 'type' => 'createEntry',
-                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA2->id],
+                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA2->id, 'publish' => true],
             ],
         ],
     ]);
@@ -202,7 +247,7 @@ it('allows non-overlapping triggers and steps, and allows updating a pipeline in
             [
                 'handle' => 'tag',
                 'type' => 'updateEntry',
-                'settings' => ['section' => $sectionB->id, 'entryType' => $typeB1->id],
+                'settings' => ['section' => $sectionB->id, 'entryType' => $typeB1->id, 'publish' => true],
             ],
         ],
     ]);
@@ -227,6 +272,7 @@ it('allows non-overlapping triggers and steps, and allows updating a pipeline in
                     'entryType' => $typeB1->id,
                     'siteId' => $siteId,
                     'enabled' => false,
+                    'publish' => true,
                 ],
             ],
         ],
@@ -235,13 +281,14 @@ it('allows non-overlapping triggers and steps, and allows updating a pipeline in
     expect($differentSite->id)->not->toBeNull();
 });
 
-it('rejects cross-pipeline conflicts in both directions and ignores disabled pipelines until enabled', function (): void {
+it('rejects 2-node and 3-node publishing cycles across enabled pipelines, while ignoring disabled ones until enabled', function (): void {
     ['section' => $sectionA, 'primary' => $typeA] = conflict_section('crossA');
     ['section' => $sectionB, 'primary' => $typeB] = conflict_section('crossB');
+    ['section' => $sectionC, 'primary' => $typeC] = conflict_section('crossC');
     $pipelines = app(Pipelines::class);
 
     $pipelines->save(null, [
-        'name' => 'Articles listener',
+        'name' => 'A to B',
         'enabled' => true,
         'triggers' => [
             [
@@ -253,73 +300,106 @@ it('rejects cross-pipeline conflicts in both directions and ignores disabled pip
             [
                 'handle' => 'create_b',
                 'type' => 'createEntry',
-                'settings' => ['section' => $sectionB->id, 'entryType' => $typeB->id],
+                'settings' => ['section' => $sectionB->id, 'entryType' => $typeB->id, 'publish' => true],
             ],
         ],
     ]);
 
-    expect(static fn() => $pipelines->save(null, [
-        'name' => 'Writes into A',
+    $acyclicListener = $pipelines->save(null, [
+        'name' => 'B notifier only',
         'enabled' => true,
-        'triggers' => [['type' => 'manual']],
+        'triggers' => [
+            [
+                'type' => 'entryCreated',
+                'settings' => ['sections' => [$sectionB->id]],
+            ],
+        ],
+        'steps' => [],
+    ]);
+
+    expect($acyclicListener->id)->not->toBeNull();
+
+    expect(static fn() => $pipelines->save(null, [
+        'name' => 'B back to A',
+        'enabled' => true,
+        'triggers' => [
+            [
+                'type' => 'entryCreated',
+                'settings' => ['sections' => [$sectionB->id], 'entryTypes' => [$typeB->id]],
+            ],
+        ],
         'steps' => [
             [
                 'handle' => 'save_a',
                 'type' => 'updateEntry',
-                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA->id],
+                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA->id, 'publish' => true],
             ],
         ],
     ]))
         ->toThrow(
             InvalidArgumentException::class,
-            'Infinite loop detected: step "save_a" can trigger pipeline "Articles listener".',
+            'Infinite loop detected: step "save_a" creates a loop with pipeline "A to B".',
         );
 
-    expect(static fn() => $pipelines->save(null, [
-        'name' => 'Listens to B',
+    $pipelines->save(null, [
+        'name' => 'B to C',
         'enabled' => true,
         'triggers' => [
             [
                 'type' => 'entryCreated',
-                'settings' => ['sections' => [$sectionB->id]],
+                'settings' => ['sections' => [$sectionB->id], 'entryTypes' => [$typeB->id]],
             ],
         ],
-        'steps' => [],
-    ]))
-        ->toThrow(
-            InvalidArgumentException::class,
-            'Infinite loop detected: trigger "entryCreated" can be triggered by step "create_b" in pipeline "Articles listener".',
-        );
+        'steps' => [
+            [
+                'handle' => 'create_c',
+                'type' => 'createEntry',
+                'settings' => ['section' => $sectionC->id, 'entryType' => $typeC->id, 'publish' => true],
+            ],
+        ],
+    ]);
 
-    $disabled = $pipelines->save(null, [
-        'name' => 'Disabled listener for B',
+    $disabledCycle = $pipelines->save(null, [
+        'name' => 'C back to A',
         'enabled' => false,
         'triggers' => [
             [
                 'type' => 'entryCreated',
-                'settings' => ['sections' => [$sectionB->id]],
+                'settings' => ['sections' => [$sectionC->id], 'entryTypes' => [$typeC->id]],
             ],
         ],
-        'steps' => [],
+        'steps' => [
+            [
+                'handle' => 'update_a',
+                'type' => 'updateEntry',
+                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA->id, 'publish' => true],
+            ],
+        ],
     ]);
 
-    expect($disabled->enabled)->toBeFalse();
+    expect($disabledCycle->enabled)->toBeFalse();
 
-    expect(static fn() => $pipelines->save($disabled, [
-        'name' => 'Disabled listener for B',
+    expect(static fn() => $pipelines->save($disabledCycle, [
+        'name' => 'C back to A',
         'enabled' => true,
         'triggers' => [
             [
-                'id' => $disabled->triggers->first()->id,
+                'id' => $disabledCycle->triggers->first()->id,
                 'type' => 'entryCreated',
-                'settings' => ['sections' => [$sectionB->id]],
+                'settings' => ['sections' => [$sectionC->id], 'entryTypes' => [$typeC->id]],
             ],
         ],
-        'steps' => [],
+        'steps' => [
+            [
+                'handle' => 'update_a',
+                'type' => 'updateEntry',
+                'settings' => ['section' => $sectionA->id, 'entryType' => $typeA->id, 'publish' => true],
+            ],
+        ],
     ]))
         ->toThrow(
             InvalidArgumentException::class,
-            'Infinite loop detected: trigger "entryCreated" can be triggered by step "create_b" in pipeline "Articles listener".',
+            'Infinite loop detected: step "update_a" creates a loop through pipelines "A to B" → "B to C".',
         );
 });
 
@@ -339,7 +419,7 @@ it('returns a validation error on steps when SavePipelineController rejects a tr
             [
                 'handle' => 'write_same',
                 'type' => 'createEntry',
-                'settings' => ['section' => $section->id, 'entryType' => $primary->id],
+                'settings' => ['section' => $section->id, 'entryType' => $primary->id, 'publish' => true],
             ],
         ],
     ]);

@@ -203,3 +203,40 @@ it('reports the pause reason when a manual run trips the circuit breaker', funct
         $settings->runsPerHour = $originalRunsPerHour;
     }
 });
+
+it('selects a specific manual trigger and forwards siteId when provided', function (): void {
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Multi manual',
+        'enabled' => true,
+        'steps' => [],
+    ]);
+
+    $pipeline->triggers()->create(['handle' => 'manual_one', 'type' => TriggerType::Manual]);
+    $second = $pipeline->triggers()->create(['handle' => 'manual_two', 'type' => TriggerType::Manual]);
+
+    $request = Request::create('/pipeline/' . $pipeline->id . '/run', 'POST', [
+        'triggerHandle' => 'manual_two',
+        'entryId' => 19,
+        'siteId' => 2,
+    ]);
+
+    $request->headers->set('Accept', 'application/json');
+
+    $response = app(RunPipelineController::class)(
+        $request,
+        app(Pipelines::class),
+        app(TriggerDispatcher::class),
+        $pipeline->id,
+    );
+
+    $run = $pipeline->runs()->firstOrFail();
+
+    expect($response->getStatusCode())
+        ->toBe(200)
+        ->and($run->triggerId)
+        ->toBe($second->id)
+        ->and($run->entryId)
+        ->toBe(19)
+        ->and($run->siteId)
+        ->toBe(2);
+});

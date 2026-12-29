@@ -1992,4 +1992,105 @@ describe("Edit page", () => {
     vi.unstubAllGlobals();
     confirmSpy.mockRestore();
   });
+
+  it("exposes Duplicate and Export JSON actions for saved pipelines", async () => {
+    const postSpy = vi.spyOn(router, "post").mockImplementation(() => {});
+
+    const unsaved = mount(Edit, { props });
+    expect(unsaved.find(".duplicate-pipeline").exists()).toBe(false);
+    expect(unsaved.find(".export-pipeline").exists()).toBe(false);
+
+    const saved = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        duplicateUrl: "/admin/pipeline/7/duplicate",
+        exportUrl: "/admin/pipeline/7/export",
+      },
+    });
+
+    expect(saved.get(".export-pipeline").attributes("href")).toBe("/admin/pipeline/7/export");
+
+    await saved.get(".duplicate-pipeline").trigger("click");
+    expect(postSpy).toHaveBeenCalledExactlyOnceWith("/admin/pipeline/7/duplicate");
+    postSpy.mockRestore();
+  });
+
+  it("sends selected trigger, site, and skipAi options on dry run and manual run", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: 10, status: "succeeded", dryRun: true, error: null, steps: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 11, status: "queued", dryRun: false }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 7,
+        dryRunUrl: "/admin/pipeline/7/dry-run",
+        runUrl: "/admin/pipeline/7/run",
+        sites: [
+          { id: 1, name: "English", handle: "en" },
+          { id: 2, name: "French", handle: "fr" },
+        ],
+        pipeline: {
+          id: 7,
+          name: "Multi",
+          enabled: true,
+          triggers: [
+            { id: 1, handle: "manual_one", type: "manual", settings: {} },
+            { id: 2, handle: "manual_two", type: "manual", settings: {} },
+          ],
+          steps: [{ handle: "ai", type: "agent", settings: { prompt: "hi" } }],
+        },
+      },
+    });
+
+    await wrapper.get(".dry-run-toggle").trigger("click");
+    await wrapper.get(".dry-run-trigger").setValue("manual_two");
+    await wrapper.get(".dry-run-site").setValue("2");
+    await wrapper.get(".dry-run-skip-ai-input").setValue(true);
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/admin/pipeline/7/dry-run",
+      expect.objectContaining({
+        body: JSON.stringify({
+          entryId: null,
+          siteId: 2,
+          triggerHandle: "manual_two",
+          skipAi: true,
+        }),
+      }),
+    );
+
+    await wrapper.get(".run-now-toggle").trigger("click");
+    await wrapper.get(".run-now-trigger").setValue("manual_two");
+    await wrapper.get(".run-now-site").setValue("2");
+    await wrapper.get(".run-now-submit").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/admin/pipeline/7/run",
+      expect.objectContaining({
+        body: JSON.stringify({
+          entryId: null,
+          siteId: 2,
+          triggerHandle: "manual_two",
+        }),
+      }),
+    );
+  });
 });

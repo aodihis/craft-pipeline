@@ -33,6 +33,8 @@ final class RunContext
     /** @var array{iterations: int, skipped: int}|null */
     public ?array $loopResult = null;
 
+    public bool $skipAi = false;
+
     private ?string $triggerHandle = null;
 
     public function __construct(
@@ -83,6 +85,7 @@ final class RunContext
         $clone->loop = $this->loop;
         $clone->loopResult = $this->loopResult;
         $clone->stopped = $this->stopped;
+        $clone->skipAi = $this->skipAi;
         $clone->stepTokens = $this->stepTokens;
 
         return $clone;
