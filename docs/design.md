@@ -26,10 +26,11 @@ A **pipeline** has one or more triggers and an ordered list of steps. A **run** 
 | Trigger       | Source                                              | Settings                     |
 | :------------ | :-------------------------------------------------- | :--------------------------- |
 | Entry created | `ElementSaved`, first save only                     | sections, entry types, sites |
-| Entry saved   | `ElementSaved`                                      | sections, entry types, sites |
+| Entry saved   | `ElementSaved`                                      | sections, entry types, sites, changed fields |
 | Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
+| Asset saved   | `ElementSaved` for Craft assets                     | volumes                      |
 | Schedule      | Laravel scheduler                                   | date and time, repeat interval, or cron expression |
-| Manual        | "Run now" button                                    | entry (optional)             |
+| Manual        | "Run now" button or Entries index bulk action       | entry (optional)             |
 
 The schedule needs the Laravel scheduler's cron entry on the server.
 
@@ -47,13 +48,17 @@ Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
 | Find entries | Queries by section, type and criteria, with a required limit      |
 | Create entry | Writes mapped fields to a new entry                               |
 | Update entry | Writes mapped fields to an existing entry                         |
-| Agent        | Sends a prompt through `laravel/ai` and returns structured output |
+| Delete entry | Soft-deletes (trashes) or permanently deletes an existing entry   |
+| Update asset | Updates an existing Craft asset's title, alt text and fields      |
+| Agent        | Sends a prompt (and optional Craft asset attachments) through `laravel/ai` and returns structured output |
 | AI image     | Generates an image through `laravel/ai` and saves it as a Craft asset in a chosen volume and optional folder, with configurable filename and format |
 | Transform    | Builds a text or parsed JSON value with sandboxed Twig            |
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
 
 Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps, and when omitted the entry is saved with no author.
+
+Any step (except `loopEnd` and `continueIf`) also accepts an optional `runIf` sandboxed Twig condition: when `runIf` evaluates to `false`, that step is recorded as `skipped` (`{ skipped: true }`) and the pipeline continues to later steps (allowing lightweight conditional / if-else steps without branching the canvas).
 
 Find entries returns a list. An entry write step can take that list as its target, or a Loop start / Loop end pair can repeat any sequence of steps over a list or range (for example `find_entries.data.entries` or `1..5`), capped by a max-iterations limit (default 100). Nested loops are not allowed.
 
@@ -64,11 +69,14 @@ Find entries returns a list. An entry write step can take that list as its targe
 | Method  | GET, POST, PUT, PATCH or DELETE                                         |
 | URL     | Twig string, for example `https://api.example.com/items/{{ entry_saved.data.entry.id }}` |
 | Headers | Name and value pairs, which can reference environment variables         |
-| Body    | Field and value pairs sent as JSON, or a raw Twig template              |
+| Body    | Field and value pairs sent as JSON (or multipart fields when uploading a file), or a raw Twig template |
+| File upload | Optional Craft asset ID (`fileAssetId`, Twig supported, max 10 MiB) and form field name (`fileField`, default `file`) |
+| Redirects | Optional `followRedirects` (default `false`; when `true`, follows up to 5 hops with SSRF validation on every hop) |
+| Error handling | Optional `failOnError` (default `true`; set `false` to return 4xx/5xx status, headers and body without failing) |
 
 In a raw template, pass values through `json_encode` so quotes in content don't break the JSON.
 
-The response status and body are available to later steps, for example `{{ send.data.body.id }}`. A response of 400 or above fails the step.
+The response status, lowercase headers map, and body are available to later steps, for example `{{ send.data.body.id }}` or `{{ send.data.headers['etag'] }}`. By default a response of 400 or above fails the step unless `failOnError` is `false`.
 
 To sync removals, make a pipeline with the "Entry removed" trigger and send a DELETE. The job must load trashed entries.
 
@@ -84,7 +92,7 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 
 Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
-- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, e.g. `{{ entry_saved.data.entry.title }}`)
+- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, plus `data.changedFields` on `entrySaved`, e.g. `{{ entry_saved.data.entry.title }}`)
 - `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`; for Transform steps, directly `data`, e.g. `{{ transform.data }}` or `{{ transform.data.title }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 
@@ -99,9 +107,11 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
 | Update entry | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` for bulk updates) |
+| Delete entry | `entryId`, `hardDelete`, `deleted` |
+| Update asset | `assetId`, `title`, `alt`, `filename`, `url` |
 | Agent        | `text`, `json` (in JSON mode), and declared schema fields |
 | AI image     | `assetId`, `filename`, `volume`, `folder`, `url` |
-| HTTP request | `status`, `body`     |
+| HTTP request | `status`, `headers`, `body` |
 | Send email   | `to`, `cc`, `bcc`, `subject`, `sent` |
 
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
@@ -144,7 +154,7 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
 - Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, live step-by-step progress while queued or running, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
-- Settings: loop-safety limits, run retention, queue name (`queueName`), failure/auto-pause alert emails (`alertEmails`, `notifyOnRunFailure`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
+- Settings: loop-safety limits, run retention, queue name (`queueName`) and worker job timeout (`jobTimeoutSeconds`), failure/auto-pause alert emails (`alertEmails`, `notifyOnRunFailure`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
 - Routes: `pipeline` (list), `pipeline/import` (JSON import), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/{id}/duplicate`, `pipeline/{id}/export`, `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/status` (live status poll), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
 
 ## Craft MCP and AI assistant

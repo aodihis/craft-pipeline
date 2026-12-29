@@ -71,6 +71,16 @@ final class Twig
     }
 
     /**
+     * Evaluates an optional Twig condition, returning true when omitted or blank.
+     */
+    public function evaluateOptional(mixed $expression, RunContext $context): bool
+    {
+        $trimmed = is_string($expression) ? trim($expression) : '';
+
+        return $trimmed === '' || $this->evaluate($trimmed, $context);
+    }
+
+    /**
      * Evaluates a sandboxed Twig expression or template into a list of items.
      *
      * @return list<mixed>

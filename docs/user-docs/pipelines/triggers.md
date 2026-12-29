@@ -7,10 +7,11 @@ Every pipeline must have **at least one trigger**. You can add multiple triggers
 | Trigger | Source | Available settings |
 | :------ | :----- | :----------------- |
 | **Entry created** | First save of a new entry (`firstSave`) | Sections, entry types, sites |
-| **Entry saved** | Any save of a matching entry | Sections, entry types, sites |
+| **Entry saved** | Any save of a matching entry | Sections, entry types, sites, changed fields |
 | **Entry removed** | Entry deleted, or a save that disables the entry | Sections, entry types, sites |
+| **Asset saved** | Any save of a matching Craft asset | Volumes |
 | **Schedule** | Laravel scheduler | One-off date & time, repeat interval, or cron expression |
-| **Manual** | "Run now" button in the control panel | Optional target entry |
+| **Manual** | "Run now" button or Entries index bulk action | Optional target entry |
 
 ## Entry Triggers
 
@@ -23,6 +24,7 @@ Each entry trigger can optionally filter by:
 - **Sections**
 - **Entry types**
 - **Sites**
+- **Changed fields** *(Entry saved only)*: optional comma-separated entry attributes or custom field handles (e.g. `title, summary`). When set, the pipeline only runs if at least one listed field changed on save. The list of changed handles is also exposed to steps as `{{ <trigger_handle>.data.changedFields }}`.
 
 When no filter is selected for a dimension, the trigger matches **all** values in that dimension.
 
@@ -54,11 +56,16 @@ Pipeline claims due schedules atomically so multiple scheduler processes never s
 
 > **Requirement:** Make sure your server executes `php artisan schedule:run` every minute.
 
+## Asset Saved
+
+**Asset saved** listens for Craft asset uploads and saves. Filter optionally by **Volumes** (leave on **All volumes** to match every volume). The saved Craft `Asset` is exposed as `{{ <trigger_handle>.data.asset }}` (for example `{{ asset_saved.data.asset.id }}`, `filename`, `title`, `alt`, `url`, `mimeType`), which pairs cleanly with multimodal **AI text** attachments and **Update asset** steps.
+
 ## Manual
 
 Manual triggers let editors run a pipeline on demand from:
 
 - The **Run now** action in the pipeline editor.
 - The **play button** in the Pipelines index table.
+- The **Run pipeline: \<name\>** bulk element action on the Craft **Entries** index (available to users with `Manage pipelines` permission for every enabled, unpaused manual pipeline).
 
 You can optionally supply a target entry so steps can reference `{{ manual.data.entry }}` (using the trigger's handle) during the manual run.

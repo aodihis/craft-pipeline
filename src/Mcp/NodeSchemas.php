@@ -31,6 +31,25 @@ final class NodeSchemas
     ];
 
     /** @var array<string, array<string, mixed>> */
+    private const array ENTRY_SAVED_TRIGGER_SETTINGS = [
+        ...self::ENTRY_TRIGGER_SETTINGS,
+        'changedFields' => [
+            'type' => 'string[]',
+            'required' => false,
+            'description' => 'Optional list of Craft entry attribute or custom field handles (e.g. ["title", "summary"]). When non-empty, only fires if at least one listed field changed on save.',
+        ],
+    ];
+
+    /** @var array<string, array<string, mixed>> */
+    private const array ASSET_TRIGGER_SETTINGS = [
+        'volumes' => [
+            'type' => 'integer[]',
+            'required' => false,
+            'description' => 'Craft asset volume IDs from volumes[].id. Omit or pass [] to match all volumes.',
+        ],
+    ];
+
+    /** @var array<string, array<string, mixed>> */
     private const array SCHEDULE_TRIGGER_SETTINGS = [
         'frequency' => [
             'type' => 'string',
@@ -63,6 +82,13 @@ final class NodeSchemas
             'required' => false,
             'description' => 'Required when frequency is "cron". Standard 5-field cron expression, e.g. "0 9 * * 1-5".',
         ],
+    ];
+
+    /** @var array<string, mixed> */
+    private const array RUN_IF_SETTING = [
+        'type' => 'string',
+        'required' => false,
+        'description' => 'Optional sandboxed Twig condition (without {{ }}). When false, this step is skipped (output: { skipped: true }) and later steps continue.',
     ];
 
     /** @var array<string, array{settings: array<string, array<string, mixed>>, outputs: list<string>}> */
@@ -242,6 +268,51 @@ final class NodeSchemas
             ],
             'outputs' => ['entryId', 'draftId', 'entryIds', 'draftIds', 'count', 'results'],
         ],
+        'deleteEntry' => [
+            'settings' => [
+                'entry' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Target entry ID or Twig template resolving to an entry ID. Omit to target the triggering entry.',
+                ],
+                'siteId' => [
+                    'type' => 'integer',
+                    'required' => false,
+                    'description' => 'Optional Craft site ID.',
+                ],
+                'hardDelete' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false (soft-delete/trash). Set true to permanently delete.',
+                ],
+            ],
+            'outputs' => ['entryId', 'hardDelete', 'deleted'],
+        ],
+        'updateAsset' => [
+            'settings' => [
+                'asset' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Target asset ID or Twig template resolving to an asset ID. Omit on assetSaved triggers to target the triggering asset.',
+                ],
+                'title' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the asset title.',
+                ],
+                'alt' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the asset alt text.',
+                ],
+                'fields' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Optional map of asset custom field handle to Twig-rendered value.',
+                ],
+            ],
+            'outputs' => ['assetId', 'title', 'alt', 'filename', 'url'],
+        ],
         'agent' => [
             'settings' => [
                 'prompt' => [
@@ -253,6 +324,11 @@ final class NodeSchemas
                     'type' => 'string',
                     'required' => false,
                     'description' => 'Optional Twig template sent as system instructions.',
+                ],
+                'attachments' => [
+                    'type' => 'string|integer[]',
+                    'required' => false,
+                    'description' => 'Optional Craft asset ID, comma-separated IDs, array of IDs, or Twig expression (e.g. "{{ asset_saved.data.asset.id }}") attached as multimodal image/document inputs (up to 5 files, 10 MiB each).',
                 ],
                 'provider' => [
                     'type' => 'string',
@@ -357,10 +433,30 @@ final class NodeSchemas
                 'body' => [
                     'type' => 'object|string',
                     'required' => false,
-                    'description' => 'Object (Twig-rendered recursively and sent as JSON) or raw Twig string body.',
+                    'description' => 'Object (Twig-rendered recursively and sent as JSON, or as multipart fields when fileAssetId is set) or raw Twig string body.',
+                ],
+                'fileAssetId' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Optional Craft asset ID or Twig template resolving to an asset ID to upload as a multipart file (up to 10 MiB).',
+                ],
+                'fileField' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Multipart form field name for fileAssetId (defaults to "file").',
+                ],
+                'followRedirects' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false. When true, follows up to 5 HTTP redirects with SSRF validation on every hop and strips credentials on cross-origin redirects.',
+                ],
+                'failOnError' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to true. Set false to return 4xx/5xx status, headers, and body without failing the step.',
                 ],
             ],
-            'outputs' => ['status', 'body'],
+            'outputs' => ['status', 'headers', 'body'],
         ],
         'sendEmail' => [
             'settings' => [
@@ -404,14 +500,18 @@ final class NodeSchemas
     {
         return [
             'settings' => match ($type) {
-                TriggerType::EntryCreated,
-                TriggerType::EntrySaved,
-                TriggerType::EntryRemoved,
-                    => self::ENTRY_TRIGGER_SETTINGS,
+                TriggerType::EntryCreated, TriggerType::EntryRemoved => self::ENTRY_TRIGGER_SETTINGS,
+                TriggerType::EntrySaved => self::ENTRY_SAVED_TRIGGER_SETTINGS,
+                TriggerType::AssetSaved => self::ASSET_TRIGGER_SETTINGS,
                 TriggerType::Schedule => self::SCHEDULE_TRIGGER_SETTINGS,
                 TriggerType::Manual => (object) [],
             },
-            'outputs' => $type === TriggerType::Schedule ? [] : ['entry'],
+            'outputs' => match ($type) {
+                TriggerType::Schedule => [],
+                TriggerType::EntrySaved => ['entry', 'changedFields'],
+                TriggerType::AssetSaved => ['asset'],
+                default => ['entry'],
+            },
         ];
     }
 
@@ -433,15 +533,23 @@ final class NodeSchemas
     {
         if (array_key_exists($type, self::BUILT_IN_STEPS)) {
             $step = self::BUILT_IN_STEPS[$type];
+            $settings = $step['settings'];
+
+            if ($type !== 'loopEnd' && $type !== 'continueIf') {
+                $settings['runIf'] = self::RUN_IF_SETTING;
+            }
 
             return [
-                'settings' => $step['settings'] !== [] ? $step['settings'] : (object) [],
+                'settings' => $settings !== [] ? $settings : (object) [],
                 'outputs' => $step['outputs'],
             ];
         }
 
+        $settings = self::customStepSettings($customDefinition);
+        $settings['runIf'] = self::RUN_IF_SETTING;
+
         return [
-            'settings' => self::customStepSettings($customDefinition),
+            'settings' => $settings,
             'outputs' => $customDefinition['outputs'] ?? [],
         ];
     }
@@ -469,10 +577,10 @@ final class NodeSchemas
      * }|null $customDefinition
      * @return array<string, array<string, mixed>>|object
      */
-    private static function customStepSettings(?array $customDefinition): array|object
+    private static function customStepSettings(?array $customDefinition): array
     {
         if ($customDefinition === null || $customDefinition['fields'] === []) {
-            return (object) [];
+            return [];
         }
 
         $settings = [];

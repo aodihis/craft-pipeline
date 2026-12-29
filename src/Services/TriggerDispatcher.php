@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\Chain;
+use aodihis\craftpipeline\Data\RunTriggerPayload;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Jobs\RunPipeline;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Trigger;
 use Carbon\CarbonInterface;
+use CraftCms\Cms\Asset\Elements\Asset;
 use CraftCms\Cms\Entry\Elements\Entry;
 use Illuminate\Container\Attributes\Scoped;
 
@@ -44,7 +46,7 @@ final class TriggerDispatcher
             $types[] = TriggerType::EntryRemoved;
         }
 
-        $this->dispatchMatchingTypes($types, $entry);
+        $this->dispatchMatchingTypes($types, $entry, ['changedFields' => $this->filter->changedFields($entry)]);
     }
 
     public function forEntryDeleted(Entry $entry): void
@@ -56,11 +58,28 @@ final class TriggerDispatcher
         $this->dispatchMatchingTypes([TriggerType::EntryRemoved], $entry);
     }
 
+    public function forAssetSaved(Asset $asset): void
+    {
+        if (RunTriggerPayload::shouldIgnoreAsset($asset)) {
+            return;
+        }
+
+        foreach ($this->pipelines->enabledFor(TriggerType::AssetSaved) as $trigger) {
+            if (!RunTriggerPayload::matchesAssetVolume($trigger, $asset)) {
+                continue;
+            }
+
+            $this->dispatch($trigger, siteId: $asset->siteId, triggerData: ['assetId' => $asset->id]);
+        }
+    }
+
+    /** @param array<string, mixed> $triggerData */
     public function dispatch(
         Trigger $trigger,
         ?int $entryId = null,
         ?CarbonInterface $scheduledFor = null,
         ?int $siteId = null,
+        array $triggerData = [],
     ): ?Run {
         if (!$this->guard->allow($trigger, $entryId)) {
             return null;
@@ -83,13 +102,17 @@ final class TriggerDispatcher
                 'depth' => $chain->depth,
             ]);
 
-        RunPipeline::dispatch($trigger->id, $entryId, $run->id, null, $siteId)->afterCommit();
+        $job = new RunPipeline($trigger->id, $entryId, $run->id, null, $siteId)->withTriggerData($triggerData);
+        dispatch($job)->afterCommit();
 
         return $run;
     }
 
-    /** @param list<TriggerType> $types */
-    private function dispatchMatchingTypes(array $types, Entry $entry): void
+    /**
+     * @param list<TriggerType> $types
+     * @param array<string, mixed> $triggerData
+     */
+    private function dispatchMatchingTypes(array $types, Entry $entry, array $triggerData = []): void
     {
         $byType = $this->pipelines
             ->enabledFor($types)
@@ -101,7 +124,8 @@ final class TriggerDispatcher
                     continue;
                 }
 
-                $this->dispatch($trigger, $entry->id, siteId: $entry->siteId);
+                $payload = $type === TriggerType::EntrySaved ? $triggerData : [];
+                $this->dispatch($trigger, $entry->id, siteId: $entry->siteId, triggerData: $payload);
             }
         }
     }

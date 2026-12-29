@@ -289,7 +289,7 @@ it('exposes trigger and step settings schemas and Twig reference via pipeline_sc
     expect($triggersByType['schedule']['settings']['frequency']['required'])
         ->toBeTrue()
         ->and($triggersByType['entrySaved']['outputs'])
-        ->toBe(['entry'])
+        ->toBe(['entry', 'changedFields'])
         ->and($stepsByType['transform']['outputs'])
         ->toBe([])
         ->and($stepsByType['createEntry']['settings']['section']['required'])

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
+use aodihis\craftpipeline\Data\AgentAttachments;
 use aodihis\craftpipeline\Data\AgentSchema;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Services\AiOptions;
@@ -46,15 +47,10 @@ final class AgentStep extends BaseStep
         }
 
         $instructions = $this->renderTemplate($settings['instructions'] ?? null, $context);
+        $attachments = AgentAttachments::resolve($settings, $context, $this->twig);
 
         if ($context->skipAi) {
-            return [
-                'dryRun' => true,
-                'skippedAi' => true,
-                'prompt' => $prompt,
-                'instructions' => $instructions,
-                'text' => '',
-            ];
+            return AgentAttachments::skipAiOutput($prompt, $instructions, $attachments);
         }
 
         $schema = AgentSchema::parse($settings['schema'] ?? null);
@@ -64,7 +60,7 @@ final class AgentStep extends BaseStep
 
         if (!$schema->isEmpty()) {
             $agent = new StructuredAnonymousAgent($instructions, [], [], $schema->toJsonSchema(...));
-            $response = $agent->prompt($prompt, provider: $provider, model: $model);
+            $response = $agent->prompt($prompt, attachments: $attachments, provider: $provider, model: $model);
             $context->recordTokens($response->usage->totalTokens());
 
             if (!$response instanceof StructuredAgentResponse) {
@@ -75,7 +71,14 @@ final class AgentStep extends BaseStep
         }
 
         $effective = $jsonMode ? trim($instructions . "\n\n" . self::JSON_INSTRUCTION) : $instructions;
-        $response = new AnonymousAgent($effective, [], [])->prompt($prompt, provider: $provider, model: $model);
+
+        $response = new AnonymousAgent($effective, [], [])->prompt(
+            $prompt,
+            attachments: $attachments,
+            provider: $provider,
+            model: $model,
+        );
+
         $context->recordTokens($response->usage->totalTokens());
 
         return (

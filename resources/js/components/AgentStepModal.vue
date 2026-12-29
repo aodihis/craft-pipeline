@@ -55,11 +55,12 @@ const exampleSchema = JSON.stringify(
 );
 
 const tab = ref<"prompt" | "model" | "output">("prompt");
-const activeTextField = ref<"prompt" | "instructions">("prompt");
+const activeTextField = ref<"prompt" | "instructions" | "attachments">("prompt");
 const modelOpen = ref(false);
 
 const draftPrompt = ref("");
 const draftInstructions = ref("");
+const draftAttachments = ref("");
 const draftProvider = ref("");
 const draftModel = ref("");
 const draftOutputFormat = ref<"text" | "json">("text");
@@ -187,6 +188,17 @@ watch(
     draftPrompt.value = typeof props.settings.prompt === "string" ? props.settings.prompt : "";
     draftInstructions.value =
       typeof props.settings.instructions === "string" ? props.settings.instructions : "";
+
+    const rawAttachments = props.settings.attachments;
+
+    if (typeof rawAttachments === "string") {
+      draftAttachments.value = rawAttachments;
+    } else if (Array.isArray(rawAttachments)) {
+      draftAttachments.value = rawAttachments.join(", ");
+    } else {
+      draftAttachments.value = "";
+    }
+
     draftProvider.value =
       typeof props.settings.provider === "string" ? props.settings.provider : "";
     draftModel.value = typeof props.settings.model === "string" ? props.settings.model : "";
@@ -229,6 +241,8 @@ function insertToken(path: string): void {
 
   if (activeTextField.value === "instructions") {
     draftInstructions.value = `${draftInstructions.value}${token}`;
+  } else if (activeTextField.value === "attachments") {
+    draftAttachments.value = `${draftAttachments.value}${token}`;
   } else {
     draftPrompt.value = `${draftPrompt.value}${token}`;
   }
@@ -257,6 +271,10 @@ function apply(): void {
 
   if (draftInstructions.value.trim() !== "") {
     next.instructions = draftInstructions.value;
+  }
+
+  if (draftAttachments.value.trim() !== "") {
+    next.attachments = draftAttachments.value.trim();
   }
 
   if (draftProvider.value.trim() !== "") {
@@ -347,11 +365,29 @@ function apply(): void {
           />
         </label>
 
+        <label class="field-label">
+          <span>Attachments — asset IDs (optional)</span>
+          <input
+            v-model="draftAttachments"
+            type="text"
+            class="native-input code-input agent-attachments-input"
+            spellcheck="false"
+            placeholder="e.g. {{ asset_saved.data.asset.id }}"
+            @focus="activeTextField = 'attachments'"
+          />
+        </label>
+
         <div class="mapping-data">
           <p class="group">Available data</p>
           <p class="hint small-hint">
             Click a variable to insert it into
-            {{ activeTextField === "instructions" ? "Instructions" : "Prompt" }}.
+            {{
+              activeTextField === "instructions"
+                ? "Instructions"
+                : activeTextField === "attachments"
+                  ? "Attachments"
+                  : "Prompt"
+            }}.
           </p>
           <div v-for="group in dataGroups" :key="group.label" class="mapping-data-group">
             <p class="mapping-data-label">{{ group.label }}</p>

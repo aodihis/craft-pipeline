@@ -14,6 +14,7 @@ Sends a Twig-rendered prompt (and optional system instructions) to a configured 
 
 - **Prompt** *(required)*: Twig template sent to the model.
 - **Instructions** *(optional)*: system instructions rendered with Twig.
+- **Attachments — asset IDs** *(optional)*: Craft asset ID, comma-separated IDs, or Twig expression (e.g. `{{ asset_saved.data.asset.id }}`) passed as multimodal image or document attachments (up to 5 files, 10 MiB each).
 - **Provider / Model** *(optional)*: override your default `laravel/ai` text provider and model.
 - **Output format**: plain text, JSON (`outputFormat: json`), or a **structured schema** defining typed fields, allowed values, and maximum lengths.
 

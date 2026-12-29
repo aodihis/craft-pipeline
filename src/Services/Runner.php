@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Data\RunTriggerPayload;
 use aodihis\craftpipeline\Enums\DryRunMode;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Events\RunFailed;
@@ -31,6 +32,7 @@ final class Runner
         private readonly CircuitBreaker $breaker,
         private readonly LoopRunner $loops,
         private readonly RunResumer $resumer,
+        private readonly Twig $twig,
     ) {}
 
     public function run(
@@ -91,6 +93,7 @@ final class Runner
         )->withTriggerHandle($trigger->handle);
 
         $context->skipAi = $mode === DryRunMode::SkipAi;
+        $context->triggerData = RunTriggerPayload::hydrate($run);
 
         $chain->writeToContext();
 
@@ -207,7 +210,7 @@ final class Runner
     {
         $step = $this->steps->make($type);
         $executing = new StepExecuting($record, $step, $context, $input);
-        $shouldRun = $executing->dispatch();
+        $shouldRun = $executing->dispatch($this->twig);
         $settings = $executing->settings;
 
         if (!$shouldRun) {

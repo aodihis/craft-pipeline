@@ -7,9 +7,16 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\TestHttpRequestController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Runner;
+use CraftCms\Cms\Asset\Data\Volume;
+use CraftCms\Cms\Asset\Elements\Asset;
+use CraftCms\Cms\Asset\Validation\AssetRules;
+use CraftCms\Cms\Asset\Volumes;
+use CraftCms\Cms\Support\Facades\Elements;
+use CraftCms\Cms\Support\Facades\Folders;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 it('sends an HTTP request with Twig URL, env headers and JSON body and exposes response to later steps', function (): void {
     putenv('PIPE_TEST_TOKEN=secret-xyz');
@@ -51,7 +58,11 @@ it('sends an HTTP request with Twig URL, env headers and JSON body and exposes r
         expect($run->status)
             ->toBe(RunStatus::Succeeded)
             ->and($records[0]->output)
-            ->toBe(['status' => 201, 'body' => ['id' => 'remote-42']])
+            ->toBe([
+                'status' => 201,
+                'headers' => ['content-type' => 'application/json'],
+                'body' => ['id' => 'remote-42'],
+            ])
             ->and($records[1]->output)
             ->toBe(['data' => '201:remote-42']);
 
@@ -96,7 +107,7 @@ it('supports raw Twig request bodies and returns plain text responses', function
     expect($run->status)
         ->toBe(RunStatus::Succeeded)
         ->and($run->steps()->first()->output)
-        ->toBe(['status' => 202, 'body' => 'accepted']);
+        ->toBe(['status' => 202, 'headers' => [], 'body' => 'accepted']);
 
     Http::assertSent(
         static fn(HttpClientRequest $request): bool => (
@@ -380,9 +391,17 @@ it('supports GET and PATCH methods with associative header maps', function (): v
     expect($run->status)
         ->toBe(RunStatus::Succeeded)
         ->and($records[0]->output)
-        ->toBe(['status' => 200, 'body' => ['healthy' => true]])
+        ->toBe([
+            'status' => 200,
+            'headers' => ['content-type' => 'application/json'],
+            'body' => ['healthy' => true],
+        ])
         ->and($records[1]->output)
-        ->toBe(['status' => 200, 'body' => ['patched' => true]]);
+        ->toBe([
+            'status' => 200,
+            'headers' => ['content-type' => 'application/json'],
+            'body' => ['patched' => true],
+        ]);
 
     Http::assertSent(
         static fn(HttpClientRequest $request): bool => $request->method() === 'GET'
@@ -550,5 +569,241 @@ it('rejects invalid CRLF headers, deduplicates headers case-insensitively, and e
 
     Http::assertSent(
         static fn(HttpClientRequest $request): bool => $request->header('Authorization') === ['Bearer override-token'],
+    );
+});
+
+it('exposes lowercase response headers and allows 4xx/5xx responses when failOnError is false', function (): void {
+    Http::fake([
+        'https://api.example.com/missing' => Http::response(['error' => 'not found'], 404, [
+            'X-Request-Id' => 'req-77',
+            'X-RateLimit-Remaining' => '42',
+        ]),
+    ]);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Soft HTTP failure',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'check',
+                'type' => 'httpRequest',
+                'settings' => [
+                    'method' => 'GET',
+                    'url' => 'https://api.example.com/missing',
+                    'failOnError' => false,
+                ],
+            ],
+            [
+                'handle' => 'summary',
+                'type' => 'transform',
+                'settings' => [
+                    'value' => '{{ check.data.status }}|{{ check.data.headers["x-request-id"] }}|{{ check.data.body.error }}',
+                ],
+            ],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+    $records = $run->steps()->orderBy('position')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records[0]->output['status'])
+        ->toBe(404)
+        ->and($records[0]->output['headers']['x-request-id'])
+        ->toBe('req-77')
+        ->and($records[0]->output['headers']['x-ratelimit-remaining'])
+        ->toBe('42')
+        ->and($records[1]->output)
+        ->toBe(['data' => '404|req-77|not found']);
+});
+
+it('follows opt-in redirects with SSRF validation, strips cross-origin auth headers, and enforces hop limit', function (): void {
+    $tokenRef = '$PIPE_REDIRECT_TOKEN';
+
+    putenv('PIPE_REDIRECT_TOKEN=top-secret-token');
+
+    try {
+        Http::fake([
+            'https://api.example.com/start' => Http::response('', 302, ['Location' => '/same-origin']),
+            'https://api.example.com/same-origin' => Http::response('', 302, [
+                'Location' => 'https://cdn.other.example/final',
+            ]),
+            'https://cdn.other.example/final' => Http::response(['done' => true], 200),
+            'https://api.example.com/ssrf-redirect' => Http::response('', 302, [
+                'Location' => 'http://127.0.0.1/internal',
+            ]),
+            'https://api.example.com/loop' => Http::response('', 302, ['Location' => 'https://api.example.com/loop']),
+        ]);
+
+        $pipeline = Pipeline::query()->create([
+            'name' => 'Follow redirects',
+            'enabled' => true,
+            'steps' => [
+                [
+                    'handle' => 'send',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'method' => 'POST',
+                        'url' => 'https://api.example.com/start',
+                        'auth' => ['type' => 'bearer', 'token' => $tokenRef],
+                        'headers' => ['X-Custom' => 'keep-me'],
+                        'body' => ['hello' => 'world'],
+                        'followRedirects' => true,
+                    ],
+                ],
+            ],
+        ]);
+
+        $run = app(Runner::class)->run($pipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+        expect($run->status)
+            ->toBe(RunStatus::Succeeded)
+            ->and($run->steps()->first()->output['body'])
+            ->toBe(['done' => true]);
+
+        Http::assertSent(
+            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/same-origin'
+            && $request->method() === 'GET'
+            && $request->hasHeader('Authorization', 'Bearer top-secret-token'),
+        );
+        Http::assertSent(
+            static fn(HttpClientRequest $request): bool => (
+                $request->url() === 'https://cdn.other.example/final'
+                && $request->method() === 'GET'
+                && !$request->hasHeader('Authorization')
+                && $request->hasHeader('X-Custom', 'keep-me')
+            ),
+        );
+
+        $ssrfPipeline = Pipeline::query()->create([
+            'name' => 'Redirect SSRF',
+            'enabled' => true,
+            'steps' => [
+                [
+                    'handle' => 'send',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'method' => 'GET',
+                        'url' => 'https://api.example.com/ssrf-redirect',
+                        'followRedirects' => true,
+                    ],
+                ],
+            ],
+        ]);
+
+        $ssrfRun = app(Runner::class)->run($ssrfPipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+        expect($ssrfRun->status)->toBe(RunStatus::Failed)->and($ssrfRun->error)->toContain('private or reserved');
+
+        $loopPipeline = Pipeline::query()->create([
+            'name' => 'Redirect loop',
+            'enabled' => true,
+            'steps' => [
+                [
+                    'handle' => 'send',
+                    'type' => 'httpRequest',
+                    'settings' => [
+                        'method' => 'GET',
+                        'url' => 'https://api.example.com/loop',
+                        'followRedirects' => true,
+                    ],
+                ],
+            ],
+        ]);
+
+        $loopRun = app(Runner::class)->run($loopPipeline->triggers()->create(['type' => TriggerType::Manual]));
+
+        expect($loopRun->status)->toBe(RunStatus::Failed)->and($loopRun->error)->toContain('maximum redirects');
+    } finally {
+        putenv('PIPE_REDIRECT_TOKEN');
+    }
+});
+
+it('uploads a Craft asset as multipart form-data and previews file metadata on dry run', function (): void {
+    $disk = 'http-upload-test';
+
+    config()->set("filesystems.disks.{$disk}", [
+        'driver' => 'local',
+        'root' => storage_path("framework/testing/disks/{$disk}"),
+        'url' => '/assets/http-upload',
+    ]);
+
+    Storage::fake($disk);
+
+    $volume = new Volume([
+        'name' => 'Uploads',
+        'handle' => 'uploads',
+        'disk' => $disk,
+        'hasUrls' => true,
+    ]);
+
+    app(Volumes::class)->saveVolume($volume);
+
+    $tempPath = tempnam(sys_get_temp_dir(), prefix: 'pipe-http-upload-');
+    file_put_contents($tempPath, data: 'hello multipart world');
+
+    $asset = new Asset();
+    $asset->tempFilePath = $tempPath;
+    $asset->setFilename('report.txt');
+    $asset->setMimeType('text/plain');
+    $asset->newFolderId = Folders::getRootFolderByVolumeId($volume->id)->id;
+    $asset->setVolumeId($volume->id);
+    $asset->avoidFilenameConflicts = true;
+    $asset->ruleset->useScenario(AssetRules::SCENARIO_CREATE);
+
+    expect(Elements::saveElement($asset))->toBeTrue();
+
+    Http::fake([
+        'https://api.example.com/upload' => Http::response(['uploaded' => true], 201),
+    ]);
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Upload asset',
+        'enabled' => true,
+        'steps' => [
+            [
+                'handle' => 'upload',
+                'type' => 'httpRequest',
+                'settings' => [
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/upload',
+                    'fileAssetId' => (string) $asset->id,
+                    'fileField' => 'document',
+                    'body' => ['folder' => 'reports'],
+                ],
+            ],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['type' => TriggerType::Manual]);
+
+    $dryRun = app(Runner::class)->dryRun($trigger);
+
+    expect($dryRun->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($dryRun->steps()->first()->output['file'])
+        ->toBe([
+            'assetId' => $asset->id,
+            'filename' => 'report.txt',
+            'field' => 'document',
+        ]);
+
+    Http::assertNothingSent();
+
+    $liveRun = app(Runner::class)->run($trigger);
+
+    expect($liveRun->status)->toBe(RunStatus::Succeeded)->and($liveRun->steps()->first()->output['status'])->toBe(201);
+
+    Http::assertSent(
+        static fn(HttpClientRequest $request): bool => (
+            $request->method() === 'POST'
+            && $request->url() === 'https://api.example.com/upload'
+            && $request->isMultipart()
+            && str_contains($request->body(), 'name="folder"')
+            && str_contains($request->body(), 'reports')
+            && str_contains($request->body(), 'name="document"; filename="report.txt"')
+            && str_contains($request->body(), 'hello multipart world')
+        ),
     );
 });

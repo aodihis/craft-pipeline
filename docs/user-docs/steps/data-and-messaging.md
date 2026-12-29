@@ -23,28 +23,32 @@ Transform exposes its rendered result directly on `<handle>.data`:
 
 ## HTTP request
 
-Sends an HTTP request to an external API and makes the response status and body available to later steps.
+Sends an HTTP request to an external API and makes the response status, headers, and body available to later steps.
 
 ### Settings
 
 - **Method:** `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`.
 - **URL** *(required)*: Twig string, e.g. `https://api.example.com/items/{{ entry_saved.data.entry.id }}`.
 - **Authentication & Headers:** header name/value pairs that can reference environment variables (resolved secret values are never logged).
-- **Body:** key/value pairs sent as JSON, or a raw Twig template.
+- **Body:** key/value pairs sent as JSON (or multipart form fields when uploading a file), or a raw Twig template.
+- **Upload file asset ID (`fileAssetId`) & File form field name (`fileField`)** *(optional)*: Craft asset ID or Twig template (for example `{{ asset_saved.data.asset.id }}`) to upload as a `multipart/form-data` file (up to 10 MiB). `fileField` defaults to `file`.
+- **Follow redirects (`followRedirects`)** *(optional)*: disabled by default. When enabled, follows up to 5 HTTP redirects, re-validating every redirect target against the private-network SSRF guard and stripping credentials (`Authorization`, `Cookie`, and configured auth headers) across origins.
+- **Fail step on 4xx/5xx error (`failOnError`)** *(optional)*: enabled by default. Turn off to return `4xx`/`5xx` `status`, `headers`, and `body` to later steps (for example to branch on status with `runIf` or `Continue if`) instead of failing the run.
 
 > **Tip:** In a raw JSON body template, pass dynamic values through `json_encode` so quotes or newlines in entry content don't break the JSON.
 
 ### Error Handling, Timeout & Security
 
-- Any HTTP response with status `400` or higher fails the step and stops the run.
-- Requests respect the **HTTP timeout** configured in [Plugin Settings](../get-started/configuration.md) (default: `15` seconds), disable automatic redirects, and reject responses larger than 2 MiB.
-- Loopback, private network, link-local, and cloud metadata addresses are blocked by default unless **Allow private network URLs** (`allowPrivateUrls`) is enabled. See [Security](../safety/security.md#outbound-http--email).
+- By default, any HTTP response with status `400` or higher fails the step and stops the run. Set **Fail step on 4xx/5xx error** (`failOnError`) to `false` to handle error responses in later steps instead.
+- Requests respect the **HTTP timeout** configured in [Plugin Settings](../get-started/configuration.md) (default: `15` seconds), disable redirects unless `followRedirects` is enabled, cap file uploads at 10 MiB, and reject responses larger than 2 MiB.
+- Loopback, private network, link-local, and cloud metadata addresses are blocked by default (including on redirect hops) unless **Allow private network URLs** (`allowPrivateUrls`) is enabled. See [Security](../safety/security.md#outbound-http--email).
 
 ### Output
 
 | Key | Description |
 | :-- | :---------- |
-| `status` | HTTP status code (e.g. `200`, `201`) |
+| `status` | HTTP status code (e.g. `200`, `201`, `404`) |
+| `headers` | Object mapping lowercase response header names to string values (e.g. `{{ send.data.headers['etag'] }}`) |
 | `body` | Parsed JSON array/object when the response is valid JSON, otherwise the raw response string |
 
 ---

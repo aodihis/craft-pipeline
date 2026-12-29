@@ -15,7 +15,13 @@ import type {
   SectionOption,
 } from "../components/EntryStepModal.vue";
 
-type TriggerType = "entryCreated" | "entrySaved" | "entryRemoved" | "schedule" | "manual";
+type TriggerType =
+  | "entryCreated"
+  | "entrySaved"
+  | "entryRemoved"
+  | "assetSaved"
+  | "schedule"
+  | "manual";
 
 type ScheduleFrequency = "once" | "hourly" | "daily" | "weekly" | "monthly" | "cron";
 
@@ -23,6 +29,8 @@ interface TriggerSettings {
   sections: number[];
   entryTypes: number[];
   sites: number[];
+  volumes: number[];
+  changedFields: string[];
   frequency: ScheduleFrequency;
   runAt: string;
   time: string;
@@ -181,6 +189,7 @@ const triggers: TriggerDefinition[] = [
   { value: "entryCreated", label: "Entry created", icon: "bolt" },
   { value: "entrySaved", label: "Entry saved", icon: "bolt" },
   { value: "entryRemoved", label: "Entry removed", icon: "trash" },
+  { value: "assetSaved", label: "Asset saved", icon: "image" },
   { value: "schedule", label: "Schedule", icon: "clock" },
   { value: "manual", label: "Manual", icon: "hand" },
 ];
@@ -247,6 +256,20 @@ const stepTypes: StepType[] = [
     about: "Change an existing entry",
   },
   {
+    type: "deleteEntry",
+    label: "Delete entry",
+    icon: "trash",
+    group: "Entries",
+    about: "Trash or delete an entry",
+  },
+  {
+    type: "updateAsset",
+    label: "Update asset",
+    icon: "image",
+    group: "Entries",
+    about: "Update asset title, alt text, or fields",
+  },
+  {
     type: "agent",
     label: "AI text",
     icon: "robot",
@@ -285,9 +308,11 @@ const outputsByType: Record<string, string[]> = {
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
   updateEntry: ["entryId", "draftId"],
+  deleteEntry: ["entryId", "hardDelete", "deleted"],
+  updateAsset: ["assetId", "title", "alt", "filename", "url"],
   agent: ["text"],
   aiImage: ["assetId", "filename", "volume", "folder", "url"],
-  httpRequest: ["status", "body"],
+  httpRequest: ["status", "headers", "body"],
 };
 
 const fieldsByType: Record<string, Field[]> = {
@@ -337,6 +362,48 @@ const fieldsByType: Record<string, Field[]> = {
   findEntries: [],
   createEntry: [],
   updateEntry: [],
+  deleteEntry: [
+    {
+      key: "entry",
+      label: "Entry ID",
+      optional: true,
+      editor: "template",
+      help: "Entry ID or Twig expression. Leave blank to target the triggering entry.",
+    },
+    {
+      key: "hardDelete",
+      label: "Deletion mode",
+      plain: true,
+      optional: true,
+      options: [
+        { value: "", label: "Soft delete (trash)" },
+        { value: "1", label: "Permanent delete" },
+      ],
+    },
+  ],
+  updateAsset: [
+    {
+      key: "asset",
+      label: "Asset ID",
+      optional: true,
+      editor: "template",
+      help: "Asset ID or Twig expression. Leave blank on Asset saved triggers to update the triggering asset.",
+    },
+    {
+      key: "title",
+      label: "Title",
+      optional: true,
+      editor: "template",
+      help: "Optional Twig template for the asset title.",
+    },
+    {
+      key: "alt",
+      label: "Alt text",
+      optional: true,
+      editor: "template",
+      help: "Optional Twig template for the asset alt text.",
+    },
+  ],
   agent: [],
   aiImage: [],
   httpRequest: [],
@@ -401,6 +468,8 @@ function defaultTriggerHandle(type: TriggerType): string {
       return "entry_saved";
     case "entryRemoved":
       return "entry_removed";
+    case "assetSaved":
+      return "asset_saved";
     case "schedule":
       return "schedule";
     case "manual":
@@ -441,6 +510,8 @@ function createTrigger(
       sections: [...(settings?.sections ?? [])],
       entryTypes: [...(settings?.entryTypes ?? [])],
       sites: [...(settings?.sites ?? [])],
+      volumes: [...(settings?.volumes ?? [])],
+      changedFields: [...(settings?.changedFields ?? [])],
       frequency: settings?.frequency ?? "once",
       runAt: settings?.runAt ?? "",
       time: settings?.time ?? "09:00",
@@ -921,7 +992,12 @@ function stepOutputs(step: Step): string[] {
   }
 
   if (step.type === "httpRequest") {
-    return ["status", "body", ...schemaPropertyPaths(step.settings.responseSchema, "body")];
+    return [
+      "status",
+      "headers",
+      "body",
+      ...schemaPropertyPaths(step.settings.responseSchema, "body"),
+    ];
   }
 
   return allOutputsByType.value[step.type] ?? [];
@@ -941,6 +1017,21 @@ function stepDataPaths(step: Step): string[] {
 const dataGroups = computed<DataGroup[]>(() => {
   const triggerGroups: DataGroup[] = pipeline.triggers.map((trigger) => {
     const basePaths = [`${trigger.handle}.type`, `${trigger.handle}.time`];
+
+    if (trigger.type === "assetSaved") {
+      return {
+        label: `Trigger (${trigger.handle})`,
+        paths: [
+          ...basePaths,
+          `${trigger.handle}.data.asset.id`,
+          `${trigger.handle}.data.asset.filename`,
+          `${trigger.handle}.data.asset.title`,
+          `${trigger.handle}.data.asset.alt`,
+          `${trigger.handle}.data.asset.url`,
+          `${trigger.handle}.data.asset.mimeType`,
+        ],
+      };
+    }
 
     if (!isEntryTrigger(trigger.type)) {
       return {
@@ -974,6 +1065,7 @@ const dataGroups = computed<DataGroup[]>(() => {
         `${trigger.handle}.data.entry.slug`,
         `${trigger.handle}.data.entry.url`,
         `${trigger.handle}.data.entry.status`,
+        ...(trigger.type === "entrySaved" ? [`${trigger.handle}.data.changedFields`] : []),
         ...customFieldHandles.map((fieldHandle) => `${trigger.handle}.data.entry.${fieldHandle}`),
       ],
     };
@@ -1081,6 +1173,12 @@ function triggerSummary(trigger: Trigger): string {
     return "Run now";
   }
 
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, props.volumes)
+      : "All volumes";
+  }
+
   if (isEntryTrigger(trigger.type)) {
     if (trigger.settings.sections.length === 0) {
       return "Select a section";
@@ -1155,6 +1253,12 @@ function triggerStatus(trigger: Trigger): "ok" | "setup" | "error" {
     return "error";
   }
 
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, props.volumes)
+      : "All volumes";
+  }
+
   if (isEntryTrigger(trigger.type)) {
     return trigger.settings.sections.length > 0 ? "ok" : "setup";
   }
@@ -1215,6 +1319,14 @@ function toggleId(list: number[], id: number): void {
  */
 function clearSites(trigger: Trigger, event: Event): void {
   trigger.settings.sites = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Clears the volume filter so an Asset saved trigger matches all volumes.
+ */
+function clearVolumes(trigger: Trigger, event: Event): void {
+  trigger.settings.volumes = [];
   (event.target as HTMLInputElement).checked = true;
 }
 
@@ -1837,14 +1949,41 @@ function httpHeadersSummary(step: Step): string {
 }
 
 /**
- * Applies configured settings from HttpRequestModal to the selected step.
+ * Replaces the selected step's settings while preserving any step-level runIf condition.
  */
-function applyHttpRequestStep(settings: Record<string, unknown>): void {
+function assignStepSettings(settings: Record<string, unknown>): void {
   if (!selectedStep.value) {
     return;
   }
 
-  selectedStep.value.settings = settings;
+  const runIf = selectedStep.value.settings.runIf;
+
+  selectedStep.value.settings =
+    typeof runIf === "string" && runIf.trim() !== "" ? { ...settings, runIf } : settings;
+}
+
+/**
+ * Updates or clears the optional step-level runIf Twig condition.
+ */
+function setRunIf(value: string): void {
+  if (!selectedStep.value) {
+    return;
+  }
+
+  if (value.trim() === "") {
+    delete selectedStep.value.settings.runIf;
+
+    return;
+  }
+
+  selectedStep.value.settings.runIf = value;
+}
+
+/**
+ * Applies configured settings from HttpRequestModal to the selected step.
+ */
+function applyHttpRequestStep(settings: Record<string, unknown>): void {
+  assignStepSettings(settings);
   httpModalOpen.value = false;
 }
 
@@ -1877,11 +2016,7 @@ function aiImageFilenameSummary(step: Step): string {
  * Applies configured settings from AiImageStepModal to the selected step.
  */
 function applyAiImageStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   aiImageModalOpen.value = false;
 }
 
@@ -1889,11 +2024,7 @@ function applyAiImageStep(settings: Record<string, unknown>): void {
  * Applies configured settings from AgentStepModal to the selected step.
  */
 function applyAgentStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   agentModalOpen.value = false;
 }
 
@@ -1901,11 +2032,7 @@ function applyAgentStep(settings: Record<string, unknown>): void {
  * Applies configured settings from FindEntriesModal to the selected step.
  */
 function applyFindEntriesStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   findModalOpen.value = false;
 }
 
@@ -1913,11 +2040,7 @@ function applyFindEntriesStep(settings: Record<string, unknown>): void {
  * Applies the configured settings from EntryStepModal to the selected step.
  */
 function applyEntryStep(settings: Record<string, unknown>): void {
-  if (!selectedStep.value) {
-    return;
-  }
-
-  selectedStep.value.settings = settings;
+  assignStepSettings(settings);
   entryModalOpen.value = false;
 }
 
@@ -1952,7 +2075,12 @@ function applyFieldEditor(): void {
     return;
   }
 
-  selectedStep.value.settings[editorField.value.key] = editorDraft.value;
+  if (editorField.value.key === "runIf") {
+    setRunIf(editorDraft.value);
+  } else {
+    selectedStep.value.settings[editorField.value.key] = editorDraft.value;
+  }
+
   editorField.value = null;
 }
 
@@ -2026,6 +2154,7 @@ function brokenRefs(step: Step, index: number): string[] {
 
     const isExpression =
       key === "criteriaTwig" ||
+      key === "runIf" ||
       fieldsFor(step).find((field) => field.key === key)?.editor === "expression";
 
     return extractStepRefs(value, isExpression);
@@ -2315,14 +2444,42 @@ function endDrag(): void {
 }
 
 /**
+ * Parses comma-separated changed-field handles for an Entry saved trigger.
+ */
+function setTriggerChangedFields(trigger: Trigger, raw: string): void {
+  trigger.settings.changedFields = raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+/**
  * Serializes a trigger's settings to only the fields relevant to its type.
  */
 function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, props.volumes)
+      : "All volumes";
+  }
+
   if (isEntryTrigger(trigger.type)) {
-    return {
+    const payload: Record<string, unknown> = {
       sections: [...trigger.settings.sections],
       entryTypes: [...trigger.settings.entryTypes],
       sites: [...trigger.settings.sites],
+    };
+
+    if (trigger.type === "entrySaved" && trigger.settings.changedFields.length > 0) {
+      payload.changedFields = [...trigger.settings.changedFields];
+    }
+
+    return payload;
+  }
+
+  if (trigger.type === "assetSaved") {
+    return {
+      volumes: [...trigger.settings.volumes],
     };
   }
 
@@ -3115,6 +3272,50 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                     </label>
                   </div>
                 </craft-field>
+                <craft-field
+                  v-if="selectedTrigger.type === 'entrySaved'"
+                  label="Changed fields (optional)"
+                  help-text="Comma-separated attribute or field handles (e.g. title, summary). Only runs when at least one changed."
+                >
+                  <craft-input
+                    slot="input"
+                    class="changed-fields-input"
+                    :value.prop="selectedTrigger.settings.changedFields.join(', ')"
+                    placeholder="e.g. title, summary"
+                    @input="
+                      setTriggerChangedFields(
+                        selectedTrigger,
+                        ($event.target as HTMLInputElement).value,
+                      )
+                    "
+                  />
+                </craft-field>
+              </template>
+              <template v-else-if="selectedTrigger.type === 'assetSaved'">
+                <craft-field
+                  v-if="props.volumes.length > 0"
+                  label="Volumes"
+                  help-text="Leave on All to match assets saved in any volume."
+                >
+                  <div slot="input" class="checklist">
+                    <label class="choice">
+                      <input
+                        type="checkbox"
+                        :checked="selectedTrigger.settings.volumes.length === 0"
+                        @change="clearVolumes(selectedTrigger, $event)"
+                      />
+                      All volumes
+                    </label>
+                    <label v-for="volume in props.volumes" :key="volume.id" class="choice">
+                      <input
+                        type="checkbox"
+                        :checked="selectedTrigger.settings.volumes.includes(volume.id)"
+                        @change="toggleId(selectedTrigger.settings.volumes, volume.id)"
+                      />
+                      {{ volume.name }}
+                    </label>
+                  </div>
+                </craft-field>
               </template>
               <template v-else-if="selectedTrigger.type === 'schedule'">
                 <craft-field label="Schedule">
@@ -3574,6 +3775,38 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                         key: field.key,
                         label: field.label,
                         editor: field.editor,
+                      })
+                    "
+                  >
+                    Open editor
+                  </button>
+                </div>
+              </div>
+              <div
+                v-if="selectedStep.type !== 'loopEnd' && selectedStep.type !== 'continueIf'"
+                class="setting"
+              >
+                <craft-field
+                  label="Run if (optional)"
+                  help-text="Sandboxed Twig condition. Leave blank to always run; when false, this step is skipped and later steps continue."
+                >
+                  <craft-input
+                    slot="input"
+                    class="run-if-input"
+                    :value.prop="stringSetting(selectedStep, 'runIf')"
+                    placeholder="e.g. entry_saved.data.entry.status == 'live'"
+                    @input="setRunIf(($event.target as HTMLInputElement).value)"
+                  />
+                </craft-field>
+                <div class="setting-actions">
+                  <button
+                    type="button"
+                    class="open-editor"
+                    @click="
+                      openFieldEditor({
+                        key: 'runIf',
+                        label: 'Run if',
+                        editor: 'expression',
                       })
                     "
                   >

@@ -28,6 +28,10 @@ final class TestHttpRequestController
             'headers' => ['nullable', 'array'],
             'auth' => ['nullable', 'array'],
             'body' => ['nullable'],
+            'fileAssetId' => ['nullable'],
+            'fileField' => ['nullable', 'string'],
+            'followRedirects' => ['nullable', 'boolean'],
+            'failOnError' => ['nullable', 'boolean'],
             'sampleData' => ['nullable', 'array'],
         ]);
 

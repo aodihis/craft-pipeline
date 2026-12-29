@@ -48,6 +48,14 @@ final class HttpUrlGuard
         $rendered = trim($twig->render($tokenized, $context));
         $url = strtr($rendered, $resolvedEnv);
         $safeUrl = strtr($rendered, $symbolicEnv);
+
+        self::assertAllowedUrl($url);
+
+        return [$url, $safeUrl];
+    }
+
+    public static function assertAllowedUrl(string $url): void
+    {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
 
         if (filter_var($url, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], strict: true)) {
@@ -55,8 +63,6 @@ final class HttpUrlGuard
         }
 
         self::assertAllowedHost($url);
-
-        return [$url, $safeUrl];
     }
 
     private static function assertAllowedHost(string $url): void

@@ -38,7 +38,7 @@ Both are admin only by default, and plugin settings (`pipeline/settings`) are ad
 
 ## Outbound HTTP and email
 
-- Outbound HTTP requests block loopback, private RFC1918, link-local, and cloud metadata hosts by default (`allowPrivateUrls: false`), disable automatic redirects, and cap response bodies at 2 MiB.
+- Outbound HTTP requests block loopback, private RFC1918, link-local, and cloud metadata hosts by default (`allowPrivateUrls: false`), disable automatic redirects by default (when `followRedirects` is enabled, each hop is capped at 5, validated against the same SSRF guard, and stripped of `Authorization`, `Cookie`, `Proxy-Authorization`, and auth headers on cross-origin redirects), cap multipart asset uploads at 10 MiB, and cap response bodies at 2 MiB.
 - Environment variable references in HTTP URLs are kept isolated from Twig evaluation (neither env→Twig nor Twig→env expansion occurs) and remain symbolic in dry-run outputs and error messages.
 - HTML emails (`html: true`) render with Twig HTML autoescaping enabled so interpolated untrusted values are escaped while template markup stays intact.
 

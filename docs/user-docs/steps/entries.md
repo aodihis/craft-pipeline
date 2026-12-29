@@ -83,4 +83,46 @@ Updates one entry or a list of entries (for example, the result of a **Find entr
 | `count` | Number of entries updated |
 | `results` | Per-entry result payloads |
 
-> **Loop safety:** Saving a pipeline rejects `Create entry` or `Update entry` steps whose section, entry type, and site overlap an entry trigger on the same pipeline or another enabled pipeline. See [Loop Safety](../safety/loop-safety.md#save-time-conflict-guard).
+> **Loop safety:** Saving a pipeline rejects publishing `Create entry` or `Update entry` steps whose section, entry type, and site form a cycle with an entry trigger. See [Loop Safety](../safety/loop-safety.md#save-time-conflict-guard).
+
+---
+
+## Delete entry
+
+Soft-deletes (trashes) or permanently deletes an existing Craft entry.
+
+### Settings
+
+- **Entry ID** *(optional)*: target entry ID or Twig expression (defaults to the triggering entry).
+- **Deletion mode** *(optional)*: soft delete (trash, default) or permanent delete (`hardDelete: true`).
+
+### Output
+
+| Key | Description |
+| :-- | :---------- |
+| `entryId` | ID of the deleted entry |
+| `hardDelete` | Whether the entry was permanently deleted |
+| `deleted` | `true` on live runs, `false` on dry runs |
+
+---
+
+## Update asset
+
+Updates an existing Craft asset's `title`, `alt` text, and optional custom fields. Pairs with the **Asset saved** trigger and multimodal **AI text** attachments for automated alt-text and metadata workflows.
+
+### Settings
+
+- **Asset ID** *(optional)*: target asset ID or Twig expression (defaults to the triggering asset on `Asset saved` triggers).
+- **Title** *(optional)*: Twig template for the asset title.
+- **Alt text** *(optional)*: Twig template for the asset alt text.
+- **Fields** *(optional)*: map of custom field handles to Twig-rendered values.
+
+### Output
+
+| Key | Description |
+| :-- | :---------- |
+| `assetId` | ID of the updated asset |
+| `title` | Updated title |
+| `alt` | Updated alt text |
+| `filename` | Asset filename |
+| `url` | Public URL of the asset, if available |

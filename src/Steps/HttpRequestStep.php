@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Steps;
 
+use aodihis\craftpipeline\Data\AssetLookup;
+use aodihis\craftpipeline\Data\HttpClient;
+use aodihis\craftpipeline\Data\HttpRequestOptions;
 use aodihis\craftpipeline\Data\HttpRequestSpec;
 use aodihis\craftpipeline\Data\RunContext;
-use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Twig;
-use Illuminate\Support\Facades\Http;
+use CraftCms\Cms\Asset\Elements\Asset;
 use RuntimeException;
 use Throwable;
 
@@ -36,36 +38,27 @@ final class HttpRequestStep extends BaseStep
     public function run(RunContext $context, array $settings): array
     {
         $spec = HttpRequestSpec::fromSettings($settings, $context, $this->twig);
-        $body = $this->resolveBody($settings['body'] ?? null, $context);
+        $body = HttpRequestOptions::resolveBody($settings['body'] ?? null, $context, $this->twig);
+        $file = AssetLookup::resolveOptional($settings['fileAssetId'] ?? null, $context, $this->twig);
+        $fileField = is_string($settings['fileField'] ?? null) ? trim($settings['fileField']) : '';
+        $fileField = $fileField !== '' ? $fileField : 'file';
 
         if ($context->dryRun) {
-            return [
-                'dryRun' => true,
-                'method' => $spec->method,
-                'url' => $spec->safeUrl,
-                'headers' => array_keys($spec->headers),
-                'body' => $body,
-                'status' => null,
-            ];
+            return self::dryRunPreview($spec, $body, $file, $fileField);
         }
 
-        $timeout = Settings::current()->httpTimeoutSeconds;
+        $maxRedirects = ($settings['followRedirects'] ?? false) === true ? HttpClient::MAX_REDIRECTS : 0;
 
         try {
-            $response = Http::timeout($timeout)
-                ->connectTimeout(min(10, $timeout))
-                ->withoutRedirecting()
-                ->withHeaders($spec->headers)
-                ->send($spec->method, $spec->url, $this->requestOptions($body));
+            $response = HttpClient::send($spec, $body, $file, $fileField, $maxRedirects);
         } catch (Throwable $exception) {
-            $message = $spec->url !== $spec->safeUrl
-                ? str_replace($spec->url, $spec->safeUrl, $exception->getMessage())
-                : $exception->getMessage();
-
-            throw new RuntimeException($message, previous: $exception);
+            throw new RuntimeException(
+                str_replace($spec->url, $spec->safeUrl, $exception->getMessage()),
+                previous: $exception,
+            );
         }
 
-        if ($response->status() >= 400) {
+        if (($settings['failOnError'] ?? true) !== false && $response->status() >= 400) {
             throw new RuntimeException("HTTP request failed with status {$response->status()}.");
         }
 
@@ -79,30 +72,38 @@ final class HttpRequestStep extends BaseStep
 
         return [
             'status' => $response->status(),
+            'headers' => HttpClient::flattenHeaders($response),
             'body' => json_last_error() === JSON_ERROR_NONE ? $decoded : $raw,
         ];
-    }
-
-    /** @return array<string, mixed>|string|null */
-    private function resolveBody(mixed $value, RunContext $context): array|string|null
-    {
-        if (is_array($value)) {
-            return $this->twig->renderValues($value, $context);
-        }
-
-        return is_string($value) && $value !== '' ? $this->twig->render($value, $context) : null;
     }
 
     /**
      * @param array<string, mixed>|string|null $body
      * @return array<string, mixed>
      */
-    private function requestOptions(array|string|null $body): array
-    {
-        return match (true) {
-            is_array($body) => ['json' => $body],
-            is_string($body) => ['body' => $body],
-            default => [],
-        };
+    private static function dryRunPreview(
+        HttpRequestSpec $spec,
+        array|string|null $body,
+        ?Asset $file,
+        string $fileField,
+    ): array {
+        $preview = [
+            'dryRun' => true,
+            'method' => $spec->method,
+            'url' => $spec->safeUrl,
+            'headers' => array_keys($spec->headers),
+            'body' => $body,
+            'status' => null,
+        ];
+
+        if ($file instanceof Asset) {
+            $preview['file'] = [
+                'assetId' => $file->id,
+                'filename' => $file->filename,
+                'field' => $fileField,
+            ];
+        }
+
+        return $preview;
     }
 }

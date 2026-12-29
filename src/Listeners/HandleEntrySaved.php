@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Listeners;
 
 use aodihis\craftpipeline\Services\TriggerDispatcher;
+use CraftCms\Cms\Asset\Elements\Asset;
 use CraftCms\Cms\Element\Events\ElementSaved;
 use CraftCms\Cms\Entry\Elements\Entry;
 
 /**
- * Forwards entry saves to the trigger dispatcher.
+ * Forwards entry and asset saves to the trigger dispatcher.
  */
 final class HandleEntrySaved
 {
@@ -19,10 +20,14 @@ final class HandleEntrySaved
 
     public function __invoke(ElementSaved $event): void
     {
-        if (!$event->element instanceof Entry) {
+        if ($event->element instanceof Entry) {
+            $this->dispatcher->forEntrySaved($event->element);
+
             return;
         }
 
-        $this->dispatcher->forEntrySaved($event->element);
+        if ($event->element instanceof Asset) {
+            $this->dispatcher->forAssetSaved($event->element);
+        }
     }
 }

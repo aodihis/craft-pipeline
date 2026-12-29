@@ -397,3 +397,41 @@ it('configures RunPipeline with tries=1 and marks stuck runs failed via failed()
         ->and($queued->finishedAt)
         ->not->toBeNull();
 });
+
+it('skips only steps whose runIf Twig condition evaluates to false and continues the pipeline', function (): void {
+    $trigger = trigger_with([
+        [
+            'handle' => 'branch_a',
+            'type' => 'recording',
+            'settings' => ['label' => 'A', 'runIf' => "manual.type == 'entrySaved'"],
+        ],
+        [
+            'handle' => 'branch_b',
+            'type' => 'recording',
+            'settings' => ['label' => 'B', 'runIf' => 'branch_a.data.skipped ?? false'],
+        ],
+        [
+            'handle' => 'always_runs',
+            'type' => 'transform',
+            'settings' => ['value' => '{{ branch_b.data.label }}'],
+        ],
+    ]);
+
+    $run = app(Runner::class)->run($trigger);
+    $records = $run->steps()->orderBy('position')->get();
+
+    expect($run->status)
+        ->toBe(RunStatus::Succeeded)
+        ->and($records)
+        ->toHaveCount(3)
+        ->and($records[0]->status)
+        ->toBe('skipped')
+        ->and($records[0]->output)
+        ->toBe(['skipped' => true])
+        ->and($records[1]->status)
+        ->toBe(RunStatus::Succeeded->value)
+        ->and($records[1]->output['label'])
+        ->toBe('B')
+        ->and($records[2]->output['data'])
+        ->toBe('B');
+});

@@ -17,6 +17,7 @@ final class PortableRefs
         'sections' => ['list', 'section'],
         'entryTypes' => ['list', 'entryType'],
         'sites' => ['list', 'site'],
+        'volumes' => ['list', 'volume'],
     ];
 
     private const array ENTRY_RULES = [
