@@ -42,11 +42,15 @@ const emit = defineEmits<{
 const methods: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 const tab = ref<"request" | "auth" | "response">("request");
-const activeTextField = ref<"url" | "body">("url");
+const activeTextField = ref<"url" | "body" | "fileAssetId">("url");
 
 const draftMethod = ref<HttpMethod>("GET");
 const draftUrl = ref("");
 const draftBody = ref("");
+const draftFileAssetId = ref("");
+const draftFileField = ref("");
+const draftFollowRedirects = ref(false);
+const draftFailOnError = ref(true);
 const draftAuthType = ref<AuthType>("none");
 const draftAuthToken = ref("");
 const draftAuthHeader = ref("X-API-Key");
@@ -116,6 +120,18 @@ const parsedSampleData = computed<{ value: Record<string, unknown>; error: strin
 });
 
 const canApply = computed(() => parsedSchema.value.error === null);
+
+const activeTextFieldLabel = computed(() => {
+  if (activeTextField.value === "body") {
+    return "Body";
+  }
+
+  if (activeTextField.value === "fileAssetId") {
+    return "Upload file asset ID";
+  }
+
+  return "URL";
+});
 
 const canTest = computed(
   () =>
@@ -247,6 +263,17 @@ watch(
 
     draftHeaders.value = parseHeaders(props.settings.headers);
     draftSchemaJson.value = formatSavedSchema(props.settings.responseSchema);
+
+    const rawFileAssetId = props.settings.fileAssetId;
+
+    draftFileAssetId.value =
+      typeof rawFileAssetId === "string" || typeof rawFileAssetId === "number"
+        ? String(rawFileAssetId)
+        : "";
+    draftFileField.value =
+      typeof props.settings.fileField === "string" ? props.settings.fileField : "";
+    draftFollowRedirects.value = props.settings.followRedirects === true;
+    draftFailOnError.value = props.settings.failOnError !== false;
   },
   { immediate: true },
 );
@@ -300,13 +327,15 @@ function pickEnvVar(envName: string): void {
 }
 
 /**
- * Appends a Twig variable token into the active URL or Body field.
+ * Appends a Twig variable token into the active URL, Body, or File asset field.
  */
 function insertDataToken(path: string): void {
   const token = `{{ ${path} }}`;
 
   if (activeTextField.value === "body") {
     draftBody.value = `${draftBody.value}${token}`;
+  } else if (activeTextField.value === "fileAssetId") {
+    draftFileAssetId.value = `${draftFileAssetId.value}${token}`;
   } else {
     draftUrl.value = `${draftUrl.value}${token}`;
   }
@@ -344,6 +373,22 @@ function buildPayload(): Record<string, unknown> {
 
   if (draftBody.value.trim() !== "") {
     next.body = draftBody.value;
+  }
+
+  if (draftFileAssetId.value.trim() !== "") {
+    next.fileAssetId = draftFileAssetId.value.trim();
+
+    if (draftFileField.value.trim() !== "") {
+      next.fileField = draftFileField.value.trim();
+    }
+  }
+
+  if (draftFollowRedirects.value) {
+    next.followRedirects = true;
+  }
+
+  if (!draftFailOnError.value) {
+    next.failOnError = false;
   }
 
   if (draftAuthType.value === "bearer" && draftAuthToken.value.trim() !== "") {
@@ -615,10 +660,43 @@ function apply(): void {
           />
         </label>
 
+        <div class="two-col">
+          <label class="field-label">
+            <span>Upload file asset ID (optional)</span>
+            <input
+              v-model="draftFileAssetId"
+              class="native-input full-input http-file-asset-input"
+              type="text"
+              placeholder="{{ asset_saved.data.asset.id }}"
+              @focus="activeTextField = 'fileAssetId'"
+            />
+          </label>
+          <label class="field-label">
+            <span>File form field name</span>
+            <input
+              v-model="draftFileField"
+              class="native-input full-input http-file-field-input"
+              type="text"
+              placeholder="file"
+            />
+          </label>
+        </div>
+
+        <div class="http-options-row">
+          <label class="checkbox-label">
+            <input v-model="draftFollowRedirects" class="http-follow-redirects" type="checkbox" />
+            <span>Follow redirects (up to 5, SSRF-checked)</span>
+          </label>
+          <label class="checkbox-label">
+            <input v-model="draftFailOnError" class="http-fail-on-error" type="checkbox" />
+            <span>Fail step on 4xx/5xx error</span>
+          </label>
+        </div>
+
         <div class="mapping-data">
           <p class="group">Available data</p>
           <p class="hint small-hint">
-            Click a variable to insert it into {{ activeTextField === "body" ? "Body" : "URL" }}.
+            Click a variable to insert it into {{ activeTextFieldLabel }}.
           </p>
           <div v-for="group in dataGroups" :key="group.label" class="mapping-data-group">
             <p class="mapping-data-label">{{ group.label }}</p>
@@ -999,6 +1077,21 @@ function apply(): void {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
+}
+
+.http-options-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .field-label {

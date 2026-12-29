@@ -433,10 +433,30 @@ final class NodeSchemas
                 'body' => [
                     'type' => 'object|string',
                     'required' => false,
-                    'description' => 'Object (Twig-rendered recursively and sent as JSON) or raw Twig string body.',
+                    'description' => 'Object (Twig-rendered recursively and sent as JSON, or as multipart fields when fileAssetId is set) or raw Twig string body.',
+                ],
+                'fileAssetId' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Optional Craft asset ID or Twig template resolving to an asset ID to upload as a multipart file (up to 10 MiB).',
+                ],
+                'fileField' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Multipart form field name for fileAssetId (defaults to "file").',
+                ],
+                'followRedirects' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to false. When true, follows up to 5 HTTP redirects with SSRF validation on every hop and strips credentials on cross-origin redirects.',
+                ],
+                'failOnError' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Defaults to true. Set false to return 4xx/5xx status, headers, and body without failing the step.',
                 ],
             ],
-            'outputs' => ['status', 'body'],
+            'outputs' => ['status', 'headers', 'body'],
         ],
         'sendEmail' => [
             'settings' => [

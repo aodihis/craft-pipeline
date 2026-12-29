@@ -28,7 +28,7 @@ Language models cannot reliably separate instructions from untrusted content (su
 
 ## Outbound HTTP & Email
 
-- **SSRF protection:** `HTTP request` steps block loopback, private network, link-local, and cloud metadata addresses by default, disable automatic redirects, and enforce a 2 MiB response size cap. Enable **Allow private network URLs** (`allowPrivateUrls`) only when local or internal hosts are intentionally required.
+- **SSRF protection:** `HTTP request` steps block loopback, private network, link-local, and cloud metadata addresses by default, disable redirects unless `followRedirects` is enabled (which caps hops at 5, validates every hop against the same SSRF guard, and strips `Authorization`, `Cookie`, and auth headers on cross-origin redirects), cap multipart uploads at 10 MiB, and enforce a 2 MiB response size cap. Enable **Allow private network URLs** (`allowPrivateUrls`) only when local or internal hosts are intentionally required.
 - **HTML email autoescaping:** When `Send email` uses HTML mode, interpolated Twig values are automatically HTML-escaped while literal HTML tags in the template remain intact.
 
 ## Secrets & Logs

@@ -17,21 +17,23 @@ final readonly class HttpRequestSpec
 
     private const string HEADER_NAME_PATTERN = '/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/';
 
-    /** @param array<string, string> $headers */
+    /**
+     * @param array<string, string> $headers
+     * @param list<string> $authHeaderNames
+     */
     private function __construct(
         public string $method,
         public string $url,
         public string $safeUrl,
         public array $headers,
+        public array $authHeaderNames,
     ) {}
 
     /** @param array<string, mixed> $settings */
     public static function fromSettings(array $settings, RunContext $context, Twig $twig): self
     {
-        $headers = self::mergeHeaders(
-            HttpRequestAuth::headers($settings),
-            self::resolveHeaders($settings['headers'] ?? null),
-        );
+        $authHeaders = HttpRequestAuth::headers($settings);
+        $headers = self::mergeHeaders($authHeaders, self::resolveHeaders($settings['headers'] ?? null));
 
         [$url, $safeUrl] = HttpUrlGuard::resolve($settings['url'] ?? null, $context, $twig);
 
@@ -40,6 +42,7 @@ final readonly class HttpRequestSpec
             url: $url,
             safeUrl: $safeUrl,
             headers: $headers,
+            authHeaderNames: array_map(strtolower(...), array_keys($authHeaders)),
         );
     }
 

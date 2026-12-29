@@ -329,4 +329,58 @@ describe("HttpRequestModal", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("configures file upload, followRedirects, and failOnError options and restores saved values", async () => {
+    const wrapper = mount(HttpRequestModal, {
+      props: {
+        open: false,
+        handle: "upload",
+        settings: {},
+        envVars,
+        testHttpUrl: "/admin/pipeline/test-http",
+        dataGroups,
+      },
+    });
+
+    await wrapper.setProps({ open: true });
+
+    await wrapper.get(".http-method-select").setValue("POST");
+    await wrapper.get(".http-url-input").setValue("https://api.example.com/upload");
+    await wrapper.get(".http-file-asset-input").trigger("focus");
+    await wrapper.findAll(".http-data-token")[0].trigger("click");
+    await wrapper.get(".http-file-field-input").setValue("document");
+    await wrapper.get(".http-follow-redirects").setValue(true);
+    await wrapper.get(".http-fail-on-error").setValue(false);
+
+    await wrapper.get(".http-modal-apply").trigger("click");
+
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toEqual({
+      method: "POST",
+      url: "https://api.example.com/upload",
+      fileAssetId: "{{ entry.id }}",
+      fileField: "document",
+      followRedirects: true,
+      failOnError: false,
+    });
+
+    await wrapper.setProps({
+      open: false,
+      settings: {
+        method: "POST",
+        url: "https://api.example.com/upload",
+        fileAssetId: 42,
+        fileField: "attachment",
+        followRedirects: true,
+        failOnError: false,
+      },
+    });
+    await wrapper.setProps({ open: true });
+
+    expect((wrapper.get(".http-file-asset-input").element as HTMLInputElement).value).toBe("42");
+    expect((wrapper.get(".http-file-field-input").element as HTMLInputElement).value).toBe(
+      "attachment",
+    );
+    expect((wrapper.get(".http-follow-redirects").element as HTMLInputElement).checked).toBe(true);
+    expect((wrapper.get(".http-fail-on-error").element as HTMLInputElement).checked).toBe(false);
+  });
 });

@@ -54,6 +54,9 @@ it('validates settings rules and rejects invalid bounds', function (
     'valid comma alert emails accepted' => [['alertEmails' => 'ops@example.com, dev@example.com'], true, []],
     'env alert emails accepted' => [['alertEmails' => '$PIPELINE_ALERTS'], true, []],
     'invalid alert email rejected' => [['alertEmails' => 'ops@example.com, not-an-email'], false, ['alertEmails']],
+    'job timeout within bounds accepted' => [['jobTimeoutSeconds' => 600], true, []],
+    'job timeout below minimum rejected' => [['jobTimeoutSeconds' => 5], false, ['jobTimeoutSeconds']],
+    'job timeout above maximum rejected' => [['jobTimeoutSeconds' => 3601], false, ['jobTimeoutSeconds']],
 ]);
 
 it('saves plugin settings and applies them to guards and loop steps', function (): void {
@@ -164,11 +167,18 @@ it('dispatches pipeline jobs to Craft default queue or configured queueName incl
 
     Queue::fake();
 
-    expect(Plugins::savePluginSettings($plugin, ['queueName' => '  pipeline-jobs  ']))->toBeTrue();
+    expect(Plugins::savePluginSettings($plugin, [
+        'queueName' => '  pipeline-jobs  ',
+        'jobTimeoutSeconds' => 900,
+    ]))->toBeTrue();
 
     $dispatcher->dispatch($trigger);
 
-    Queue::assertPushedOn('pipeline-jobs', RunPipeline::class);
+    Queue::assertPushedOn(
+        'pipeline-jobs',
+        RunPipeline::class,
+        static fn(RunPipeline $job): bool => $job->timeout === 900,
+    );
 
     Queue::fake();
     putenv('PIPELINE_TEST_QUEUE=env-pipeline');

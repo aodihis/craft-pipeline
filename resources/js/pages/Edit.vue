@@ -312,7 +312,7 @@ const outputsByType: Record<string, string[]> = {
   updateAsset: ["assetId", "title", "alt", "filename", "url"],
   agent: ["text"],
   aiImage: ["assetId", "filename", "volume", "folder", "url"],
-  httpRequest: ["status", "body"],
+  httpRequest: ["status", "headers", "body"],
 };
 
 const fieldsByType: Record<string, Field[]> = {
@@ -992,7 +992,12 @@ function stepOutputs(step: Step): string[] {
   }
 
   if (step.type === "httpRequest") {
-    return ["status", "body", ...schemaPropertyPaths(step.settings.responseSchema, "body")];
+    return [
+      "status",
+      "headers",
+      "body",
+      ...schemaPropertyPaths(step.settings.responseSchema, "body"),
+    ];
   }
 
   return allOutputsByType.value[step.type] ?? [];

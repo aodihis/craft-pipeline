@@ -469,6 +469,7 @@ describe("Edit page", () => {
       "manual.type",
       "manual.time",
       "http_request.data.status",
+      "http_request.data.headers",
       "http_request.data.body",
     ]);
 

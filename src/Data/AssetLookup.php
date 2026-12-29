@@ -13,6 +13,13 @@ use InvalidArgumentException;
  */
 final class AssetLookup
 {
+    public static function resolveOptional(mixed $value, RunContext $context, Twig $twig): ?Asset
+    {
+        $raw = is_string($value) ? trim($value) : $value;
+
+        return in_array($raw, [null, ''], strict: true) ? null : self::resolveTarget($raw, $context, $twig);
+    }
+
     public static function resolveTarget(mixed $value, RunContext $context, Twig $twig): Asset
     {
         $raw = is_string($value) ? trim($value) : $value;

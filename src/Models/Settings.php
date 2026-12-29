@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Models;
 
 use aodihis\craftpipeline\Models\Concerns\HasAlertSettings;
+use aodihis\craftpipeline\Models\Concerns\HasQueueSettings;
 use aodihis\craftpipeline\Plugin;
 use Closure;
 use CraftCms\Cms\Plugin\PluginSettings;
@@ -16,6 +17,7 @@ use Override;
 final class Settings extends PluginSettings
 {
     use HasAlertSettings;
+    use HasQueueSettings;
 
     public int $runsPerHour = 60;
 
@@ -60,6 +62,7 @@ final class Settings extends PluginSettings
             'enableMcp' => ['boolean'],
             'allowPrivateUrls' => ['boolean'],
             ...self::alertRules(),
+            ...self::queueRules(),
         ];
     }
 }

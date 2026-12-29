@@ -171,6 +171,9 @@ class Plugin extends BasePlugin
             Field::make('Queue name', Text::make('queueName')->placeholder(Cms::config()->queue->name))->instructions(
                 'Queue name for pipeline jobs. Leave blank to use Craft’s default queue. Supports environment variables (e.g. $PIPELINE_QUEUE).',
             ),
+            Field::make('Job timeout (seconds)', Number::make('jobTimeoutSeconds')->min(10)->max(3600))->instructions(
+                'Maximum seconds a queued pipeline job may run before the queue worker times it out (10–3600).',
+            ),
             Field::make(
                 'Alert email addresses',
                 Text::make('alertEmails')->placeholder('ops@example.com'),

@@ -34,7 +34,10 @@ final class RunPipeline extends Job
     ) {
         parent::__construct();
 
-        $queueName = trim((string) Env::parse(Settings::current()->queueName));
+        $settings = Settings::current();
+        $this->timeout = $settings->jobTimeoutSeconds;
+
+        $queueName = trim((string) Env::parse($settings->queueName));
 
         if ($queueName !== '') {
             $this->queue = $queueName;
