@@ -2174,4 +2174,134 @@ describe("Edit page", () => {
     );
     putSpy.mockRestore();
   });
+
+  it("allows saving assetSaved triggers and serializes selected volumes", async () => {
+    const putSpy = vi.spyOn(router, "put").mockImplementation(() => {});
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 9,
+        saveUrl: "/admin/pipeline/9",
+        volumes: [
+          { id: 1, name: "Uploads", handle: "uploads" },
+          { id: 2, name: "Docs", handle: "docs" },
+        ],
+        pipeline: {
+          id: 9,
+          name: "Asset Alt Text",
+          enabled: true,
+          triggers: [
+            { id: 3, handle: "asset_saved", type: "assetSaved", settings: { volumes: [1] } },
+          ],
+          steps: [],
+        },
+      },
+    });
+
+    expect(wrapper.get(".node.trigger .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("false");
+
+    await wrapper.get(".node.trigger").trigger("click");
+    const volumeCheckboxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await volumeCheckboxes[2].trigger("change");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(putSpy).toHaveBeenCalledWith(
+      "/admin/pipeline/9",
+      expect.objectContaining({
+        triggers: [
+          expect.objectContaining({
+            type: "assetSaved",
+            settings: { volumes: [1, 2] },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+    putSpy.mockRestore();
+  });
+
+  it("renders select, checkbox, number, and textarea fields for custom steps", async () => {
+    const putSpy = vi.spyOn(router, "put").mockImplementation(() => {});
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 10,
+        saveUrl: "/admin/pipeline/10",
+        customSteps: [
+          {
+            type: "richCustom",
+            label: "Rich Custom",
+            fields: [
+              {
+                key: "mode",
+                label: "Mode",
+                type: "select",
+                options: [
+                  { value: "fast", label: "Fast" },
+                  { value: "safe", label: "Safe" },
+                ],
+              },
+              { key: "retries", label: "Retries", type: "number", optional: true },
+              { key: "dryOnly", label: "Dry only", type: "checkbox" },
+              { key: "notes", label: "Notes", type: "textarea", optional: true },
+            ],
+            outputs: ["ok"],
+          },
+        ],
+        pipeline: {
+          id: 10,
+          name: "Rich Custom Flow",
+          enabled: true,
+          triggers: [{ id: 1, handle: "manual", type: "manual", settings: {} }],
+          steps: [{ handle: "rich", type: "richCustom", settings: {} }],
+        },
+      },
+    });
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await wrapper.get(".node:not(.trigger)").trigger("click");
+
+    const select = wrapper.get(".inspector select.native");
+    await select.setValue("safe");
+
+    const numberInput = wrapper.get('.inspector input[type="number"]');
+    await numberInput.setValue("3");
+
+    const switchEl = wrapper.get(".inspector craft-switch");
+    Object.assign(switchEl.element, { checked: true });
+    await switchEl.trigger("change");
+
+    const textarea = wrapper.get(".inspector craft-textarea");
+    Object.assign(textarea.element, { value: "Hello notes" });
+    await textarea.trigger("input");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(putSpy).toHaveBeenCalledWith(
+      "/admin/pipeline/10",
+      expect.objectContaining({
+        steps: [
+          expect.objectContaining({
+            handle: "rich",
+            type: "richCustom",
+            settings: {
+              mode: "safe",
+              retries: 3,
+              dryOnly: true,
+              notes: "Hello notes",
+            },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+    putSpy.mockRestore();
+  });
 });

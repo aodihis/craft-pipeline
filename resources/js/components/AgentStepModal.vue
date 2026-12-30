@@ -1,24 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { DataGroup } from "./EntryStepModal.vue";
+import { formatSavedSchema, parseJsonObject, providerLabel } from "../editor/utils";
+import type { AiConfigOptions, AiModelOption, AiProviderOption, DataGroup } from "../editor/types";
 
-export interface AiModelOption {
-  value: string;
-  hint: string;
-}
-
-export interface AiProviderOption {
-  handle: string;
-  driver: string | null;
-  missingKey: boolean;
-  models: AiModelOption[];
-}
-
-export interface AiConfigOptions {
-  defaultProvider: string | null;
-  defaultModel: string | null;
-  providers: AiProviderOption[];
-}
+export type { AiConfigOptions, AiModelOption, AiProviderOption };
 
 const props = defineProps<{
   open: boolean;
@@ -105,26 +90,8 @@ const modelPlaceholder = computed(() => {
   return "Provider default";
 });
 
-const parsedSchema = computed<{ value: Record<string, unknown> | null; error: string | null }>(
-  () => {
-    const raw = draftSchemaJson.value.trim();
-
-    if (raw === "") {
-      return { value: null, error: null };
-    }
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return { value: null, error: "Schema must be a JSON object." };
-      }
-
-      return { value: parsed as Record<string, unknown>, error: null };
-    } catch {
-      return { value: null, error: "Invalid JSON syntax." };
-    }
-  },
+const parsedSchema = computed(() =>
+  parseJsonObject(draftSchemaJson.value, "Schema must be a JSON object.", "Invalid JSON syntax."),
 );
 
 const namedSchemaFields = computed<string[]>(() => {
@@ -146,34 +113,6 @@ const namedSchemaFields = computed<string[]>(() => {
 const canApply = computed(
   () => draftOutputFormat.value !== "json" || parsedSchema.value.error === null,
 );
-
-/**
- * Formats a provider option label with driver and missing-key hints.
- */
-function providerLabel(provider: AiProviderOption): string {
-  const hints: string[] = [];
-
-  if (provider.driver && provider.driver !== provider.handle) {
-    hints.push(provider.driver);
-  }
-
-  if (provider.missingKey) {
-    hints.push("No API key");
-  }
-
-  return hints.length > 0 ? `${provider.handle} (${hints.join(" · ")})` : provider.handle;
-}
-
-/**
- * Formats a saved schema object as pretty JSON for editing.
- */
-function formatSavedSchema(raw: unknown): string {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length === 0) {
-    return "";
-  }
-
-  return JSON.stringify(raw, null, 2);
-}
 
 watch(
   () => props.open,

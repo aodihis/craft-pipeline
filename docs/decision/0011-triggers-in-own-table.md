@@ -21,5 +21,5 @@ A pipeline should start from more than one trigger, for example "Run now" plus a
 - No mutex or cache lock is needed for scheduling, and it works on servers that don't share a cache.
 - The next run is computed from the due time, so a late scheduler doesn't replay missed ticks.
 - The editor still edits a single trigger. Editing several is a separate task.
-- Not built yet: the scheduler, a date-field trigger (needs a `checkedAt` window claimed the same way, and a product decision) and the loop-safety lock. Columns that nothing uses yet are listed in [../roadmap.md](../roadmap.md).
+- Not built at the time of this decision: the scheduler, a date-field trigger (needs a `checkedAt` window claimed the same way, and a product decision) and the loop-safety lock.
 - Supersedes "one trigger per pipeline" in [../design.md](../design.md). Decision 0008 is unchanged apart from the new table names.

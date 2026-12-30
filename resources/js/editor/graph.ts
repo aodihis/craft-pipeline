@@ -1,0 +1,870 @@
+import { isEntryTrigger, reservedHandles, weekdays } from "./catalog";
+import { findOptionByRef } from "./utils";
+import type {
+  AiConfigOptions,
+  EntryTypeOption,
+  Field,
+  Option,
+  SectionOption,
+  Step,
+  Trigger,
+  TriggerSettings,
+  TriggerType,
+} from "./types";
+
+/**
+ * Returns the default snake_case handle for a trigger type.
+ */
+export function defaultTriggerHandle(type: TriggerType): string {
+  switch (type) {
+    case "entryCreated":
+      return "entry_created";
+    case "entrySaved":
+      return "entry_saved";
+    case "entryRemoved":
+      return "entry_removed";
+    case "assetSaved":
+      return "asset_saved";
+    case "schedule":
+      return "schedule";
+    case "manual":
+      return "manual";
+  }
+}
+
+/**
+ * Returns a unique node handle by appending _2, _3, etc. only when already taken.
+ */
+export function uniqueNodeHandle(base: string, used: Set<string>): string {
+  let handle = base;
+  let number = 1;
+
+  while (used.has(handle)) {
+    number++;
+    handle = `${base}_${number}`;
+  }
+
+  return handle;
+}
+
+/**
+ * Creates a trigger with a unique ID, handle and default settings.
+ */
+export function createTrigger(
+  type: TriggerType = "manual",
+  savedId: number | null = null,
+  settings?: Partial<TriggerSettings>,
+  handle?: string,
+): Trigger {
+  return {
+    id: crypto.randomUUID(),
+    savedId,
+    handle: handle && handle.trim() !== "" ? handle : defaultTriggerHandle(type),
+    type,
+    settings: {
+      sections: [...(settings?.sections ?? [])],
+      entryTypes: [...(settings?.entryTypes ?? [])],
+      sites: [...(settings?.sites ?? [])],
+      volumes: [...(settings?.volumes ?? [])],
+      changedFields: [...(settings?.changedFields ?? [])],
+      frequency: settings?.frequency ?? "once",
+      runAt: settings?.runAt ?? "",
+      time: settings?.time ?? "09:00",
+      dayOfWeek: settings?.dayOfWeek ?? 1,
+      dayOfMonth: settings?.dayOfMonth ?? 1,
+      cron: settings?.cron ?? "",
+    },
+  };
+}
+
+/**
+ * Returns why a node's handle cannot be used, or null when it can.
+ */
+export function handleError(
+  node: { id: string; handle: string },
+  handleCounts: Map<string, number>,
+): string | null {
+  if (!/^[A-Za-z_]\w*$/.test(node.handle)) {
+    return "A handle needs letters, numbers and underscores, and cannot start with a number.";
+  }
+
+  if (reservedHandles.has(node.handle.toLowerCase())) {
+    return `"${node.handle}" is reserved and cannot be used as a handle.`;
+  }
+
+  return (handleCounts.get(node.handle) ?? 0) > 1
+    ? "Another trigger or step already uses this handle."
+    : null;
+}
+
+/**
+ * Returns entry types belonging to a trigger's selected sections.
+ */
+export function triggerEntryTypes(
+  trigger: Trigger,
+  sections: SectionOption[],
+  entryTypes: EntryTypeOption[],
+): EntryTypeOption[] {
+  const allowedIds = new Set(
+    sections
+      .filter((section) => trigger.settings.sections.includes(section.id))
+      .flatMap((section) => section.entryTypeIds ?? []),
+  );
+
+  return entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+}
+
+/**
+ * Returns whether a day of month is an integer from 1 to 31.
+ */
+export function isValidDayOfMonth(day: number): boolean {
+  return Number.isInteger(day) && day >= 1 && day <= 31;
+}
+
+/**
+ * Resolves selected option IDs into option objects for display.
+ */
+export function selectedOptions(ids: number[], options: Option[]): Option[] {
+  return ids.map(
+    (id) => options.find((option) => option.id === id) ?? { id, name: `#${id}`, handle: "" },
+  );
+}
+
+/**
+ * Resolves selected option IDs into a comma-separated label list.
+ */
+export function selectedNames(ids: number[], options: Option[]): string {
+  return selectedOptions(ids, options)
+    .map((option) => option.name)
+    .join(", ");
+}
+
+/**
+ * Returns a short human-readable summary of a trigger's settings.
+ */
+export function triggerSummary(
+  trigger: Trigger,
+  options: {
+    sections: SectionOption[];
+    entryTypes: EntryTypeOption[];
+    sites: Option[];
+    volumes: Option[];
+  },
+): string {
+  if (trigger.type === "manual") {
+    return "Run now";
+  }
+
+  if (trigger.type === "assetSaved") {
+    return trigger.settings.volumes.length > 0
+      ? selectedNames(trigger.settings.volumes, options.volumes)
+      : "All volumes";
+  }
+
+  if (isEntryTrigger(trigger.type)) {
+    if (trigger.settings.sections.length === 0) {
+      return "Select a section";
+    }
+
+    const parts = [
+      selectedNames(trigger.settings.sections, options.sections),
+      selectedNames(trigger.settings.entryTypes, options.entryTypes),
+      selectedNames(trigger.settings.sites, options.sites),
+    ].filter((part) => part !== "");
+
+    return parts.join(" · ");
+  }
+
+  const { frequency, runAt, time, dayOfWeek, dayOfMonth, cron } = trigger.settings;
+
+  if (frequency === "once") {
+    return runAt.trim() !== "" ? runAt.replace("T", " ") : "Pick date and time";
+  }
+
+  if (frequency === "hourly") {
+    return "Every hour";
+  }
+
+  if (frequency === "daily") {
+    return time.trim() !== "" ? `Daily at ${time}` : "Pick a time";
+  }
+
+  if (frequency === "weekly") {
+    return time.trim() !== "" ? `Weekly on ${weekdays[dayOfWeek]} at ${time}` : "Pick a time";
+  }
+
+  if (frequency === "monthly") {
+    return isValidDayOfMonth(dayOfMonth) && time.trim() !== ""
+      ? `Monthly on day ${dayOfMonth} at ${time}`
+      : "Pick day and time";
+  }
+
+  return cron.trim() !== "" ? cron.trim() : "Enter cron expression";
+}
+
+/**
+ * Returns whether a trigger is ready, needs setup, or has an invalid handle.
+ */
+export function triggerStatus(
+  trigger: Trigger,
+  handleCounts: Map<string, number>,
+): "ok" | "setup" | "error" {
+  if (handleError(trigger, handleCounts)) {
+    return "error";
+  }
+
+  if (trigger.type === "assetSaved") {
+    return "ok";
+  }
+
+  if (isEntryTrigger(trigger.type)) {
+    return trigger.settings.sections.length > 0 ? "ok" : "setup";
+  }
+
+  if (trigger.type !== "schedule") {
+    return "ok";
+  }
+
+  const { frequency, runAt, time, dayOfMonth, cron } = trigger.settings;
+
+  if (frequency === "once") {
+    return runAt.trim() !== "" ? "ok" : "setup";
+  }
+
+  if (frequency === "hourly") {
+    return "ok";
+  }
+
+  if (frequency === "monthly") {
+    return isValidDayOfMonth(dayOfMonth) && time.trim() !== "" ? "ok" : "setup";
+  }
+
+  if (frequency === "cron") {
+    return cron.trim() !== "" ? "ok" : "setup";
+  }
+
+  return time.trim() !== "" ? "ok" : "setup";
+}
+
+/**
+ * Returns the status text of a trigger node.
+ */
+export function triggerStatusLabel(trigger: Trigger, handleCounts: Map<string, number>): string {
+  const status = triggerStatus(trigger, handleCounts);
+
+  if (status === "error") {
+    return "Invalid handle";
+  }
+
+  return status === "ok" ? "Ready" : "Needs setup";
+}
+
+/**
+ * Serializes a trigger's settings to only the fields relevant to its type.
+ */
+export function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
+  if (isEntryTrigger(trigger.type)) {
+    const payload: Record<string, unknown> = {
+      sections: [...trigger.settings.sections],
+      entryTypes: [...trigger.settings.entryTypes],
+      sites: [...trigger.settings.sites],
+    };
+
+    if (trigger.type === "entrySaved" && trigger.settings.changedFields.length > 0) {
+      payload.changedFields = [...trigger.settings.changedFields];
+    }
+
+    return payload;
+  }
+
+  if (trigger.type === "assetSaved") {
+    return {
+      volumes: [...trigger.settings.volumes],
+    };
+  }
+
+  if (trigger.type === "schedule") {
+    return {
+      frequency: trigger.settings.frequency,
+      runAt: trigger.settings.runAt,
+      time: trigger.settings.time,
+      dayOfWeek: trigger.settings.dayOfWeek,
+      dayOfMonth: trigger.settings.dayOfMonth,
+      cron: trigger.settings.cron,
+    };
+  }
+
+  return {};
+}
+
+/**
+ * Returns whether a step type is a loop boundary node.
+ */
+export function isLoopStep(type: string): boolean {
+  return type === "loopStart" || type === "loopEnd";
+}
+
+/**
+ * Returns indices of unpaired or nested loop boundary steps.
+ */
+export function findInvalidLoopIndices(steps: Step[]): Set<number> {
+  const invalid = new Set<number>();
+  let openStart: number | null = null;
+
+  for (let index = 0; index < steps.length; index++) {
+    const type = steps[index].type;
+
+    if (type === "loopStart") {
+      if (openStart !== null) {
+        invalid.add(index);
+      } else {
+        openStart = index;
+      }
+    } else if (type === "loopEnd") {
+      if (openStart === null) {
+        invalid.add(index);
+      } else {
+        openStart = null;
+      }
+    }
+  }
+
+  if (openStart !== null) {
+    invalid.add(openStart);
+  }
+
+  return invalid;
+}
+
+/**
+ * Returns whether each connector slot falls inside an open loop block.
+ */
+export function computeLoopSlotInside(steps: Step[]): boolean[] {
+  const flags: boolean[] = [];
+  let depth = 0;
+
+  for (let slot = 0; slot <= steps.length; slot++) {
+    flags.push(depth > 0);
+
+    if (slot < steps.length) {
+      const type = steps[slot].type;
+
+      if (type === "loopStart") {
+        depth++;
+      } else if (type === "loopEnd" && depth > 0) {
+        depth--;
+      }
+    }
+  }
+
+  return flags;
+}
+
+/**
+ * Returns whether every loopStart and loopEnd in the list is properly paired and not nested.
+ */
+export function hasValidLoops(steps: Step[]): boolean {
+  let inLoop = false;
+
+  for (const step of steps) {
+    if (step.type === "loopStart") {
+      if (inLoop) {
+        return false;
+      }
+
+      inLoop = true;
+    } else if (step.type === "loopEnd") {
+      if (!inLoop) {
+        return false;
+      }
+
+      inLoop = false;
+    }
+  }
+
+  return !inLoop;
+}
+
+/**
+ * Finds the index of the matching loopEnd for a loopStart, or loopStart for a loopEnd.
+ */
+export function matchingLoopPartnerIndex(steps: Step[], index: number): number {
+  const step = steps[index];
+
+  if (!step) {
+    return -1;
+  }
+
+  if (step.type === "loopStart") {
+    for (let cursor = index + 1; cursor < steps.length; cursor++) {
+      if (steps[cursor].type === "loopEnd") {
+        return cursor;
+      }
+    }
+  } else if (step.type === "loopEnd") {
+    for (let cursor = index - 1; cursor >= 0; cursor--) {
+      if (steps[cursor].type === "loopStart") {
+        return cursor;
+      }
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * Returns whether moving a step by one position preserves valid loop pairing.
+ */
+export function canMoveStep(steps: Step[], index: number, direction: -1 | 1): boolean {
+  const target = index + direction;
+
+  if (target < 0 || target >= steps.length) {
+    return false;
+  }
+
+  const next = [...steps];
+  const [step] = next.splice(index, 1);
+
+  next.splice(target, 0, step);
+
+  return hasValidLoops(next);
+}
+
+/**
+ * Returns whether dropping a dragged step at a slot moves it and preserves valid loop pairing.
+ */
+export function canDropAt(steps: Step[], from: number, slot: number): boolean {
+  if (slot === from || slot === from + 1) {
+    return false;
+  }
+
+  const next = [...steps];
+  const [step] = next.splice(from, 1);
+
+  next.splice(from < slot ? slot - 1 : slot, 0, step);
+
+  return hasValidLoops(next);
+}
+
+/**
+ * Extracts top-level property names from either a standard JSON Schema object or shorthand field map.
+ */
+export function agentSchemaKeys(schema: unknown): string[] {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    return [];
+  }
+
+  const record = schema as Record<string, unknown>;
+  const properties = record.properties;
+
+  if (properties && typeof properties === "object" && !Array.isArray(properties)) {
+    return Object.keys(properties);
+  }
+
+  return Object.keys(record);
+}
+
+/**
+ * Recursively collects nested dot-paths from a JSON Schema object under a prefix.
+ */
+export function schemaPropertyPaths(schema: unknown, prefix: string, depth = 0): string[] {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema) || depth > 4) {
+    return [];
+  }
+
+  const record = schema as Record<string, unknown>;
+  const properties = record.properties;
+
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) {
+    return [];
+  }
+
+  const paths: string[] = [];
+
+  for (const [key, def] of Object.entries(properties as Record<string, unknown>)) {
+    const path = `${prefix}.${key}`;
+
+    paths.push(path);
+    paths.push(...schemaPropertyPaths(def, path, depth + 1));
+  }
+
+  return paths;
+}
+
+/**
+ * Extracts root node handles referenced via `<handle>.` inside Twig tags or expressions.
+ */
+export function extractStepRefs(value: unknown, isExpression = false): string[] {
+  if (typeof value === "string") {
+    const hasTwigTags = /\{[{%]/.test(value);
+
+    const sources =
+      isExpression && !hasTwigTags
+        ? [value]
+        : [...value.matchAll(/\{[{%][^]*?[}%]\}/g)].map((tag) => tag[0]);
+
+    const locals = new Set<string>();
+
+    for (const source of sources) {
+      for (const match of source.matchAll(/\{%-?\s*set\s+([A-Za-z_]\w*)\b/g)) {
+        locals.add(match[1]);
+      }
+
+      for (const match of source.matchAll(
+        /\{%-?\s*for\s+([A-Za-z_]\w*)(?:\s*,\s*([A-Za-z_]\w*))?\s+in\b/g,
+      )) {
+        locals.add(match[1]);
+
+        if (match[2]) {
+          locals.add(match[2]);
+        }
+      }
+    }
+
+    return sources.flatMap((source) => {
+      const stripped = source.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, " ");
+
+      return [...stripped.matchAll(/(?<![\w.|])([A-Za-z_]\w*)\./g)].flatMap((match) =>
+        locals.has(match[1]) ? [] : [match[1]],
+      );
+    });
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => extractStepRefs(item));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.values(value).flatMap((item) => extractStepRefs(item));
+  }
+
+  return [];
+}
+
+/**
+ * Returns the handles a step reads from that are not an active trigger or earlier step.
+ */
+export function brokenRefs(
+  step: Step,
+  index: number,
+  triggers: Trigger[],
+  steps: Step[],
+  inLoop: boolean,
+  stepFields: Field[],
+): string[] {
+  const valid = new Set<string>([
+    ...triggers.map((trigger) => trigger.handle),
+    ...steps.slice(0, index).map((other) => other.handle),
+  ]);
+
+  if (inLoop) {
+    valid.add("loop");
+  }
+
+  const refs = Object.entries(step.settings).flatMap(([key, value]) => {
+    if (key === "schema" || key === "responseSchema") {
+      return [];
+    }
+
+    const isExpression =
+      key === "criteriaTwig" ||
+      key === "runIf" ||
+      stepFields.find((field) => field.key === key)?.editor === "expression";
+
+    return extractStepRefs(value, isExpression);
+  });
+
+  return [...new Set(refs.filter((handle) => !valid.has(handle)))];
+}
+
+/**
+ * Returns whether a step setting has a non-empty value.
+ */
+export function hasSettingValue(step: Step, key: string): boolean {
+  const value = step.settings[key];
+
+  if (typeof value === "string") {
+    return value.trim() !== "";
+  }
+
+  return value !== undefined && value !== null;
+}
+
+/**
+ * Reads a step setting as a string for a text input.
+ */
+export function stringSetting(step: Step, key: string): string {
+  const value = step.settings[key];
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  return typeof value === "number" ? String(value) : "";
+}
+
+/**
+ * Returns the inline help text for a step field.
+ */
+export function fieldHelpText(field: Field): string | undefined {
+  if (field.help) {
+    return field.help;
+  }
+
+  if (
+    field.plain ||
+    field.type === "checkbox" ||
+    field.type === "number" ||
+    field.type === "select" ||
+    field.options
+  ) {
+    return undefined;
+  }
+
+  return "Supports Twig, e.g. {{ entry_saved.data.entry.title }} or {{ manual.type }}.";
+}
+
+/**
+ * Returns whether a required step field is missing or invalid.
+ */
+export function isFieldMissing(step: Step, field: Field): boolean {
+  if (field.type === "checkbox") {
+    return false;
+  }
+
+  if (
+    step.type === "loopStart" &&
+    field.key === "maxIterations" &&
+    hasSettingValue(step, field.key)
+  ) {
+    const raw = String(step.settings.maxIterations).trim();
+
+    return !/^\d+$/.test(raw) || Number(raw) <= 0;
+  }
+
+  return !field.optional && !hasSettingValue(step, field.key);
+}
+
+/**
+ * Returns whether a Find entries step has a missing or invalid limit.
+ */
+export function isFindEntriesLimitMissing(step: Step): boolean {
+  const limit = Number(step.settings.limit);
+
+  return !Number.isInteger(limit) || limit <= 0;
+}
+
+/**
+ * Returns the selected section option for an entry write step.
+ */
+export function entryWriteSection(step: Step, sections: SectionOption[]): SectionOption | null {
+  const section = findOptionByRef(sections, step.settings.section);
+
+  if (step.type === "createEntry" && section?.type === "single") {
+    return null;
+  }
+
+  return section;
+}
+
+/**
+ * Returns the selected entry type option for an entry write step.
+ */
+export function entryWriteType(
+  step: Step,
+  sections: SectionOption[],
+  entryTypes: EntryTypeOption[],
+): EntryTypeOption | null {
+  const section = entryWriteSection(step, sections);
+
+  if (!section) {
+    return null;
+  }
+
+  const allowedIds = new Set(section.entryTypeIds ?? []);
+  const available = entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+
+  return findOptionByRef(available, step.settings.entryType);
+}
+
+/**
+ * Formats the save mode and status summary for an entry write step.
+ */
+export function entrySaveSummary(step: Step): string {
+  const mode = step.settings.publish === true ? "Live" : "Draft";
+
+  if (step.settings.enabled === true) {
+    return `${mode} · Enabled`;
+  }
+
+  if (step.settings.enabled === false) {
+    return `${mode} · Disabled`;
+  }
+
+  return step.type === "createEntry" ? `${mode} · Enabled` : `${mode} · Keep status`;
+}
+
+/**
+ * Returns the handles of mapped custom fields on an entry write step.
+ */
+export function mappedFieldHandles(step: Step): string[] {
+  const fields = step.settings.fields;
+
+  return fields && typeof fields === "object" && !Array.isArray(fields)
+    ? Object.keys(fields as Record<string, unknown>)
+    : [];
+}
+
+/**
+ * Resolves a plural or singular option setting into a comma-separated label list.
+ */
+export function findScopeSummary<T extends Option>(
+  options: T[],
+  plural: unknown,
+  singular: unknown,
+  allLabel: string,
+): string {
+  let raw: unknown[] = [];
+
+  if (Array.isArray(plural) && plural.length > 0) {
+    raw = plural;
+  } else if (singular) {
+    raw = [singular];
+  }
+
+  if (raw.length === 0) {
+    return allLabel;
+  }
+
+  return raw.map((item) => findOptionByRef(options, item)?.name ?? String(item)).join(", ");
+}
+
+/**
+ * Returns a short summary of active filters on a Find entries step.
+ */
+export function findFiltersSummary(step: Step): string {
+  if (typeof step.settings.criteriaTwig === "string" && step.settings.criteriaTwig.trim() !== "") {
+    return "Twig array";
+  }
+
+  const criteria = step.settings.criteria;
+
+  if (criteria && typeof criteria === "object" && !Array.isArray(criteria)) {
+    const count = Object.keys(criteria).length;
+
+    return count > 0 ? `${count} ${count === 1 ? "filter" : "filters"}` : "None";
+  }
+
+  return "None";
+}
+
+/**
+ * Returns a short summary of the provider selected on an AI step.
+ */
+export function aiProviderSummary(step: Step, config: AiConfigOptions): string {
+  const provider = stringSetting(step, "provider").trim();
+
+  if (provider !== "") {
+    return provider;
+  }
+
+  return config.defaultProvider ? `Craft default (${config.defaultProvider})` : "Craft default";
+}
+
+/**
+ * Returns a short summary of the model selected on an Agent step.
+ */
+export function agentModelSummary(step: Step, config: AiConfigOptions): string {
+  const model = stringSetting(step, "model").trim();
+
+  if (model !== "") {
+    return model;
+  }
+
+  if (stringSetting(step, "provider").trim() === "" && config.defaultModel) {
+    return `Craft default (${config.defaultModel})`;
+  }
+
+  return "Provider default";
+}
+
+/**
+ * Returns a short summary of the output format configured on an Agent step.
+ */
+export function agentOutputSummary(step: Step): string {
+  const fieldCount = agentSchemaKeys(step.settings.schema).length;
+
+  if (fieldCount > 0) {
+    return `JSON (${fieldCount} ${fieldCount === 1 ? "field" : "fields"})`;
+  }
+
+  return step.settings.outputFormat === "json" ? "JSON (free-form)" : "Text";
+}
+
+/**
+ * Returns a short summary of authentication configured on an HTTP request step.
+ */
+export function httpAuthSummary(step: Step): string {
+  const auth = step.settings.auth;
+
+  if (!auth || typeof auth !== "object" || Array.isArray(auth)) {
+    return "None";
+  }
+
+  const record = auth as Record<string, unknown>;
+
+  if (record.type === "bearer") {
+    return "Bearer token";
+  }
+
+  if (record.type === "apiKey") {
+    return `API key (${typeof record.header === "string" && record.header ? record.header : "X-API-Key"})`;
+  }
+
+  if (record.type === "basic") {
+    return "Basic auth";
+  }
+
+  return "None";
+}
+
+/**
+ * Returns a short summary of custom headers configured on an HTTP request step.
+ */
+export function httpHeadersSummary(step: Step): string {
+  const headers = step.settings.headers;
+  let count = 0;
+
+  if (Array.isArray(headers)) {
+    count = headers.length;
+  } else if (headers && typeof headers === "object") {
+    count = Object.keys(headers).length;
+  }
+
+  return count > 0 ? `${count} ${count === 1 ? "header" : "headers"}` : "None";
+}
+
+/**
+ * Returns a short summary of the volume selected on an AI image step.
+ */
+export function aiImageVolumeSummary(step: Step, volumes: Option[]): string {
+  const raw = stringSetting(step, "volume").trim();
+
+  if (raw === "") {
+    return "";
+  }
+
+  const match = volumes.find((volume) => volume.handle === raw || String(volume.id) === raw);
+
+  return match?.name || match?.handle || raw;
+}
+
+/**
+ * Returns a short summary of the filename and format configured on an AI image step.
+ */
+export function aiImageFilenameSummary(step: Step): string {
+  const name = stringSetting(step, "filename").trim() || "ai-image";
+  const format = stringSetting(step, "filenameFormat").trim().toLowerCase();
+
+  return format !== "" && format !== "auto" ? `${name}.${format}` : `${name} (auto)`;
+}

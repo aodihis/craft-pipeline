@@ -6,7 +6,6 @@ namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\TriggerSelector;
-use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\TriggerDispatcher;
 use CraftCms\Cms\Support\Flash;
@@ -47,7 +46,7 @@ final class RunPipelineController
         $run = $dispatcher->dispatch($trigger, $entryId, siteId: $siteId);
 
         if ($run === null) {
-            return $this->failure($request, $this->blockedMessage($pipeline));
+            return $this->failure($request, TriggerSelector::blockedReason($pipeline));
         }
 
         if ($request->expectsJson()) {
@@ -72,18 +71,5 @@ final class RunPipelineController
         Flash::error($message);
 
         return redirect(Url::cpUrl('pipeline'));
-    }
-
-    private function blockedMessage(Pipeline $pipeline): string
-    {
-        if (!$pipeline->enabled) {
-            return 'Pipeline is disabled.';
-        }
-
-        if ($pipeline->pausedAt !== null) {
-            return $pipeline->pausedReason ?? 'Pipeline is paused.';
-        }
-
-        return 'Pipeline run was skipped by loop guards.';
     }
 }

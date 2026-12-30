@@ -82,6 +82,30 @@ final class PipelinePortability
 
     public function fromJson(string $json): Pipeline
     {
+        $parsed = $this->parseJson($json);
+
+        return $this->pipelines->save(null, [
+            'name' => $parsed->name,
+            'enabled' => false,
+            'triggers' => $parsed->triggers,
+            'steps' => $parsed->steps,
+        ]);
+    }
+
+    public function fromJsonEnabled(string $json): Pipeline
+    {
+        $parsed = $this->parseJson($json);
+
+        return $this->pipelines->save(null, [
+            'name' => $parsed->name,
+            'enabled' => true,
+            'triggers' => $parsed->triggers,
+            'steps' => $parsed->steps,
+        ]);
+    }
+
+    private function parseJson(string $json): PortablePayload
+    {
         try {
             $decoded = json_decode($json, associative: true, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
@@ -95,13 +119,6 @@ final class PipelinePortability
             throw new InvalidArgumentException('Import JSON must decode to an object.');
         }
 
-        $parsed = PortablePayload::fromArray($decoded, $this->steps->types());
-
-        return $this->pipelines->save(null, [
-            'name' => $parsed->name,
-            'enabled' => false,
-            'triggers' => $parsed->triggers,
-            'steps' => $parsed->steps,
-        ]);
+        return PortablePayload::fromArray($decoded, $this->steps->types());
     }
 }

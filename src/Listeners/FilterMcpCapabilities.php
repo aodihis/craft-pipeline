@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Listeners;
 
 use aodihis\craftpipeline\Mcp\PipelineCapabilities;
+use aodihis\craftpipeline\Mcp\PipelineOperationCapabilities;
 use aodihis\craftpipeline\Mcp\RunCapabilities;
 use aodihis\craftpipeline\Models\Settings;
 use CraftCms\Cms\Mcp\Events\DiscoveringCapability;
@@ -16,6 +17,7 @@ final class FilterMcpCapabilities
 {
     private const array CAPABILITY_CLASSES = [
         PipelineCapabilities::class,
+        PipelineOperationCapabilities::class,
         RunCapabilities::class,
     ];
 

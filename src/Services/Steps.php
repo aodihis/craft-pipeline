@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Contracts\Step;
+use aodihis\craftpipeline\Exceptions\PipelineConflict;
 use aodihis\craftpipeline\Exceptions\UnknownStep;
 use aodihis\craftpipeline\Steps\CustomStep;
 use Illuminate\Container\Attributes\Singleton;
@@ -82,6 +83,8 @@ final class Steps
      *     fields: list<array{
      *         key: string,
      *         label: string,
+     *         type?: 'text'|'textarea'|'number'|'select'|'checkbox',
+     *         options?: list<array{value: string, label: string}>,
      *         optional?: bool,
      *         plain?: bool,
      *         editor?: 'expression'|'template',
@@ -113,5 +116,27 @@ final class Steps
         }
 
         return $definitions;
+    }
+
+    /**
+     * Runs save-time custom step validation and throws PipelineConflict on the first invalid step.
+     *
+     * @param list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
+     */
+    public function validateAll(array $steps): void
+    {
+        foreach ($steps as $index => $step) {
+            $class = $this->types[$step['type']] ?? null;
+
+            if ($class === null || !is_subclass_of($class, CustomStep::class)) {
+                continue;
+            }
+
+            $error = $class::validateSettings($step['settings']);
+
+            if ($error !== null && trim($error) !== '') {
+                throw new PipelineConflict('steps.' . $index, trim($error));
+            }
+        }
     }
 }

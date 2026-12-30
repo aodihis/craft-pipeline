@@ -45,6 +45,19 @@ final class TriggerSelector
         return self::pick($manuals, $input);
     }
 
+    public static function blockedReason(Pipeline $pipeline): string
+    {
+        if (!$pipeline->enabled) {
+            return 'Pipeline is disabled.';
+        }
+
+        if ($pipeline->pausedAt !== null) {
+            return $pipeline->pausedReason ?? 'Pipeline is paused.';
+        }
+
+        return 'Pipeline run was skipped by loop guards.';
+    }
+
     /**
      * @param Collection<int, Trigger> $triggers
      * @param array<string, mixed> $input

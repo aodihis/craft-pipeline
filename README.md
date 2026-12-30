@@ -17,18 +17,19 @@ A lightweight workflow automation plugin for Craft CMS 6. Build workflows direct
 | Trigger       | When it runs                                                                       |
 | :------------ | :--------------------------------------------------------------------------------- |
 | Entry created | First time an entry is saved (filtered by section, entry type, site)               |
-| Entry saved   | Any time a matching entry is saved                                                 |
+| Entry saved   | Any time a matching entry is saved (optionally filtered by `changedFields`)        |
 | Entry removed | When a matching entry is deleted or disabled                                       |
+| Asset saved   | When an asset is uploaded or saved (filtered by volume)                            |
 | Schedule      | One-off date/time, repeat interval, or cron expression (via the Laravel scheduler) |
-| Manual        | On demand from the control panel ("Run now"), optionally targeting an entry        |
+| Manual        | On demand from the control panel ("Run now"), Entries bulk action, CLI, or MCP     |
 
 ### Built-in Steps
 
-- **Flow control:** `Continue if`, `Loop start`, `Loop end`
-- **Entries:** `Find entries`, `Create entry`, `Update entry` (writes save as drafts by default, and publishing is opt-in)
-- **AI:** `AI text` (freeform, JSON, or structured output via `laravel/ai`), `AI image` (generates and saves an image to a Craft volume)
-- **Data & messaging:** `Transform` (plain text or parsed JSON via sandboxed Twig), `HTTP request`, `Send email` (via Laravel mail)
-- **Custom steps:** Register your own PHP steps via `Steps::register()`
+- **Flow control:** `Continue if`, `Loop start`, `Loop end`, plus optional step-level `runIf` conditions on any step
+- **Entries & assets:** `Find entries`, `Create entry`, `Update entry` (writes save as drafts by default, and publishing is opt-in), `Delete entry`, `Update asset`
+- **AI:** `AI text` (freeform, JSON, or structured output via `laravel/ai`, with Craft asset multimodal attachments), `AI image` (generates and saves an image to a Craft volume)
+- **Data & messaging:** `Transform` (plain text or parsed JSON via sandboxed Twig), `HTTP request` (response headers, opt-in redirects, `failOnError`, and multipart Craft asset uploads), `Send email` (via Laravel mail)
+- **Custom steps:** Register your own PHP steps via `Steps::register()` with `CustomStep` fields (`text`, `textarea`, `number`, `select`, `checkbox`) and save-time `validateSettings()` hooks
 
 ### Passing Data Between Steps
 
@@ -40,10 +41,11 @@ Every trigger and step has a unique handle across the pipeline, with node metada
 
 ### Safety, Testing & Observability
 
-- **Dry run:** Preview a pipeline without writing entries, saving assets, sending emails, or sending HTTP requests.
-- **Loop safety:** Built-in guards prevent infinite trigger chains, with configurable limits and automatic pausing.
+- **Dry run:** Preview a pipeline (including trigger/site selection and optional `skipAi` prompt previews) without writing entries, saving assets, sending emails, or sending HTTP requests.
+- **Loop safety & alerts:** Cycle-aware guards prevent infinite trigger chains, with configurable limits, automatic pausing, Craft events (`RunFailed`, `PipelinePaused`), and optional email alerts.
+- **Portability & CLI:** Duplicate pipelines, export/import portable JSON between environments, and operate via Artisan CLI (`pipeline:list`, `pipeline:run`, `pipeline:retry`, `pipeline:prune`, `pipeline:export`, `pipeline:import`).
 - **Run log & retries:** Inspect every run's live progress, inputs, outputs, errors, duration, and AI token usage, and manually retry a failed run from the start or from the failed step.
-- **MCP & AI assistant:** Optional integration with Craft's authenticated MCP server and AI assistant to inspect, create, update, and dry-run pipelines.
+- **MCP & AI assistant:** Optional integration with Craft's authenticated MCP server and AI assistant to inspect, create, update, pause/resume, run, retry, and dry-run pipelines.
 - **Database-backed:** Pipelines are stored in the database (not Project Config), so they can be edited in production even when admin changes are disabled.
 
 ## Requirements

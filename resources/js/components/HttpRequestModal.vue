@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import type { DataGroup } from "./EntryStepModal.vue";
+import EnvVarPicker from "./EnvVarPicker.vue";
+import { csrfHeaders, formatSavedSchema, parseJsonObject } from "../editor/utils";
+import type { DataGroup, EnvVarOption } from "../editor/types";
 
-export interface EnvVarOption {
-  name: string;
-  hint: string;
-}
+export type { EnvVarOption };
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -61,62 +60,23 @@ const draftHeaders = ref<HeaderRow[]>([]);
 const draftSchemaJson = ref("");
 
 const envPickerTarget = ref<string | null>(null);
-const envSearch = ref("");
 
 const sampleDataJson = ref("");
 const testing = ref(false);
 const testResult = ref<TestResult | null>(null);
 
-const filteredEnvVars = computed(() => {
-  const query = envSearch.value.trim().toLowerCase();
-
-  return query === ""
-    ? props.envVars
-    : props.envVars.filter(
-        (env) => env.name.toLowerCase().includes(query) || env.hint.toLowerCase().includes(query),
-      );
-});
-
-const parsedSchema = computed<{ value: Record<string, unknown> | null; error: string | null }>(
-  () => {
-    const raw = draftSchemaJson.value.trim();
-
-    if (raw === "") {
-      return { value: null, error: null };
-    }
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return { value: null, error: "Schema must be a JSON object." };
-      }
-
-      return { value: parsed as Record<string, unknown>, error: null };
-    } catch {
-      return { value: null, error: "Invalid JSON syntax." };
-    }
-  },
+const parsedSchema = computed(() =>
+  parseJsonObject(draftSchemaJson.value, "Schema must be a JSON object.", "Invalid JSON syntax."),
 );
 
 const parsedSampleData = computed<{ value: Record<string, unknown>; error: string | null }>(() => {
-  const raw = sampleDataJson.value.trim();
+  const result = parseJsonObject(
+    sampleDataJson.value,
+    "Sample data must be a JSON object.",
+    "Invalid sample data JSON.",
+  );
 
-  if (raw === "") {
-    return { value: {}, error: null };
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { value: {}, error: "Sample data must be a JSON object." };
-    }
-
-    return { value: parsed as Record<string, unknown>, error: null };
-  } catch {
-    return { value: {}, error: "Invalid sample data JSON." };
-  }
+  return { value: result.value ?? {}, error: result.error };
 });
 
 const canApply = computed(() => parsedSchema.value.error === null);
@@ -177,17 +137,6 @@ function parseHeaders(raw: unknown): HeaderRow[] {
   return [];
 }
 
-/**
- * Formats a saved response schema object as pretty JSON.
- */
-function formatSavedSchema(raw: unknown): string {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length === 0) {
-    return "";
-  }
-
-  return JSON.stringify(raw, null, 2);
-}
-
 const testRequestState = {
   controller: null as AbortController | null,
   requestId: 0,
@@ -221,7 +170,6 @@ watch(
     tab.value = "request";
     activeTextField.value = "url";
     envPickerTarget.value = null;
-    envSearch.value = "";
     sampleDataJson.value = "";
     testResult.value = null;
 
@@ -283,7 +231,6 @@ watch(
  */
 function toggleEnvPicker(target: string): void {
   envPickerTarget.value = envPickerTarget.value === target ? null : target;
-  envSearch.value = "";
 }
 
 /**
@@ -423,33 +370,6 @@ function buildPayload(): Record<string, unknown> {
   }
 
   return next;
-}
-
-/**
- * Reads CSRF headers from the meta tag and Laravel's XSRF-TOKEN cookie.
- */
-function csrfHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
-
-  if (meta) {
-    headers["X-CSRF-TOKEN"] = meta;
-  }
-
-  const cookie = document.cookie
-    .split("; ")
-    .find((entry) => entry.startsWith("XSRF-TOKEN="))
-    ?.slice("XSRF-TOKEN=".length);
-
-  if (cookie) {
-    try {
-      headers["X-XSRF-TOKEN"] = decodeURIComponent(cookie);
-    } catch {
-      headers["X-XSRF-TOKEN"] = cookie;
-    }
-  }
-
-  return headers;
 }
 
 /**
@@ -621,32 +541,12 @@ function apply(): void {
           </div>
         </div>
 
-        <div
+        <EnvVarPicker
           v-if="envPickerTarget === 'url'"
-          class="env-panel"
-          @keydown.esc.stop="envPickerTarget = null"
-        >
-          <input
-            v-model="envSearch"
-            class="native-input full-input env-search"
-            type="search"
-            placeholder="Filter .env variables"
-            aria-label="Filter environment variables"
-          />
-          <div class="env-options">
-            <button
-              v-for="env in filteredEnvVars"
-              :key="env.name"
-              type="button"
-              class="env-option"
-              @click="pickEnvVar(env.name)"
-            >
-              <span class="env-name">{{ env.name }}</span>
-              <span v-if="env.hint" class="env-hint">{{ env.hint }}</span>
-            </button>
-            <p v-if="filteredEnvVars.length === 0" class="hint small-hint">No matches.</p>
-          </div>
-        </div>
+          :env-vars="envVars"
+          @pick="pickEnvVar"
+          @close="envPickerTarget = null"
+        />
 
         <label class="field-label">
           <span>Body (optional)</span>
@@ -834,32 +734,12 @@ function apply(): void {
           </div>
         </div>
 
-        <div
+        <EnvVarPicker
           v-if="envPickerTarget && envPickerTarget.startsWith('auth.')"
-          class="env-panel"
-          @keydown.esc.stop="envPickerTarget = null"
-        >
-          <input
-            v-model="envSearch"
-            class="native-input full-input env-search"
-            type="search"
-            placeholder="Filter .env variables"
-            aria-label="Filter environment variables"
-          />
-          <div class="env-options">
-            <button
-              v-for="env in filteredEnvVars"
-              :key="env.name"
-              type="button"
-              class="env-option"
-              @click="pickEnvVar(env.name)"
-            >
-              <span class="env-name">{{ env.name }}</span>
-              <span v-if="env.hint" class="env-hint">{{ env.hint }}</span>
-            </button>
-            <p v-if="filteredEnvVars.length === 0" class="hint small-hint">No matches.</p>
-          </div>
-        </div>
+          :env-vars="envVars"
+          @pick="pickEnvVar"
+          @close="envPickerTarget = null"
+        />
 
         <div class="headers-section">
           <div class="section-header">
@@ -901,32 +781,12 @@ function apply(): void {
                   Remove
                 </button>
               </div>
-              <div
+              <EnvVarPicker
                 v-if="envPickerTarget === `header.${index}`"
-                class="env-panel"
-                @keydown.esc.stop="envPickerTarget = null"
-              >
-                <input
-                  v-model="envSearch"
-                  class="native-input full-input env-search"
-                  type="search"
-                  placeholder="Filter .env variables"
-                  aria-label="Filter environment variables"
-                />
-                <div class="env-options">
-                  <button
-                    v-for="env in filteredEnvVars"
-                    :key="env.name"
-                    type="button"
-                    class="env-option"
-                    @click="pickEnvVar(env.name)"
-                  >
-                    <span class="env-name">{{ env.name }}</span>
-                    <span v-if="env.hint" class="env-hint">{{ env.hint }}</span>
-                  </button>
-                  <p v-if="filteredEnvVars.length === 0" class="hint small-hint">No matches.</p>
-                </div>
-              </div>
+                :env-vars="envVars"
+                @pick="pickEnvVar"
+                @close="envPickerTarget = null"
+              />
             </div>
           </div>
           <p v-else class="hint small-hint">No custom headers.</p>
@@ -1157,57 +1017,6 @@ function apply(): void {
   background: var(--c-surface-sunken);
   border-left: 3px solid var(--c-color-accent-border-loud);
   border-radius: 4px;
-}
-
-.env-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.45rem;
-  background: var(--c-surface-raised);
-  border: 1px solid var(--c-color-border-quiet);
-  border-radius: 6px;
-}
-
-.env-options {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  max-height: 8.5rem;
-  overflow-y: auto;
-}
-
-.env-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.35rem 0.5rem;
-  font-size: 0.8rem;
-  text-align: start;
-  color: var(--c-text-normal);
-  background: none;
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.env-option:hover {
-  background: var(--c-surface-sunken);
-}
-
-.env-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-weight: 600;
-}
-
-.env-hint {
-  font-size: 0.75rem;
-  color: var(--c-text-quiet);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 18rem;
 }
 
 .section-header {

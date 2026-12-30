@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-19
-- **Affects:** `pline_pipelines`, `pline_triggers`, `pline_runs`, `pline_run_steps`, the editor, [../design.md](../design.md)
+- **Affects:** `pipe_pipelines`, `pipe_triggers`, `pipe_runs`, `pipe_run_steps` (originally `pline_*`, renamed in [0014](0014-use-pipe-prefix.md)), the editor, [../design.md](../design.md)
 
 ## Context
 
@@ -10,9 +10,9 @@ Pipelines must be editable on production, where admin changes are often off. Pro
 
 ## Decision
 
-Pipelines are rows in `pline_pipelines`, with steps as JSON, not project config.
+Pipelines are rows in `pline_pipelines` (renamed to `pipe_pipelines` in [0014](0014-use-pipe-prefix.md)), with steps as JSON, not project config.
 
 ## Consequences
 
-- Pipelines aren't versioned in git or deployed between environments. Export is an open question in [../roadmap.md](../roadmap.md).
+- Pipelines aren't versioned in git or deployed via Project Config; portable JSON export and import is documented in [../design.md](../design.md).
 - Step JSON needs a version field once the format changes.

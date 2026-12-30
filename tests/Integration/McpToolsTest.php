@@ -211,6 +211,10 @@ it('exposes pipeline tools strictly according to Craft permissions when enabled'
             'pipeline_dry_run',
             'pipeline_get',
             'pipeline_list',
+            'pipeline_pause',
+            'pipeline_resume',
+            'pipeline_run',
+            'pipeline_runs_retry',
             'pipeline_schema',
             'pipeline_update',
         ])
@@ -229,8 +233,12 @@ it('exposes pipeline tools strictly according to Craft permissions when enabled'
         'pipeline_dry_run',
         'pipeline_get',
         'pipeline_list',
+        'pipeline_pause',
+        'pipeline_resume',
+        'pipeline_run',
         'pipeline_runs_get',
         'pipeline_runs_list',
+        'pipeline_runs_retry',
         'pipeline_schema',
         'pipeline_update',
     ]);
@@ -259,7 +267,7 @@ it('enforces MCP OAuth read and write scopes and never exposes tools publicly', 
     act_as_mcp_oauth_user($admin, [McpScope::Read->value, McpScope::Write->value]);
     $writeDiscovered = app(CapabilityDiscovery::class)->discover(craft_mcp_capabilities_dir(), ['.']);
 
-    expect(pipeline_tool_names(array_keys($writeDiscovered->getTools())))->toHaveCount(9);
+    expect(pipeline_tool_names(array_keys($writeDiscovered->getTools())))->toHaveCount(13);
 });
 
 it('exposes trigger and step settings schemas and Twig reference via pipeline_schema', function (): void {
@@ -623,4 +631,74 @@ it('supports triggerHandle, siteId, and aiMode=skip on pipeline_dry_run', functi
     ]);
 
     expect($missing)->toContain('Trigger not found: missing_handle.');
+});
+
+it('pauses, resumes, queues manual runs, and retries runs via operational MCP tools', function (): void {
+    Illuminate\Support\Facades\Bus::fake();
+    set_mcp_enabled(true);
+    act_as_mcp_user(create_mcp_admin('mcp-ops-admin'));
+
+    $pipeline = Pipeline::query()->create([
+        'name' => 'Ops Pipeline',
+        'enabled' => true,
+        'steps' => [
+            ['handle' => 'first', 'type' => 'transform', 'settings' => ['value' => 'one']],
+            ['handle' => 'second', 'type' => 'transform', 'settings' => ['value' => 'two']],
+        ],
+    ]);
+
+    $trigger = $pipeline->triggers()->create(['handle' => 'manual_one', 'type' => TriggerType::Manual]);
+
+    $paused = call_mcp_tool('pipeline_pause', ['id' => $pipeline->id, 'reason' => 'Maintenance window']);
+
+    expect($paused['pipeline']['pausedAt'])
+        ->not
+        ->toBeNull()
+        ->and($paused['pipeline']['pausedReason'])
+        ->toBe('Maintenance window');
+
+    $blockedRun = app(McpTools::class)->call('pipeline_run', ['id' => $pipeline->id]);
+    expect($blockedRun)->toContain('Maintenance window');
+
+    $resumed = call_mcp_tool('pipeline_resume', ['uid' => $pipeline->uid]);
+
+    expect($resumed['pipeline']['pausedAt'])->toBeNull()->and($resumed['pipeline']['pausedReason'])->toBeNull();
+
+    $queued = call_mcp_tool('pipeline_run', [
+        'id' => $pipeline->id,
+        'options' => ['triggerHandle' => 'manual_one', 'siteId' => 1],
+    ]);
+
+    expect($queued['run']['status'])->toBe('queued')->and($queued['run']['pipelineId'])->toBe($pipeline->id);
+
+    $failedRun = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'dryRun' => false,
+            'status' => RunStatus::Failed,
+            'error' => 'Boom',
+        ]);
+
+    $failedRun
+        ->steps()
+        ->create(['position' => 0, 'handle' => 'first', 'status' => 'succeeded', 'output' => ['value' => 'one']]);
+    $failedRun->steps()->create(['position' => 1, 'handle' => 'second', 'status' => 'failed', 'error' => 'Boom']);
+
+    $retryAll = call_mcp_tool('pipeline_runs_retry', ['id' => $failedRun->id]);
+    expect($retryAll['run']['status'])->toBe('queued')->and($retryAll['run']['id'])->not->toBe($failedRun->id);
+
+    $retryFromFailed = call_mcp_tool('pipeline_runs_retry', [
+        'uid' => $failedRun->uid,
+        'mode' => 'fromFailed',
+    ]);
+
+    expect($retryFromFailed['run']['status'])->toBe('queued');
+
+    $badMode = app(McpTools::class)->call('pipeline_runs_retry', [
+        'id' => $failedRun->id,
+        'mode' => 'invalid',
+    ]);
+
+    expect($badMode)->toContain('Error:')->toContain('fromFailed');
 });

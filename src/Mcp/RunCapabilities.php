@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Mcp;
 
+use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Plugin;
+use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
 use CraftCms\Cms\Mcp\Attributes\RequiresPermission;
 use InvalidArgumentException;
@@ -50,6 +52,7 @@ final readonly class RunCapabilities
 
     public function __construct(
         private Runs $runs,
+        private RunRetrier $retrier,
     ) {}
 
     /**
@@ -119,6 +122,53 @@ final readonly class RunCapabilities
         )]
         ?string $uid = null,
     ): array {
+        return ['run' => McpSerializer::runDetail($this->findRun($id, $uid))];
+    }
+
+    /** @return array{run: array<string, mixed>} */
+    #[McpTool(
+        name: 'pipeline_runs_retry',
+        description: 'Use when queueing a retry of a finished live pipeline run by ID or UID. Choose mode "all" (default) to re-run from the first step or "fromFailed" to resume from the failed step.',
+        annotations: new ToolAnnotations(destructiveHint: false, idempotentHint: false),
+    )]
+    #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
+    public function retryRun(
+        #[Schema(
+            minimum: 1,
+            description: 'Numeric run ID from pipeline_runs_list. Provide exactly one of id or uid, not both.',
+        )]
+        ?int $id = null,
+        #[Schema(
+            format: 'uuid',
+            description: 'Run UUID from pipeline_runs_list. Provide exactly one of id or uid, not both.',
+        )]
+        ?string $uid = null,
+        #[Schema(
+            enum: ['all', 'fromFailed'],
+            description: 'Retry mode: "all" re-runs every step from the beginning; "fromFailed" resumes from the failed step.',
+        )]
+        string $mode = 'all',
+    ): array {
+        $source = $this->findRun($id, $uid);
+
+        try {
+            $retried = match ($mode) {
+                'all' => $this->retrier->retryAll($source),
+                'fromFailed' => $this->retrier->retryFromFailed($source),
+                default => throw new InvalidArgumentException("Invalid retry mode: {$mode}."),
+            };
+        } catch (InvalidArgumentException $exception) {
+            throw new ToolCallException($exception->getMessage(), previous: $exception);
+        }
+
+        $retried->setRelation('pipeline', $source->pipeline);
+        $retried->setRelation('trigger', $source->trigger ?? $source->pipeline->triggers->first());
+
+        return ['run' => McpSerializer::runSummary($retried)];
+    }
+
+    private function findRun(?int $id, ?string $uid): Run
+    {
         if (($id === null) === ($uid === null)) {
             throw new ToolCallException('Provide exactly one of: id, uid.');
         }
@@ -129,6 +179,6 @@ final readonly class RunCapabilities
             throw new ToolCallException('Run not found.');
         }
 
-        return ['run' => McpSerializer::runDetail($run)];
+        return $run;
     }
 }

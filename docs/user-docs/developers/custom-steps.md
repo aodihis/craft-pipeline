@@ -97,10 +97,29 @@ Each entry returned by `CustomStep::fields()` supports:
 | :-- | :--- | :---------- |
 | `key` | `string` *(required)* | Setting key stored in the pipeline and passed to `run($context, $settings)` |
 | `label` | `string` *(required)* | Field label shown in the editor drawer |
-| `optional` | `bool` | Marks the field as optional (default: required) |
+| `type` | `'text' \| 'textarea' \| 'number' \| 'select' \| 'checkbox'` | Control rendered in the editor (defaults to `'text'`). `'checkbox'` renders a Craft lightswitch storing a boolean |
+| `options` | `list<array{value: string, label: string}>` | Select choices when `type` is `'select'` (or whenever `options` is provided) |
+| `optional` | `bool` | Marks the field as optional (default: required; `'checkbox'` fields are never treated as missing) |
 | `plain` | `bool` | Renders as a plain input without Twig insertion helpers |
 | `editor` | `'expression' \| 'template'` | Opens the Twig expression or template editor helper |
 | `help` | `string` | Helper text displayed below the field |
+
+## Save-Time Validation
+
+Override `validateSettings(array $settings): ?string` on your `CustomStep` subclass to reject invalid step settings whenever a pipeline is saved (from the control panel, MCP, or JSON import). Return an error message to fail validation on that step, or `null` when valid:
+
+```php
+public static function validateSettings(array $settings): ?string
+{
+    $retries = $settings['maxRetries'] ?? null;
+
+    if ($retries !== null && (!is_numeric($retries) || (int) $retries < 0 || (int) $retries > 5)) {
+        return 'Max retries must be between 0 and 5.';
+    }
+
+    return null;
+}
+```
 
 ## Working with `RunContext`
 
