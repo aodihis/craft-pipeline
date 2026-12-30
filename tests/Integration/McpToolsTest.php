@@ -310,8 +310,19 @@ it('exposes trigger and step settings schemas and Twig reference via pipeline_sc
         ->toBe(['users', 'ids', 'count'])
         ->and($stepsByType['updateUser']['outputs'])
         ->toBe(['userId', 'username', 'email', 'fullName', 'status', 'groups'])
+        ->and($stepsByType['clearCache']['outputs'])
+        ->toBe(['targets', 'tags', 'cleared'])
+        ->and($stepsByType['clearCache']['settings']['targets']['enum'])
+        ->not
+        ->toContain('data')
+        ->and($stepsByType['runPipeline']['settings']['pipeline']['required'])
+        ->toBeTrue()
+        ->and($stepsByType['runPipeline']['outputs'])
+        ->toBe(['pipelineId', 'pipelineName', 'triggerHandle', 'runId', 'status', 'dispatched'])
+        ->and($stepsByType['delay']['outputs'])
+        ->toBe(['seconds', 'resumeAt', 'delayed', 'resumedAt', 'note'])
         ->and($schema)
-        ->toHaveKeys(['userGroups', 'userFields'])
+        ->toHaveKeys(['userGroups', 'userFields', 'pipelines'])
         ->and($schema['twig']['trigger'])
         ->toContain('data.user')
         ->and($stepsByType['transform']['outputs'])
@@ -739,4 +750,30 @@ it('pauses, resumes, queues manual runs, and retries runs via operational MCP to
     ]);
 
     expect($badMode)->toContain('Error:')->toContain('fromFailed');
+});
+
+it('filters waiting runs via pipeline_runs_list', function (): void {
+    set_mcp_enabled(true);
+    act_as_mcp_user(create_mcp_admin('mcp-waiting-admin'));
+
+    $pipeline = Pipeline::query()->create(['name' => 'Waiting Pipeline', 'enabled' => true, 'steps' => []]);
+    $trigger = $pipeline->triggers()->create(['handle' => 'manual', 'type' => TriggerType::Manual]);
+
+    $waitingRun = $pipeline
+        ->runs()
+        ->create([
+            'triggerId' => $trigger->id,
+            'dryRun' => false,
+            'status' => RunStatus::Waiting,
+            'startedAt' => now(),
+        ]);
+
+    $waitingList = call_mcp_tool('pipeline_runs_list', ['filters' => ['status' => 'waiting']]);
+
+    expect($waitingList['count'])
+        ->toBe(1)
+        ->and($waitingList['runs'][0]['id'])
+        ->toBe($waitingRun->id)
+        ->and($waitingList['runs'][0]['status'])
+        ->toBe('waiting');
 });

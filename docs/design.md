@@ -51,6 +51,8 @@ Developers register a PHP class implementing `Contracts\Trigger` (or extending `
 | Continue if  | Stops the run (or skips the current loop iteration) unless a Twig expression is true |
 | Loop start   | Repeats steps until the matching Loop end for each item in a Twig list |
 | Loop end     | Marks the end of a Loop start block                               |
+| Delay        | Suspends the run for a duration or until an ISO-8601 timestamp, then resumes the same run (not allowed inside loops) |
+| Run pipeline | Queues another pipeline's manual trigger asynchronously with chain tracking and optional entry/site/input |
 | Find entries | Queries by section, type and criteria, with a required limit      |
 | Create entry | Writes mapped fields to a new entry                               |
 | Update entry | Writes mapped fields to an existing entry                         |
@@ -63,6 +65,7 @@ Developers register a PHP class implementing `Contracts\Trigger` (or extending `
 | Transform    | Builds a text or parsed JSON value with sandboxed Twig            |
 | HTTP request | Sends a request you build, see [HTTP request](#http-request)      |
 | Send email   | Uses Laravel mail                                                 |
+| Clear cache  | Invalidates allowlisted Craft 6 caches (`template`, `graphql`, `elements`, `transformIndexes`, `compiledTemplates`, `compiledViews`) and optional custom Twig cache tags |
 
 Entry writes save a **draft** by default. Publishing is a setting on the step. Author is optional on create steps, and when omitted the entry is saved with no author.
 
@@ -100,7 +103,7 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 
 Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
-- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved` and `userSaved`, `data.asset` on `assetSaved`, sanitized `data.user` on `userCreated` and `userSaved`, and `data.<key>` for custom triggers, e.g. `{{ entry_saved.data.entry.title }}`, `{{ user_saved.data.user.fullName }}`)
+- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved` and `userSaved`, `data.asset` on `assetSaved`, sanitized `data.user` on `userCreated` and `userSaved`, `data.<key>` for `runPipeline` inputs on manual triggers and custom triggers, e.g. `{{ entry_saved.data.entry.title }}`, `{{ user_saved.data.user.fullName }}`)
 - `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`; for Transform steps, directly `data`, e.g. `{{ transform.data }}` or `{{ transform.data.title }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 
@@ -111,6 +114,8 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Continue if  | `passed`                 |
 | Loop start   | `items`, `count`         |
 | Loop end     | `iterations`, `skipped`  |
+| Delay        | `seconds`, `resumeAt`, `delayed`, `resumedAt` (added on resume), `note` (added on `sync` queue driver) |
+| Run pipeline | `pipelineId`, `pipelineName`, `triggerHandle`, `runId`, `status`, `dispatched` |
 | Transform    | Direct on `data` (text/array as `<handle>.data`, JSON object keys as `<handle>.data.<key>`) |
 | Find entries | `entries`, `ids`, `count` |
 | Create entry | `entryId`, `draftId` |
@@ -123,6 +128,7 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | AI image     | `assetId`, `filename`, `volume`, `folder`, `url` |
 | HTTP request | `status`, `headers`, `body` |
 | Send email   | `to`, `cc`, `bcc`, `subject`, `sent` |
+| Clear cache  | `targets`, `tags`, `cleared` |
 
 Templates come only from the pipeline definition and are rendered once. Output from a step is never rendered as a template. See [security.md](security.md).
 
@@ -137,7 +143,7 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pipe_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
 
-Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. Pipelines can be duplicated in place or moved between environments using portable JSON export/import, which maps sections, entry types, sites, volumes, user groups (`userGroup`) and authors by handle and imports new pipelines disabled.
+Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. Pipelines can be duplicated in place or moved between environments using portable JSON export/import, which maps sections, entry types, sites, volumes, user groups (`userGroup`), and authors by handle, maps `runPipeline` targets by pipeline `uid` on export (resolving by `uid` with `name` fallback on import while leaving Twig expressions unchanged), and imports new pipelines disabled.
 
 Old runs are pruned after a configurable number of days.
 
@@ -147,11 +153,12 @@ Old runs are pruned after a configurable number of days.
 2. A queued job is dispatched after the database transaction commits.
 3. The job reloads the entry, then runs the steps in order.
 4. Each step writes its run step row.
-5. The first error stops the run and marks it failed.
+5. If a `delay` step suspends execution, the `Run` is marked `RunStatus::Waiting` (`finishedAt: null`), its delay step is marked `waiting`, its `TargetLock` is released, and a delayed `Jobs\RunPipeline` job (`withResumeAfter`, `withTriggerData`, `withPipelineChain`) is dispatched `afterCommit()`. When the delayed job runs, `RunSuspension::claimRun()` atomically transitions the same `Run` from `Waiting` back to `Running`, `RunResumer::seedWaiting()` hydrates prior step outputs without duplicating `RunStep` rows and marks the delay step `succeeded` (adding `resumedAt`), and execution continues at the next step. Multiple `delay` steps are supported in one pipeline; if the pipeline is disabled, paused, or deleted—or the delay step was removed—before resume, the run fails cleanly. With Laravel's `sync` queue driver, the delayed job resumes immediately without waiting and records a `note` on the step output.
+6. The first error stops the run and marks it failed.
 
 Failed runs aren't retried automatically in v1, because a retry could repeat a write or an email. Operators can trigger a manual retry from a run's detail page (either retrying all steps or resuming from the failed step), which queues a new `Run` record. See [product 0009](product/0009-manual-run-retries.md).
 
-**Dry run** executes a pipeline without entry writes, user writes, asset saves, email or HTTP requests, and shows what would have happened. Dry runs and manual runs accept an optional trigger selection, entry ID and site ID (dry runs also accept an optional user ID for user triggers); dry runs also support skipping live AI text calls (`skipAi` / `aiMode: "skip"`) to preview rendered prompts without spending tokens.
+**Dry run** executes a pipeline without entry writes, user writes, asset saves, cache clears, sub-pipeline dispatches, delay suspension, email, or HTTP requests, and shows what would have happened (subsequent steps after a `delay` continue previewing). Dry runs and manual runs accept an optional trigger selection, entry ID and site ID (dry runs also accept an optional user ID for user triggers); dry runs also support skipping live AI text calls (`skipAi` / `aiMode: "skip"`) to preview rendered prompts without spending tokens.
 
 ## Control panel
 
@@ -163,8 +170,8 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
   - A handle is letters, numbers and underscores, cannot start with a number, cannot be a reserved word (`loop`, `true`, `false`, `null`), and is unique across all triggers and steps in the pipeline. New triggers and steps are named after their type, with a number added only when that handle is taken. The backend must enforce the same rule.
   - Each node shows whether it is ready, needs setup, has an invalid handle, or reads a step that is no longer earlier. This check is in the editor only.
   - Fields that take Twig offer an Insert data list of trigger and earlier step values.
-- Runs: paginated index filterable by date range, pipeline and status, plus an individual run detail screen showing trigger, metadata, live step-by-step progress while queued or running, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
-- Settings: loop-safety limits, run retention, queue name (`queueName`) and worker job timeout (`jobTimeoutSeconds`), failure/auto-pause alert emails (`alertEmails`, `notifyOnRunFailure`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
+- Runs: paginated index filterable by date range, pipeline and status (`queued`, `running`, `waiting`, `succeeded`, `failed`), plus an individual run detail screen showing trigger, metadata, live step-by-step progress while queued, running, or waiting, per-step input, output, error, duration and token use, with actions to retry all steps or retry from the failed step
+- Settings: loop-safety limits, run retention, maximum delay duration (`maxDelaySeconds`, default `604800`s / 7 days), queue name (`queueName`) and worker job timeout (`jobTimeoutSeconds`), failure/auto-pause alert emails (`alertEmails`, `notifyOnRunFailure`), opt-in MCP/AI assistant tools (`enableMcp`), and private network URL opt-in (`allowPrivateUrls`)
 - Routes: `pipeline` (list), `pipeline/import` (JSON import), `pipeline/new` and `pipeline/{id}` (editor), `pipeline/{id}/duplicate`, `pipeline/{id}/export`, `pipeline/runs` (run index), `pipeline/runs/{id}` (run detail), `pipeline/runs/{id}/status` (live status poll), `pipeline/runs/{id}/retry` (manual retry), `pipeline/settings`. The plugin's sidebar section links the list, runs and settings.
 
 ## Craft MCP and AI assistant

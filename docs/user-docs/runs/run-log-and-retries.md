@@ -12,7 +12,7 @@ You can filter runs by:
 
 - **Date range**
 - **Pipeline**
-- **Status** (`queued`, `running`, `succeeded`, `failed`)
+- **Status** (`queued`, `running`, `waiting`, `succeeded`, `failed`)
 
 ## Run Detail
 
@@ -20,7 +20,7 @@ Click any run to inspect its full execution history (`/admin/pipeline/runs/{id}`
 
 - Trigger metadata and triggering entry (if applicable)
 - Execution timestamps and duration
-- Live progress banner and automatic step-by-step updates while a run is queued or running (stops automatically when finished and pauses when the tab is hidden)
+- Live progress banner and automatic step-by-step updates while a run is queued, running, or waiting on a [Delay](../steps/flow-control.md#delay) step (stops automatically when finished and pauses when the tab is hidden)
 - Step-by-step inputs, outputs, error messages, duration, and AI token usage
 
 ## Manual Retries

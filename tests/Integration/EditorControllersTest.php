@@ -274,3 +274,44 @@ it('passes userGroups and userFields props from EditController and saves user tr
         ->and($saved->steps[0]['type'])
         ->toBe('findUsers');
 });
+
+it('passes pipelines prop from EditController and rejects delay steps inside loops on save', function (): void {
+    $manualTarget = app(Pipelines::class)->save(null, [
+        'name' => 'Editor Target Pipeline',
+        'enabled' => true,
+        'triggers' => [['handle' => 'manual_invoke', 'type' => 'manual', 'settings' => []]],
+        'steps' => [],
+    ]);
+
+    $editWithPipelines = app(EditController::class)();
+    $editProps = new ReflectionProperty($editWithPipelines, 'props')->getValue($editWithPipelines);
+    $listed = collect($editProps['pipelines'])->firstWhere('id', $manualTarget->id);
+
+    expect($listed)->toBe([
+        'id' => $manualTarget->id,
+        'uid' => $manualTarget->uid,
+        'name' => 'Editor Target Pipeline',
+        'enabled' => true,
+        'manualTriggers' => ['manual_invoke'],
+    ]);
+
+    $delayInLoopRequest = Request::create('/pipeline', 'POST', [
+        'name' => 'Invalid delay in loop',
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            ['handle' => 'loop_start', 'type' => 'loopStart', 'settings' => ['items' => '[1, 2]']],
+            ['handle' => 'wait_inside', 'type' => 'delay', 'settings' => ['amount' => 5, 'unit' => 'seconds']],
+            ['handle' => 'loop_end', 'type' => 'loopEnd', 'settings' => []],
+        ],
+    ]);
+
+    expect(static fn() => app(SavePipelineController::class)(
+        $delayInLoopRequest,
+        app(Pipelines::class),
+    ))->toThrow(static function (ValidationException $exception): void {
+        expect($exception->errors())
+            ->toHaveKey('steps')
+            ->and($exception->errors()['steps'][0])
+            ->toContain('Delay steps are not supported inside loops.');
+    });
+});

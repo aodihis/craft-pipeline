@@ -112,6 +112,7 @@ describe("Edit page", () => {
       "Users",
       "AI",
       "Connect",
+      "System",
     ]);
 
     await wrapper.get(".search").setValue("entr");
@@ -2872,5 +2873,471 @@ describe("Edit page", () => {
         body: JSON.stringify({ userId: null, triggerHandle: "user_saved" }),
       }),
     );
+  });
+
+  it("configures Clear cache with allowlisted targets, custom tags, FieldEditorModal, and outputs", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        saveUrl: "/admin/pipeline",
+      },
+    });
+
+    await enter(wrapper.get(".name"), "Cache flow");
+    await addStep(wrapper, 0, "Clear cache");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    const checkboxes = wrapper.findAll('.clear-cache-targets input[type="checkbox"]');
+    const targetValues = checkboxes.map((input) => input.attributes("value"));
+
+    expect(targetValues).toEqual([
+      "template",
+      "graphql",
+      "elements",
+      "transformIndexes",
+      "compiledTemplates",
+      "compiledViews",
+    ]);
+    expect(targetValues).not.toContain("data");
+
+    await checkboxes[0].trigger("change");
+    await checkboxes[2].trigger("change");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await checkboxes[0].trigger("change");
+    await checkboxes[2].trigger("change");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await wrapper.get(".setting .open-editor").trigger("click");
+    await enter(wrapper.get(".editor-input"), "homepage, {{ manual.type }}");
+    await wrapper.get(".editor-apply").trigger("click");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".setting .open-editor").trigger("click");
+    await enter(wrapper.get(".editor-input"), "   ");
+    await wrapper.get(".editor-apply").trigger("click");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await checkboxes[1].trigger("change");
+    await enter(wrapper.get(".clear-cache-tags-input"), "products");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ clear_cache.data.targets }}");
+    expect(tokens).toContain("{{ clear_cache.data.tags }}");
+    expect(tokens).toContain("{{ clear_cache.data.cleared }}");
+    await enter(wrapper.get(".editor-input"), "{{ clear_cache.data.cleared }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          expect.objectContaining({
+            handle: "clear_cache",
+            type: "clearCache",
+            settings: { targets: ["graphql"], tags: "products" },
+          }),
+          expect.objectContaining({
+            handle: "transform",
+            type: "transform",
+            settings: { value: "{{ clear_cache.data.cleared }}" },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("loads saved Clear cache string targets and array tags while ignoring unsupported targets", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 30,
+        saveUrl: "/admin/pipeline/30",
+        pipeline: {
+          id: 30,
+          name: "Loaded cache",
+          enabled: true,
+          triggers: [{ id: 1, handle: "manual", type: "manual", settings: {} }],
+          steps: [
+            {
+              handle: "clear_cache",
+              type: "clearCache",
+              settings: { targets: "template, data, compiledViews", tags: ["hero", "nav"] },
+            },
+          ],
+        },
+      },
+    });
+
+    await wrapper.get(".node:not(.trigger)").trigger("click");
+
+    const checked = wrapper
+      .findAll('.clear-cache-targets input[type="checkbox"]')
+      .filter((input) => (input.element as HTMLInputElement).checked)
+      .map((input) => input.attributes("value"));
+
+    expect(checked).toEqual(["template", "compiledViews"]);
+    expect((wrapper.get(".clear-cache-tags-input").element as HTMLTextAreaElement).value).toBe(
+      "hero, nav",
+    );
+
+    await wrapper.get(".setting .open-editor").trigger("click");
+    expect((wrapper.get(".editor-input").element as HTMLTextAreaElement).value).toBe("hero, nav");
+    await wrapper.get(".editor-cancel").trigger("click");
+  });
+
+  it("configures Run pipeline with pipeline picker, trigger handles, Twig mode, input JSON, and self-call guard", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const pipelines = [
+      {
+        id: 10,
+        uid: "uid-current",
+        name: "Current Flow",
+        enabled: true,
+        manualTriggers: ["manual"],
+      },
+      {
+        id: 11,
+        uid: "uid-publish",
+        name: "Publish Sync",
+        enabled: true,
+        manualTriggers: ["manual", "manual_2"],
+      },
+      {
+        id: 12,
+        uid: "uid-disabled",
+        name: "Archive Hook",
+        enabled: false,
+        manualTriggers: [],
+      },
+    ];
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: null,
+        saveUrl: "/admin/pipeline",
+        pipelines,
+      },
+    });
+
+    await enter(wrapper.get(".name"), "Orchestrator");
+    await addStep(wrapper, 0, "Run pipeline");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".inspector").text()).toContain("Select a target pipeline first.");
+
+    const optionTexts = wrapper.findAll(".run-pipeline-select option").map((opt) => opt.text());
+
+    expect(optionTexts).toContain("Publish Sync");
+    expect(optionTexts).toContain("Archive Hook (disabled, no manual trigger)");
+
+    await wrapper.get(".run-pipeline-select").setValue("12");
+    expect(wrapper.get(".inspector").text()).toContain("Selected pipeline has no manual trigger.");
+
+    await wrapper.get(".run-pipeline-select").setValue("11");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    await wrapper.get(".run-pipeline-trigger-select").setValue("manual_2");
+
+    await wrapper.get(".run-pipeline-select").setValue("12");
+    await wrapper.get(".run-pipeline-select").setValue("");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await wrapper.get(".run-pipeline-select").setValue("11");
+    await wrapper.get(".run-pipeline-trigger-select").setValue("manual_2");
+    await enter(wrapper.get(".run-pipeline-entry-input"), "{{ manual.data.entry.id }}");
+    await wrapper.get(".run-pipeline-site-select").setValue("2");
+    await wrapper.get(".run-pipeline-site-select").setValue("");
+    await wrapper.get(".run-pipeline-site-select").setValue("1");
+    await enter(wrapper.get(".run-pipeline-input-json"), '{"source":"editor"}');
+
+    await wrapper.get(".run-pipeline-mode-toggle").trigger("click");
+    expect(wrapper.find(".run-pipeline-twig-input").exists()).toBe(true);
+    await enter(wrapper.get(".run-pipeline-twig-input"), "{{ manual.type }}");
+    await wrapper.get(".run-pipeline-mode-toggle").trigger("click");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await wrapper.get(".run-pipeline-select").setValue("11");
+    await wrapper.get(".run-pipeline-trigger-select").setValue("manual_2");
+
+    await addStep(wrapper, 1, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ run_pipeline.data.pipelineId }}");
+    expect(tokens).toContain("{{ run_pipeline.data.pipelineName }}");
+    expect(tokens).toContain("{{ run_pipeline.data.triggerHandle }}");
+    expect(tokens).toContain("{{ run_pipeline.data.runId }}");
+    expect(tokens).toContain("{{ run_pipeline.data.status }}");
+    expect(tokens).toContain("{{ run_pipeline.data.dispatched }}");
+    await enter(wrapper.get(".editor-input"), "{{ run_pipeline.data.runId }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          expect.objectContaining({
+            handle: "run_pipeline",
+            type: "runPipeline",
+            settings: {
+              pipeline: 11,
+              triggerHandle: "manual_2",
+              entryId: "{{ manual.data.entry.id }}",
+              siteId: 1,
+              input: '{"source":"editor"}',
+            },
+          }),
+          expect.objectContaining({
+            handle: "transform",
+            type: "transform",
+            settings: { value: "{{ run_pipeline.data.runId }}" },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("blocks self-call on Run pipeline by ID or UID and supports saved UID, object input, and Twig siteId", async () => {
+    const pipelines = [
+      {
+        id: 10,
+        uid: "uid-current",
+        name: "Current Flow",
+        enabled: true,
+        manualTriggers: ["manual"],
+      },
+      {
+        id: 11,
+        uid: "uid-child",
+        name: "Child Flow",
+        enabled: true,
+        manualTriggers: ["manual"],
+      },
+    ];
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 10,
+        saveUrl: "/admin/pipeline/10",
+        pipelines,
+        pipeline: {
+          id: 10,
+          name: "Current Flow",
+          enabled: true,
+          triggers: [{ id: 1, handle: "manual", type: "manual", settings: {} }],
+          steps: [
+            {
+              handle: "self_uid",
+              type: "runPipeline",
+              settings: { pipeline: "uid-current" },
+            },
+            {
+              handle: "self_id",
+              type: "runPipeline",
+              settings: { pipeline: 10 },
+            },
+            {
+              handle: "valid_child",
+              type: "runPipeline",
+              settings: {
+                pipeline: "uid-child",
+                siteId: "{{ manual.type }}",
+                input: { foo: "bar" },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const nodes = wrapper.findAll(".node:not(.trigger)");
+
+    expect(nodes[0].get(".status").classes()).toContain("is-error");
+    expect(nodes[0].get(".status").attributes("title")).toBe("Self-call not allowed");
+    expect(nodes[1].get(".status").classes()).toContain("is-error");
+    expect(nodes[2].get(".status").classes()).toContain("is-ok");
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBeDefined();
+
+    await nodes[0].trigger("click");
+    expect(wrapper.get(".inspector .problem").text()).toContain("cannot run itself");
+
+    const dropdownOptions = wrapper
+      .findAll(".run-pipeline-select option")
+      .map((option) => option.text());
+
+    expect(dropdownOptions).not.toContain("Current Flow");
+
+    await nodes[2].trigger("click");
+    expect(wrapper.find(".run-pipeline-site-input").exists()).toBe(true);
+    await enter(wrapper.get(".run-pipeline-site-input"), "{ manual.type }");
+    expect(wrapper.find(".run-pipeline-site-input").exists()).toBe(true);
+    await enter(wrapper.get(".run-pipeline-site-input"), "{{ manual.type }}");
+    expect((wrapper.get(".run-pipeline-input-json").element as HTMLTextAreaElement).value).toBe(
+      JSON.stringify({ foo: "bar" }, null, 2),
+    );
+
+    await wrapper.findAll(".setting .open-editor")[2].trigger("click");
+    expect((wrapper.get(".editor-input").element as HTMLTextAreaElement).value).toBe(
+      JSON.stringify({ foo: "bar" }, null, 2),
+    );
+    await wrapper.get(".editor-cancel").trigger("click");
+  });
+
+  it("configures Delay in duration and until modes, prevents placing Delay inside loops, and flags saved in-loop delays", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation((_url, _data, options) => {
+      options?.onStart?.();
+      options?.onFinish?.();
+    });
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        saveUrl: "/admin/pipeline",
+      },
+    });
+
+    await enter(wrapper.get(".name"), "Delayed flow");
+    await addStep(wrapper, 0, "Delay");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await enter(wrapper.get(".delay-amount-input"), "0");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await enter(wrapper.get(".delay-amount-input"), "15");
+    await wrapper.get(".delay-unit-select").setValue("minutes");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await enter(wrapper.get(".delay-amount-input"), "{{ manual.type }}");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await enter(wrapper.get(".delay-amount-input"), "");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await wrapper.get(".setting .open-editor").trigger("click");
+    await enter(wrapper.get(".editor-input"), "10");
+    await wrapper.get(".editor-apply").trigger("click");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".delay-mode-select").setValue("until");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+
+    await enter(wrapper.get(".delay-until-input"), "2026-12-31T09:00:00Z");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".delay-mode-select").setValue("duration");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    await enter(wrapper.get(".delay-amount-input"), "5");
+    await wrapper.get(".delay-unit-select").setValue("hours");
+
+    await addStep(wrapper, 1, "Loop");
+    await enter(wrapper.get(".setting craft-textarea"), "1..3");
+
+    await wrapper.findAll(".add")[2].trigger("click");
+    const insideOptions = wrapper.findAll(".option .option-label").map((el) => el.text());
+
+    expect(insideOptions).not.toContain("Delay");
+    expect(insideOptions).not.toContain("Loop");
+    await wrapper.findAll(".add")[2].trigger("click");
+
+    const nodes = () => wrapper.findAll(".node:not(.trigger)");
+
+    await nodes()[0].trigger("click");
+    const [, moveDown] = wrapper.findAll(".move craft-button");
+
+    expect(moveDown.attributes("disabled")).toBeDefined();
+
+    await nodes()[0].trigger("dragstart");
+    await wrapper.findAll(".connector")[2].trigger("dragover");
+    expect(wrapper.find(".connector.drop").exists()).toBe(false);
+    await wrapper.findAll(".connector")[2].trigger("drop");
+    expect(labels(wrapper)).toEqual(["Delay", "Loop start", "Loop end"]);
+
+    await addStep(wrapper, 3, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ delay.data.seconds }}");
+    expect(tokens).toContain("{{ delay.data.resumeAt }}");
+    expect(tokens).toContain("{{ delay.data.delayed }}");
+    expect(tokens).toContain("{{ delay.data.resumedAt }}");
+    expect(tokens).toContain("{{ delay.data.note }}");
+    await enter(wrapper.get(".editor-input"), "{{ delay.data.resumeAt }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        steps: [
+          expect.objectContaining({
+            handle: "delay",
+            type: "delay",
+            settings: { amount: 5, unit: "hours" },
+          }),
+          expect.objectContaining({ handle: "loop_start", type: "loopStart" }),
+          expect.objectContaining({ handle: "loop_end", type: "loopEnd" }),
+          expect.objectContaining({
+            handle: "transform",
+            type: "transform",
+            settings: { value: "{{ delay.data.resumeAt }}" },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+
+    const savedWithInLoopDelay = mount(Edit, {
+      props: {
+        ...props,
+        id: 40,
+        saveUrl: "/admin/pipeline/40",
+        pipeline: {
+          id: 40,
+          name: "Bad delay loop",
+          enabled: true,
+          triggers: [{ id: 1, handle: "manual", type: "manual", settings: {} }],
+          steps: [
+            { handle: "loop_start", type: "loopStart", settings: { items: "1..3" } },
+            { handle: "delay", type: "delay", settings: { until: "2026-12-31T09:00:00Z" } },
+            { handle: "loop_end", type: "loopEnd", settings: {} },
+          ],
+        },
+      },
+    });
+
+    const delayNode = savedWithInLoopDelay.findAll(".node:not(.trigger)")[1];
+
+    expect(delayNode.get(".status").classes()).toContain("is-error");
+    expect(delayNode.get(".status").attributes("title")).toBe("Delay not allowed in loop");
+    expect(savedWithInLoopDelay.get(".save-pipeline").attributes("disabled")).toBeDefined();
+
+    await delayNode.trigger("click");
+    expect(savedWithInLoopDelay.get(".inspector .problem").text()).toContain(
+      "Delay steps are not supported inside loops.",
+    );
+    expect(savedWithInLoopDelay.find(".delay-until-input").exists()).toBe(true);
   });
 });

@@ -72,12 +72,12 @@ final readonly class PipelineCapabilities
                 ],
                 'type' => [
                     'type' => 'string',
-                    'description' => 'Registered built-in or custom step type from pipeline_schema (e.g. continueIf, loopStart, loopEnd, transform, findEntries, createEntry, updateEntry, deleteEntry, updateAsset, findUsers, updateUser, agent, aiImage, httpRequest, sendEmail, or a custom step type).',
+                    'description' => 'Registered built-in or custom step type from pipeline_schema (e.g. continueIf, loopStart, loopEnd, transform, delay, runPipeline, clearCache, findEntries, createEntry, updateEntry, deleteEntry, updateAsset, findUsers, updateUser, agent, aiImage, httpRequest, sendEmail, or a custom step type).',
                 ],
                 'settings' => [
                     'type' => 'object',
                     'additionalProperties' => true,
-                    'description' => 'Step settings matching steps[].settings from pipeline_schema. Populate all required keys for the chosen step type (e.g. continueIf: expression; loopStart: items; transform: value; findEntries/findUsers: limit; createEntry: section; agent: prompt; aiImage: prompt + volume; httpRequest: url; sendEmail: to + subject). Use {} only for steps with no settings (such as loopEnd).',
+                    'description' => 'Step settings matching steps[].settings from pipeline_schema. Populate all required keys for the chosen step type (e.g. continueIf: expression; loopStart: items; transform: value; delay: amount/unit or until; runPipeline: pipeline; clearCache: targets or tags; findEntries/findUsers: limit; createEntry: section; agent: prompt; aiImage: prompt + volume; httpRequest: url; sendEmail: to + subject). Use {} only for steps with no settings (such as loopEnd).',
                 ],
             ],
             'required' => ['handle', 'type'],
@@ -174,6 +174,7 @@ final readonly class PipelineCapabilities
             'authors' => $this->editorOptions->authors(),
             'userGroups' => $this->editorOptions->userGroups(),
             'userFields' => $this->editorOptions->userFields(),
+            'pipelines' => $this->editorOptions->pipelines(),
             'ai' => [
                 'text' => $aiOptions->forEditor(Modality::Text),
                 'image' => $aiOptions->forEditor(Modality::Image),

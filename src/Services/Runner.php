@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\Chain;
-use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Data\RunSuspension;
 use aodihis\craftpipeline\Data\RunTriggerPayload;
 use aodihis\craftpipeline\Data\TargetLock;
 use aodihis\craftpipeline\Enums\DryRunMode;
@@ -19,7 +19,6 @@ use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\RunStep;
 use aodihis\craftpipeline\Models\Trigger;
 use Illuminate\Container\Attributes\Scoped;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -43,10 +42,18 @@ final class Runner
         ?Run $resumeFrom = null,
         ?int $siteId = null,
     ): Run {
-        $chain = Chain::fromContext()?->next() ?? Chain::start($run?->chainId);
+        $chain = RunSuspension::resolveChain($run);
         $started = $this->startRun($trigger, $chain, $entryId, $run, $siteId);
 
         return $this->execute($trigger, $started, $chain, $resumeFrom);
+    }
+
+    public function resumeWaiting(Trigger $trigger, Run $run, string $resumeAfterHandle): Run
+    {
+        $chain = RunSuspension::resolveChain($run);
+        $started = $this->startRun($trigger, $chain, $run->entryId, $run, $run->siteId);
+
+        return $this->execute($trigger, $started, $chain, $resumeAfterHandle);
     }
 
     /** @param array<string, mixed> $triggerPayload */
@@ -82,61 +89,59 @@ final class Runner
         Trigger $trigger,
         Run $run,
         Chain $chain,
-        ?Run $resumeFrom = null,
+        Run|string|null $resume = null,
         DryRunMode $mode = DryRunMode::Live,
     ): Run {
         $pipeline = $trigger->pipeline;
         $previous = Chain::fromContext();
-        $entry = $run->entryId !== null ? CraftLookup::runEntry($run->entryId, $run->siteId) : null;
+        $activeChain = $chain->withPipeline((int) $pipeline->id);
+        $context = RunSuspension::createContext($trigger, $run, $mode);
 
-        $context = new RunContext(
-            $trigger->type,
-            $run->entryId,
-            $entry,
-            $run->startedAt,
-            $run->dryRun,
-        )->withTriggerHandle($trigger->handle);
-
-        $context->skipAi = $mode === DryRunMode::SkipAi;
-
-        $chain->writeToContext();
+        $activeChain->writeToContext();
 
         try {
             $context->triggerData = RunTriggerPayload::hydrate($run, $trigger);
 
-            $sequence = $resumeFrom !== null
-                ? $this->resumer->seed($run, $context, $pipeline->steps, $resumeFrom) ?? throw new RuntimeException(
-                    'Failed step no longer exists in the pipeline.',
-                )
-                : 0;
+            [$startIndex, $sequence] = $this->resumer->resolveStart($run, $context, $pipeline->steps, $resume);
+            $suspended = null;
 
-            $stepsToRun = array_slice($pipeline->steps, $sequence);
-
-            $this->loops->runSteps($context, $stepsToRun, function (array $definition) use (
-                $run,
+            $this->loops->runSteps(
                 $context,
-                &$sequence,
-            ): array {
-                $output = $this->runStep($run, $context, $definition, $sequence);
-                $sequence++;
+                array_slice($pipeline->steps, $startIndex),
+                function (array $definition) use ($run, $context, &$sequence, &$suspended): array {
+                    $output = $this->runStep($run, $context, $definition, $sequence++);
 
-                return $output;
-            });
+                    if ($context->isSuspended()) {
+                        $suspended = [$definition['handle'], $context->suspendedSeconds() ?? 1];
+                    }
+
+                    return $output;
+                },
+            );
+
+            if ($suspended !== null) {
+                return RunSuspension::suspend($trigger, $run, $activeChain, $suspended[0], $suspended[1]);
+            }
 
             $run->update(['status' => RunStatus::Succeeded, 'finishedAt' => now()]);
         } catch (Throwable $exception) {
-            $run->update(['status' => RunStatus::Failed, 'error' => $exception->getMessage(), 'finishedAt' => now()]);
-
-            if (!$run->dryRun) {
-                event(new RunFailed($pipeline, $run, $exception->getMessage()));
-                $this->breaker->recordFailure($pipeline);
-            }
+            $this->recordFailure($run, $exception);
         } finally {
             Chain::restoreContext($previous);
             TargetLock::releaseForRun($run);
         }
 
         return $run;
+    }
+
+    private function recordFailure(Run $run, Throwable $exception): void
+    {
+        $run->update(['status' => RunStatus::Failed, 'error' => $exception->getMessage(), 'finishedAt' => now()]);
+
+        if (!$run->dryRun) {
+            event(new RunFailed($run->pipeline, $run, $exception->getMessage()));
+            $this->breaker->recordFailure($run->pipeline);
+        }
     }
 
     private function startRun(Trigger $trigger, Chain $chain, ?int $entryId, ?Run $run, ?int $siteId): Run
@@ -200,8 +205,15 @@ final class Runner
         }
 
         $context->setOutput($definition['handle'], $output, $type);
+
+        $status = match (true) {
+            !$shouldRun => 'skipped',
+            $context->isSuspended() => RunStatus::Waiting->value,
+            default => RunStatus::Succeeded->value,
+        };
+
         $this->finishStep($record, $context, $started, [
-            'status' => $shouldRun ? RunStatus::Succeeded->value : 'skipped',
+            'status' => $status,
             'input' => HttpSettingsRedactor::forStep($type, $input),
             'output' => $output,
         ]);

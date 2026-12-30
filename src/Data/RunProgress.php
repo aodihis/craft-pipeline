@@ -6,6 +6,7 @@ namespace aodihis\craftpipeline\Data;
 
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
+use aodihis\craftpipeline\Models\RunStep;
 use aodihis\craftpipeline\Steps\LoopStartStep;
 
 /**
@@ -34,28 +35,40 @@ final class RunProgress
         [$completed, $runningHandle] = self::stepSummary($run);
         $total = self::linearTotal($run);
 
-        return $total !== null
-            ? self::linearProgress($completed, $total, $runningHandle)
-            : self::indeterminateProgress($completed, $runningHandle);
+        return match (true) {
+            $run->status === RunStatus::Waiting => self::waitingProgress($run, $completed, $total),
+            $total !== null => self::linearProgress($completed, $total, $runningHandle),
+            default => self::indeterminateProgress($completed, $runningHandle),
+        };
     }
 
     /** @return array{0: int, 1: ?string} */
     private static function stepSummary(Run $run): array
     {
-        $completed = 0;
-        $runningHandle = null;
+        $running = $run->steps->first(static fn(RunStep $step): bool => $step->status === RunStatus::Running->value);
 
-        foreach ($run->steps as $step) {
-            if ($step->status === RunStatus::Running->value) {
-                $runningHandle = $step->handle;
+        $completed = $run
+            ->steps
+            ->filter(static fn(RunStep $step): bool => !in_array(
+                $step->status,
+                [RunStatus::Running->value, RunStatus::Waiting->value],
+                strict: true,
+            ))
+            ->count();
 
-                continue;
-            }
+        return [$completed, $running?->handle];
+    }
 
-            $completed++;
-        }
+    /** @return array{label: string, percent: ?int} */
+    private static function waitingProgress(Run $run, int $completed, ?int $total): array
+    {
+        $waiting = $run->steps->first(static fn(RunStep $step): bool => $step->status === RunStatus::Waiting->value);
+        $resumeAt = is_string($waiting?->output['resumeAt'] ?? null) ? $waiting->output['resumeAt'] : null;
 
-        return [$completed, $runningHandle];
+        return [
+            'label' => $resumeAt !== null ? "Waiting until {$resumeAt}…" : 'Waiting to resume…',
+            'percent' => $total !== null ? (int) min(100, round(($completed / $total) * 100)) : null,
+        ];
     }
 
     private static function linearTotal(Run $run): ?int

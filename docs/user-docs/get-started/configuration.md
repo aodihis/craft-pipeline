@@ -16,6 +16,7 @@ Global defaults for loop safety, step limits, and run retention are configured i
 | **Entry cooldown (seconds)** | `entryCooldownSeconds` | `5` | `0` | Debounce window in seconds for repeated saves of the same entry on the same pipeline. Repeated saves within this window collapse into a single run. |
 | **Default loop max iterations** | `defaultLoopMaxIterations` | `100` | `1` | Default upper limit on iterations for a `Loop start` step when the step does not set its own limit. |
 | **HTTP timeout (seconds)** | `httpTimeoutSeconds` | `15` | `1` | Request timeout in seconds applied to `HTTP request` steps. |
+| **Maximum delay (seconds)** | `maxDelaySeconds` | `604800` | `1` | Maximum seconds a [Delay](../steps/flow-control.md#delay) step may wait before resuming (`604800` seconds = 7 days). |
 | **Prune runs after (days)** | `pruneDays` | `30` | `0` | Number of days to keep historical run records and step logs before pruning. Set to `0` to disable automatic pruning. |
 | **Queue name** | `queueName` | *(blank)* | — | Queue name for pipeline jobs. Leave blank to use Craft's default queue. Supports environment variables (for example `$PIPELINE_QUEUE`). |
 | **Job timeout (seconds)** | `jobTimeoutSeconds` | `300` | `10` | Maximum seconds a queued pipeline job may run before the queue worker times it out (`10`–`3600`). |

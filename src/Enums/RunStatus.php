@@ -8,6 +8,7 @@ enum RunStatus: string
 {
     case Queued = 'queued';
     case Running = 'running';
+    case Waiting = 'waiting';
     case Succeeded = 'succeeded';
     case Failed = 'failed';
 
@@ -16,6 +17,7 @@ enum RunStatus: string
         return match ($this) {
             self::Queued => 'Queued',
             self::Running => 'Running',
+            self::Waiting => 'Waiting',
             self::Succeeded => 'Succeeded',
             self::Failed => 'Failed',
         };
@@ -26,6 +28,7 @@ enum RunStatus: string
         return match ($this) {
             self::Queued => 'gray',
             self::Running => 'warning',
+            self::Waiting => 'sky',
             self::Succeeded => 'success',
             self::Failed => 'danger',
         };
@@ -33,6 +36,6 @@ enum RunStatus: string
 
     public function isInProgress(): bool
     {
-        return $this === self::Queued || $this === self::Running;
+        return $this === self::Queued || $this === self::Running || $this === self::Waiting;
     }
 }

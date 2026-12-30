@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Services;
 
+use aodihis\craftpipeline\Enums\TriggerType;
+use aodihis\craftpipeline\Models\Pipeline;
+use aodihis\craftpipeline\Models\Trigger;
 use CraftCms\Cms\Asset\Data\Volume;
 use CraftCms\Cms\Asset\Volumes;
 use CraftCms\Cms\Cp\SelectOptions;
@@ -39,12 +42,16 @@ final class EditorOptions
     {
         return $this->sections
             ->getAllSections()
-            ->map(fn(Section $section): array => [
+            ->map(static fn(Section $section): array => [
                 'id' => $section->id,
                 'name' => $section->name,
                 'handle' => $section->handle,
                 'type' => $section->type->value,
-                'entryTypeIds' => $this->sectionEntryTypeIds($section),
+                'entryTypeIds' => collect($section->getEntryTypes())
+                    ->pluck('id')
+                    ->filter(static fn(mixed $id): bool => is_int($id))
+                    ->values()
+                    ->all(),
             ])
             ->values()
             ->all();
@@ -163,6 +170,37 @@ final class EditorOptions
     }
 
     /**
+     * @return list<array{
+     *     id: int,
+     *     uid: string,
+     *     name: string,
+     *     enabled: bool,
+     *     manualTriggers: list<string>,
+     * }>
+     */
+    public function pipelines(): array
+    {
+        return Pipeline::query()
+            ->with('triggers:id,pipelineId,handle,type')
+            ->orderBy('name')
+            ->get()
+            ->map(static fn(Pipeline $pipeline): array => [
+                'id' => (int) $pipeline->id,
+                'uid' => (string) $pipeline->uid,
+                'name' => $pipeline->name,
+                'enabled' => (bool) $pipeline->enabled,
+                'manualTriggers' => $pipeline
+                    ->triggers
+                    ->filter(static fn(Trigger $trigger): bool => $trigger->type === TriggerType::Manual)
+                    ->map(static fn(Trigger $trigger): string => $trigger->handle)
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Returns Craft's redacted environment variable suggestions for secret and config fields.
      *
      * @return list<array{name: string, hint: string}>
@@ -176,23 +214,5 @@ final class EditorOptions
             'name' => (string) $option['value'],
             'hint' => is_scalar($option['data']['hint'] ?? null) ? (string) $option['data']['hint'] : '',
         ], $options);
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function sectionEntryTypeIds(Section $section): array
-    {
-        $ids = [];
-
-        foreach ($section->getEntryTypes() as $type) {
-            if ($type->id === null) {
-                continue;
-            }
-
-            $ids[] = $type->id;
-        }
-
-        return $ids;
     }
 }

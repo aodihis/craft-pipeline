@@ -6,10 +6,12 @@ namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\LoopStructure;
 use aodihis\craftpipeline\Data\RunContext;
+use aodihis\craftpipeline\Data\RunStepHydrator;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\RunStep;
 use Illuminate\Container\Attributes\Scoped;
+use RuntimeException;
 
 /**
  * Seeds a resumed run with prior step outputs and skipped step records.
@@ -18,6 +20,33 @@ use Illuminate\Container\Attributes\Scoped;
 final class RunResumer
 {
     /**
+     * Resolves the starting step index and run-step position for normal, retry or delayed runs.
+     *
+     * @param list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
+     * @return array{0: int, 1: int}
+     */
+    public function resolveStart(Run $run, RunContext $context, array $steps, Run|string|null $resume = null): array
+    {
+        if (is_string($resume)) {
+            $seeded = $this->seedWaiting($run, $context, $steps, $resume) ?? throw new RuntimeException(
+                'Delay step no longer exists in the pipeline.',
+            );
+
+            return [$seeded['stepIndex'], $seeded['position']];
+        }
+
+        if ($resume instanceof Run) {
+            $startIndex = $this->seed($run, $context, $steps, $resume) ?? throw new RuntimeException(
+                'Failed step no longer exists in the pipeline.',
+            );
+
+            return [$startIndex, $startIndex];
+        }
+
+        return [0, 0];
+    }
+
+    /**
      * Copies prior succeeded outputs into the run context and records skipped steps.
      *
      * @param list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
@@ -25,20 +54,14 @@ final class RunResumer
     public function seed(Run $run, RunContext $context, array $steps, Run $resumeFrom): ?int
     {
         $previousSteps = $resumeFrom->steps()->orderBy('position')->orderBy('id')->get();
-
         $failed = $previousSteps->first(static fn(RunStep $step): bool => $step->status === RunStatus::Failed->value);
+        $startIndex = $failed instanceof RunStep ? LoopStructure::resumeStartIndex($steps, $failed->handle) : null;
 
-        if (!$failed instanceof RunStep) {
+        if (!$failed instanceof RunStep || $startIndex === null) {
             return null;
         }
 
-        $startIndex = LoopStructure::resumeStartIndex($steps, $failed->handle);
-
-        if ($startIndex === null) {
-            return null;
-        }
-
-        [$priorOutputs, $priorInputs] = self::collectPriorStepData($previousSteps, $failed->id);
+        [$priorOutputs, $priorInputs] = RunStepHydrator::collectBeforeFailure($previousSteps, $failed->id);
 
         for ($index = 0; $index < $startIndex; $index++) {
             $definition = $steps[$index];
@@ -63,30 +86,36 @@ final class RunResumer
     }
 
     /**
-     * @param iterable<RunStep> $steps
-     * @return array{array<string, array<string, mixed>>, array<string, mixed>}
+     * Hydrates prior outputs from a waiting run and marks its delay step succeeded.
+     *
+     * @param list<array{handle: string, type: string, settings: array<string, mixed>}> $steps
+     * @return array{stepIndex: int, position: int}|null
      */
-    private static function collectPriorStepData(iterable $steps, int $failedStepId): array
+    public function seedWaiting(Run $run, RunContext $context, array $steps, string $resumeAfterHandle): ?array
     {
-        $outputs = [];
-        $inputs = [];
+        $delayIndex = array_search($resumeAfterHandle, array_column($steps, 'handle'), strict: true);
 
-        foreach ($steps as $step) {
-            if ($step->id === $failedStepId) {
-                break;
-            }
-
-            if ($step->status !== RunStatus::Succeeded->value && $step->status !== 'skipped') {
-                continue;
-            }
-
-            if (is_array($step->output)) {
-                $outputs[$step->handle] = $step->output;
-            }
-
-            $inputs[$step->handle] = $step->input;
+        if (!is_int($delayIndex)) {
+            return null;
         }
 
-        return [$outputs, $inputs];
+        $typesByHandle = array_column($steps, 'type', 'handle');
+        $existingSteps = $run->steps()->orderBy('position')->orderBy('id')->get();
+
+        foreach ($existingSteps as $step) {
+            RunStepHydrator::hydrateWaitingStep(
+                $step,
+                $resumeAfterHandle,
+                $typesByHandle[$step->handle] ?? null,
+                $context,
+            );
+        }
+
+        $maxPosition = $existingSteps->max('position');
+
+        return [
+            'stepIndex' => $delayIndex + 1,
+            'position' => is_numeric($maxPosition) ? (int) $maxPosition + 1 : 0,
+        ];
     }
 }

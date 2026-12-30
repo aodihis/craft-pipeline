@@ -11,6 +11,8 @@ Each step returns a structured output object that later steps can reference via 
 | **Logic** | [Continue if](flow-control.md#continue-if) | `passed` |
 | **Logic** | [Loop start](flow-control.md#loop-start--loop-end) | `items`, `count` |
 | **Logic** | [Loop end](flow-control.md#loop-start--loop-end) | `iterations`, `skipped` |
+| **Logic** | [Delay](flow-control.md#delay) | `seconds`, `resumeAt`, `delayed`, `resumedAt`, `note` |
+| **Logic** | [Run pipeline](flow-control.md#run-pipeline) | `pipelineId`, `pipelineName`, `triggerHandle`, `runId`, `status`, `dispatched` |
 | **Logic** | [Transform](data-and-messaging.md#transform) | Direct on `data` (`<handle>.data` for text/arrays, `<handle>.data.<key>` for JSON objects) |
 | **Entries** | [Find entries](entries.md#find-entries) | `entries`, `ids`, `count` |
 | **Entries** | [Create entry](entries.md#create-entry) | `entryId`, `draftId` |
@@ -21,5 +23,6 @@ Each step returns a structured output object that later steps can reference via 
 | **AI** | [AI image](ai.md#ai-image) | `assetId`, `filename`, `volume`, `folder`, `url` |
 | **Data & Messaging** | [HTTP request](data-and-messaging.md#http-request) | `status`, `body` |
 | **Data & Messaging** | [Send email](data-and-messaging.md#send-email) | `to`, `cc`, `bcc`, `subject`, `sent` |
+| **System** | [Clear cache](system.md#clear-cache) | `targets`, `tags`, `cleared` |
 
 Need something specific to your project? See [Custom Steps](../developers/custom-steps.md) to register your own PHP steps.

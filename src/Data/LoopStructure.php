@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Data;
 
+use aodihis\craftpipeline\Steps\DelayStep;
 use aodihis\craftpipeline\Steps\LoopEndStep;
 use aodihis\craftpipeline\Steps\LoopStartStep;
 use RuntimeException;
@@ -25,25 +26,22 @@ final class LoopStructure
         foreach ($steps as $step) {
             $type = $step['type'] ?? null;
 
-            if ($type === LoopStartStep::type()) {
-                if ($inLoop) {
-                    return 'Nested loops are not supported.';
-                }
+            $error = match (true) {
+                $type === LoopStartStep::type() && $inLoop => 'Nested loops are not supported.',
+                $type === DelayStep::type() && $inLoop => 'Delay steps are not supported inside loops.',
+                $type === LoopEndStep::type() && !$inLoop => 'Loop end must follow a loop start.',
+                default => null,
+            };
 
-                $inLoop = true;
-
-                continue;
+            if ($error !== null) {
+                return $error;
             }
 
-            if ($type !== LoopEndStep::type()) {
-                continue;
-            }
-
-            if (!$inLoop) {
-                return 'Loop end must follow a loop start.';
-            }
-
-            $inLoop = false;
+            $inLoop = match ($type) {
+                LoopStartStep::type() => true,
+                LoopEndStep::type() => false,
+                default => $inLoop,
+            };
         }
 
         return $inLoop ? 'Loop start must have a matching loop end.' : null;

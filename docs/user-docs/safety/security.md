@@ -37,6 +37,16 @@ Language models cannot reliably separate instructions from untrusted content (su
 - **Sensitive-attribute stripping:** `User saved` strips all sensitive attributes before checking `changedFields` filters or storing `changedFields` in run logs.
 - **Privilege & admin guardrails:** `Update user` blocks updates to credentials, identity, and privileges (`email`, `username`, `password`, `admin`, `permissions`, and login/lockout fields), and refuses to suspend or deactivate admin users on both live runs and dry runs.
 
+## Cache Clearing
+
+- **Curated safe allowlist:** [Clear cache](../steps/system.md#clear-cache) only allows six Craft 6 targets (`template`, `graphql`, `elements`, `transformIndexes`, `compiledTemplates`, `compiledViews`). It explicitly excludes Craft's general `data` cache (`Cache::clear()`), because clearing the general data cache would wipe Pipeline's cache-backed `TargetLock` active and debounce keys and weaken loop safety.
+- **Tag limits:** Optional Twig-rendered custom cache tags are trimmed, deduplicated, and capped at **50 tags** per step and **255 characters** per tag.
+
+## Sub-Pipelines (`Run pipeline`)
+
+- **Target validation:** [Run pipeline](../steps/flow-control.md#run-pipeline) verifies that the target pipeline exists, is enabled, is not paused, and has a matching `Manual` trigger before queueing a child run.
+- **Cycle and depth caps:** Save-time conflict checks reject self-calls, multi-hop `Run pipeline` cycles, and hybrid write + `Run pipeline` cycles; at runtime, `LoopGuard` enforces visited-pipeline cycle detection, a maximum chain depth of **`5`**, and the target pipeline's circuit-breaker run and token caps.
+
 ## Secrets & Logs
 
 - **AI provider keys** stay in your application's `laravel/ai` configuration. Pipeline never stores them.

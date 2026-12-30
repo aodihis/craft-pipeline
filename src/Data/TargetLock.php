@@ -38,6 +38,18 @@ final class TargetLock
         return self::claim(self::activeKey($pipelineId, $targetKey), $ttl);
     }
 
+    public static function claimDebounce(int $pipelineId, ?int $entryId, ?string $targetKey): bool
+    {
+        $seconds = Settings::current()->entryCooldownSeconds;
+        $subject = $entryId !== null ? (string) $entryId : $targetKey;
+
+        if ($subject === null || $seconds <= 0) {
+            return true;
+        }
+
+        return self::claim("pipe:debounce:{$pipelineId}:{$subject}", $seconds);
+    }
+
     public static function claim(string $key, int $seconds): bool
     {
         if (DB::transactionLevel() === 0) {

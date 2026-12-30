@@ -269,3 +269,83 @@ test("configures user trigger, Find users and Update user modals, and user dry-r
   await expect(page.locator(".dry-run-summary")).toContainText("succeeded");
   expect(dryRunPayload).toEqual({ userId: 9 });
 });
+
+test("configures Clear cache, Run pipeline, and Delay steps and prevents Delay inside loops", async ({
+  page,
+}) => {
+  await page.goto(
+    editUrl({
+      id: 10,
+      pipeline: {
+        id: 10,
+        name: "Operations flow",
+        enabled: true,
+        triggers: [{ id: 1, handle: "manual", type: "manual", settings: {} }],
+        steps: [],
+      },
+      pipelines: [
+        {
+          id: 10,
+          uid: "uid-ops",
+          name: "Operations flow",
+          enabled: true,
+          manualTriggers: ["manual"],
+        },
+        {
+          id: 11,
+          uid: "uid-child",
+          name: "Downstream sync",
+          enabled: true,
+          manualTriggers: ["manual", "sync"],
+        },
+      ],
+    }),
+  );
+
+  await page.locator(".add").first().click();
+  await page.locator(".menu .option", { hasText: "Clear cache" }).click();
+  await expect(page.locator(".node:not(.trigger) .status").first()).toHaveClass(/is-setup/);
+  await page.locator('.clear-cache-targets input[value="template"]').check();
+  await page.locator('.clear-cache-targets input[value="compiledViews"]').check();
+  await expect(page.locator(".node:not(.trigger) .status").first()).toHaveClass(/is-ok/);
+
+  await page.locator(".add").nth(1).click();
+  await page.locator(".menu .option", { hasText: "Run pipeline" }).click();
+  await expect(page.locator(".node:not(.trigger) .status").nth(1)).toHaveClass(/is-setup/);
+  await expect(page.locator(".run-pipeline-select option")).toHaveCount(2);
+  await page.locator(".run-pipeline-select").selectOption("11");
+  await page.locator(".run-pipeline-trigger-select").selectOption("sync");
+  await page.locator(".run-pipeline-site-select").selectOption("1");
+  await expect(page.locator(".node:not(.trigger) .status").nth(1)).toHaveClass(/is-ok/);
+
+  await page.locator(".add").nth(2).click();
+  await page.locator(".menu .option", { hasText: "Delay" }).click();
+  await expect(page.locator(".node:not(.trigger) .status").nth(2)).toHaveClass(/is-setup/);
+  await page.locator(".delay-amount-input").evaluate((el) => {
+    Object.assign(el, { value: "10" });
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.locator(".delay-unit-select").selectOption("minutes");
+  await expect(page.locator(".node:not(.trigger) .status").nth(2)).toHaveClass(/is-ok/);
+
+  await page.locator(".delay-mode-select").selectOption("until");
+  await expect(page.locator(".node:not(.trigger) .status").nth(2)).toHaveClass(/is-setup/);
+  await page.locator(".delay-until-input").evaluate((el) => {
+    Object.assign(el, { value: "2026-12-31T09:00:00Z" });
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(page.locator(".node:not(.trigger) .status").nth(2)).toHaveClass(/is-ok/);
+
+  await page.locator(".add").nth(3).click();
+  await page
+    .locator(".menu .option", {
+      has: page.locator(".option-label", { hasText: /^Loop$/ }),
+    })
+    .click();
+  await page.locator(".add").nth(4).click();
+  await expect(page.locator(".menu .option", { hasText: "Delay" })).toHaveCount(0);
+  await page.locator(".add").nth(4).click();
+
+  await page.locator(".node:not(.trigger)").nth(2).click();
+  await expect(page.locator(".move craft-button").nth(1)).toHaveAttribute("disabled", /.*/);
+});

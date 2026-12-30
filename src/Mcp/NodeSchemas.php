@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Mcp;
 
+use aodihis\craftpipeline\Data\CacheTargets;
+
 /**
  * Trigger and step settings schemas returned by pipeline_schema for MCP clients.
  */
@@ -149,6 +151,73 @@ final class NodeSchemas
                 ],
             ],
             'outputs' => [],
+        ],
+        'delay' => [
+            'settings' => [
+                'amount' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Positive integer duration (or Twig expression resolving to one) paired with unit. Required when until is omitted. Cannot be used inside a loopStart..loopEnd block.',
+                ],
+                'unit' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['seconds', 'minutes', 'hours', 'days'],
+                    'description' => 'Duration unit for amount (defaults to "seconds").',
+                ],
+                'until' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'ISO-8601 future timestamp (Twig supported). When provided, overrides amount and unit. Must be at least 1 second in the future and within maxDelaySeconds.',
+                ],
+            ],
+            'outputs' => ['seconds', 'resumeAt', 'delayed', 'resumedAt', 'note'],
+        ],
+        'runPipeline' => [
+            'settings' => [
+                'pipeline' => [
+                    'type' => 'integer|string',
+                    'required' => true,
+                    'description' => 'Target pipeline numeric ID, UID, or Twig expression resolving to an ID or UID (from pipelines[]). Dispatched asynchronously.',
+                ],
+                'triggerHandle' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional manual trigger handle on the target pipeline (from pipelines[].manualTriggers). Defaults to the target pipeline\'s first manual trigger.',
+                ],
+                'entryId' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Optional Craft entry ID or Twig expression forwarded to the child pipeline run.',
+                ],
+                'siteId' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Optional Craft site ID or Twig expression forwarded to the child pipeline run.',
+                ],
+                'input' => [
+                    'type' => 'object|string',
+                    'required' => false,
+                    'description' => 'Optional key-value map or JSON object string (Twig supported) forwarded as trigger data ({{ <trigger_handle>.data.<key> }}).',
+                ],
+            ],
+            'outputs' => ['pipelineId', 'pipelineName', 'triggerHandle', 'runId', 'status', 'dispatched'],
+        ],
+        'clearCache' => [
+            'settings' => [
+                'targets' => [
+                    'type' => 'string[]',
+                    'required' => false,
+                    'enum' => CacheTargets::ALLOWED,
+                    'description' => 'Curated safe Craft 6 cache targets to clear: template, graphql, elements, transformIndexes, compiledTemplates, or compiledViews. At least one target or tag is required.',
+                ],
+                'tags' => [
+                    'type' => 'string|string[]',
+                    'required' => false,
+                    'description' => 'Optional custom Craft cache tags (Twig-supported comma-separated string or list; max 50 tags, max 255 characters each). At least one target or tag is required.',
+                ],
+            ],
+            'outputs' => ['targets', 'tags', 'cleared'],
         ],
         'findEntries' => [
             'settings' => [

@@ -27,6 +27,7 @@ final class CraftRefResolver
             'user' => self::userLabel($value),
             'userGroup' => UserGroups::resolveGroup($value)->handle ?? $value,
             'volume' => self::volume($value)->handle ?? $value,
+            'pipeline' => PipelineRef::toUid($value),
             default => $value,
         };
     }

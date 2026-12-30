@@ -28,14 +28,17 @@ use aodihis\craftpipeline\Services\Scheduler;
 use aodihis\craftpipeline\Services\Steps;
 use aodihis\craftpipeline\Steps\AgentStep;
 use aodihis\craftpipeline\Steps\AiImageStep;
+use aodihis\craftpipeline\Steps\ClearCacheStep;
 use aodihis\craftpipeline\Steps\ContinueIfStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
+use aodihis\craftpipeline\Steps\DelayStep;
 use aodihis\craftpipeline\Steps\DeleteEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
 use aodihis\craftpipeline\Steps\FindUsersStep;
 use aodihis\craftpipeline\Steps\HttpRequestStep;
 use aodihis\craftpipeline\Steps\LoopEndStep;
 use aodihis\craftpipeline\Steps\LoopStartStep;
+use aodihis\craftpipeline\Steps\RunPipelineStep;
 use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateAssetStep;
@@ -107,6 +110,9 @@ class Plugin extends BasePlugin
                 LoopStartStep::class,
                 LoopEndStep::class,
                 TransformStep::class,
+                DelayStep::class,
+                RunPipelineStep::class,
+                ClearCacheStep::class,
                 FindEntriesStep::class,
                 CreateEntryStep::class,
                 UpdateEntryStep::class,
@@ -185,6 +191,9 @@ class Plugin extends BasePlugin
             ),
             Field::make('HTTP request timeout (seconds)', Number::make('httpTimeoutSeconds')->min(1))->instructions(
                 'Maximum seconds an HTTP Request step waits for a response before failing.',
+            ),
+            Field::make('Maximum delay (seconds)', Number::make('maxDelaySeconds')->min(1))->instructions(
+                'Maximum seconds a Delay step may wait before resuming (default 604800 seconds / 7 days).',
             ),
             Field::make('Keep run logs for (days)', Number::make('pruneDays')->min(0))->instructions(
                 'Automatically deletes run and step history older than this many days. Set to 0 to keep forever.',

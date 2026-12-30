@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Data;
 
+use aodihis\craftpipeline\Data\Concerns\HasSuspension;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Steps\TransformStep;
 use CraftCms\Cms\Entry\Elements\Entry;
@@ -14,6 +15,8 @@ use DateTimeInterface;
  */
 final class RunContext
 {
+    use HasSuspension;
+
     /** @var array<string, array<string, mixed>> */
     private array $outputs = [];
 
@@ -99,6 +102,7 @@ final class RunContext
         $clone->loop = $this->loop;
         $clone->loopResult = $this->loopResult;
         $clone->stopped = $this->stopped;
+        $clone->suspendedSeconds = $this->suspendedSeconds;
         $clone->skipAi = $this->skipAi;
         $clone->triggerData = $this->triggerData;
         $clone->stepTokens = $this->stepTokens;

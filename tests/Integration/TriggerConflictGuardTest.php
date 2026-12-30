@@ -559,3 +559,123 @@ it('rejects self-loops and cross-pipeline cycles between userSaved and updateUse
             'Infinite loop detected: step "sync_entry" creates a loop with pipeline "Entry triggers user update".',
         );
 });
+
+it('rejects self-calls and multi-hop runPipeline cycles across enabled pipelines', function (): void {
+    $pipelines = app(Pipelines::class);
+
+    $self = $pipelines->save(null, [
+        'name' => 'Self Caller',
+        'enabled' => false,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [],
+    ]);
+
+    expect(static fn() => $pipelines->save($self, [
+        'name' => 'Self Caller',
+        'enabled' => false,
+        'triggers' => [['id' => $self->triggers->first()->id, 'type' => 'manual']],
+        'steps' => [['handle' => 'call_self', 'type' => 'runPipeline', 'settings' => ['pipeline' => $self->id]]],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "call_self" cannot call its own pipeline.',
+        );
+
+    expect(static fn() => $pipelines->save($self, [
+        'name' => 'Self Caller',
+        'enabled' => false,
+        'triggers' => [['id' => $self->triggers->first()->id, 'type' => 'manual']],
+        'steps' => [['handle' => 'call_self_uid', 'type' => 'runPipeline', 'settings' => ['pipeline' => $self->uid]]],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "call_self_uid" cannot call its own pipeline.',
+        );
+
+    $pipeA = $pipelines->save(null, [
+        'name' => 'Sub A',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [],
+    ]);
+
+    $pipeB = $pipelines->save(null, [
+        'name' => 'Sub B',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [['handle' => 'call_a', 'type' => 'runPipeline', 'settings' => ['pipeline' => $pipeA->id]]],
+    ]);
+
+    expect(static fn() => $pipelines->save($pipeA, [
+        'name' => 'Sub A',
+        'enabled' => true,
+        'triggers' => [['id' => $pipeA->triggers->first()->id, 'type' => 'manual']],
+        'steps' => [['handle' => 'call_b', 'type' => 'runPipeline', 'settings' => ['pipeline' => $pipeB->uid]]],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "call_b" creates a loop with pipeline "Sub B".',
+        );
+
+    $pipeC = $pipelines->save(null, [
+        'name' => 'Sub C',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [['handle' => 'call_b', 'type' => 'runPipeline', 'settings' => ['pipeline' => $pipeB->id]]],
+    ]);
+
+    expect(static fn() => $pipelines->save($pipeA, [
+        'name' => 'Sub A',
+        'enabled' => true,
+        'triggers' => [['id' => $pipeA->triggers->first()->id, 'type' => 'manual']],
+        'steps' => [['handle' => 'call_c', 'type' => 'runPipeline', 'settings' => ['pipeline' => $pipeC->id]]],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "call_c" creates a loop through pipelines "Sub C" → "Sub B".',
+        );
+});
+
+it('rejects hybrid entry-write + runPipeline cycles while allowing dynamic Twig targets', function (): void {
+    ['section' => $section, 'primary' => $primary] = conflict_section('hybridsub');
+    $pipelines = app(Pipelines::class);
+
+    $publisher = $pipelines->save(null, [
+        'name' => 'Manual Publisher',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            [
+                'handle' => 'publish_item',
+                'type' => 'updateEntry',
+                'settings' => ['section' => $section->id, 'entryType' => $primary->id, 'publish' => true],
+            ],
+        ],
+    ]);
+
+    expect(static fn() => $pipelines->save(null, [
+        'name' => 'Entry Listener Calling Publisher',
+        'enabled' => true,
+        'triggers' => [
+            ['type' => 'entrySaved', 'settings' => ['sections' => [$section->id], 'entryTypes' => [$primary->id]]],
+        ],
+        'steps' => [
+            ['handle' => 'invoke_pub', 'type' => 'runPipeline', 'settings' => ['pipeline' => $publisher->id]],
+        ],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "invoke_pub" creates a loop with pipeline "Manual Publisher".',
+        );
+
+    $dynamicCaller = $pipelines->save(null, [
+        'name' => 'Dynamic Caller',
+        'enabled' => true,
+        'triggers' => [['type' => 'manual']],
+        'steps' => [
+            ['handle' => 'call_dyn', 'type' => 'runPipeline', 'settings' => ['pipeline' => '{{ manual.data.id }}']],
+        ],
+    ]);
+
+    expect($dynamicCaller->id)->not->toBeNull();
+});

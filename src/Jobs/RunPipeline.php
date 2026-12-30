@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Jobs;
 
+use aodihis\craftpipeline\Data\Chain;
+use aodihis\craftpipeline\Data\RunSuspension;
 use aodihis\craftpipeline\Data\TargetLock;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
@@ -25,6 +27,10 @@ final class RunPipeline extends Job
 
     /** @var array<string, mixed> */
     public array $triggerData = [];
+
+    public ?Chain $pipelineChain = null;
+
+    public ?string $resumeAfterHandle = null;
 
     public function __construct(
         public readonly int $triggerId,
@@ -53,9 +59,23 @@ final class RunPipeline extends Job
         return $this;
     }
 
+    public function withPipelineChain(Chain $chain): self
+    {
+        $this->pipelineChain = $chain;
+
+        return $this;
+    }
+
+    public function withResumeAfter(string $handle): self
+    {
+        $this->resumeAfterHandle = $handle;
+
+        return $this;
+    }
+
     public function handle(Runner $runner): void
     {
-        $run = $this->runId !== null ? $this->claimQueuedRun($this->runId) : null;
+        $run = $this->runId !== null ? RunSuspension::claimRun($this->runId, $this->resumeAfterHandle) : null;
 
         if ($this->runId !== null && $run === null) {
             return;
@@ -65,38 +85,21 @@ final class RunPipeline extends Job
         $pipeline = $trigger?->pipeline;
 
         if ($trigger === null || $pipeline === null || !$pipeline->enabled || $pipeline->pausedAt !== null) {
-            TargetLock::release($run?->pipelineId, $this->triggerData);
-
-            $run?->update([
-                'status' => RunStatus::Failed,
-                'error' => $pipeline->pausedReason ?? 'Pipeline is disabled or missing.',
-                'finishedAt' => now(),
-            ]);
+            $this->abortRun($run, $pipeline->pausedReason ?? 'Pipeline is disabled or missing.');
 
             return;
         }
 
-        $resumeFrom = null;
+        $resumeFrom = $this->resumeFromRunId !== null ? Run::query()->find($this->resumeFromRunId) : null;
 
-        if ($this->resumeFromRunId !== null) {
-            $resumeFrom = Run::query()->find($this->resumeFromRunId);
+        if ($this->resumeFromRunId !== null && $resumeFrom?->pipelineId !== $trigger->pipelineId) {
+            $this->abortRun($run, 'Original run to resume from was not found.');
 
-            if ($resumeFrom?->pipelineId !== $trigger->pipelineId) {
-                TargetLock::release($run?->pipelineId, $this->triggerData);
-
-                $run?->update([
-                    'status' => RunStatus::Failed,
-                    'error' => 'Original run to resume from was not found.',
-                    'finishedAt' => now(),
-                ]);
-
-                return;
-            }
+            return;
         }
 
         $run?->withTriggerPayload($this->triggerData);
-
-        $runner->run($trigger, $this->entryId, $run, $resumeFrom, $this->siteId ?? $run?->siteId);
+        RunSuspension::executeJob($runner, $trigger, $this, $run, $resumeFrom);
     }
 
     public function failed(?Throwable $exception): void
@@ -116,16 +119,14 @@ final class RunPipeline extends Job
         return 'Running pipeline';
     }
 
-    private function claimQueuedRun(int $runId): ?Run
+    private function abortRun(?Run $run, string $error): void
     {
-        $claimed = Run::query()
-            ->where('id', $runId)
-            ->where('status', RunStatus::Queued->value)
-            ->update([
-                'status' => RunStatus::Running->value,
-                'startedAt' => now(),
-            ]);
+        TargetLock::release($run?->pipelineId, $this->triggerData);
 
-        return $claimed === 1 ? Run::query()->find($runId) : null;
+        $run?->update([
+            'status' => RunStatus::Failed,
+            'error' => $error,
+            'finishedAt' => now(),
+        ]);
     }
 }
