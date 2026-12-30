@@ -632,7 +632,13 @@ final class NodeSchemas
         $normalized = array_merge($defaults, $field);
         $fieldType = (string) $normalized['type'];
         $help = trim((string) $normalized['help']);
-        $isPlain = (bool) $normalized['plain'] || in_array($fieldType, ['checkbox', 'number', 'select'], strict: true);
+        $hasOptions = $normalized['options'] !== [];
+
+        $isPlain =
+            (bool) $normalized['plain']
+            || $hasOptions
+            || in_array($fieldType, ['checkbox', 'number', 'select'], strict: true);
+
         $description = $help !== '' ? "{$field['label']}: {$help}" : $field['label'];
         $description .= $isPlain ? '' : ' (Twig supported).';
 
@@ -642,7 +648,7 @@ final class NodeSchemas
             'description' => $description,
         ];
 
-        if ($normalized['options'] !== []) {
+        if ($hasOptions) {
             $entry['enum'] = array_values(array_column($normalized['options'], 'value'));
         }
 

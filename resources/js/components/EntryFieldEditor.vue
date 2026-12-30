@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { twigToggleKinds } from "../editor/catalog";
 import { tokenLabel } from "../editor/utils";
 import type {
   DataGroup,
@@ -29,16 +30,6 @@ const emit = defineEmits<{
 }>();
 
 const nativeInputKinds = new Set<FieldKind>(["number", "date", "time", "color"]);
-
-const twigToggleKinds = new Set<FieldKind>([
-  "lightswitch",
-  "select",
-  "multiSelect",
-  "date",
-  "time",
-  "color",
-  "number",
-]);
 
 const matrixBlockType = ref("");
 

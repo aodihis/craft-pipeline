@@ -14,6 +14,8 @@ use InvalidArgumentException;
  */
 final class ImportPipelineCommand extends Command
 {
+    private const int MAX_BYTES = 524_288;
+
     protected $signature = 'pipeline:import
         {file : Path to exported pipeline JSON file (use - for stdin)}
         {--enable : Enable the imported pipeline immediately}
@@ -57,28 +59,24 @@ final class ImportPipelineCommand extends Command
 
     private function readSource(string $source): ?string
     {
-        if ($source === '-') {
-            $stdin = file_get_contents('php://stdin');
+        $path = $source === '-' ? 'php://stdin' : $source;
 
-            if ($stdin === false) {
-                $this->error('Could not read JSON from stdin.');
-
-                return null;
-            }
-
-            return $stdin;
-        }
-
-        if (!is_file($source) || !is_readable($source)) {
+        if ($source !== '-' && (!is_file($path) || !is_readable($path))) {
             $this->error("Import file not found or unreadable: {$source}.");
 
             return null;
         }
 
-        $contents = file_get_contents($source);
+        $contents = file_get_contents($path, length: self::MAX_BYTES + 1);
 
         if ($contents === false) {
-            $this->error("Could not read import file: {$source}.");
+            $this->error("Could not read import source: {$source}.");
+
+            return null;
+        }
+
+        if (strlen($contents) > self::MAX_BYTES) {
+            $this->error('Import JSON exceeds the 512 KiB size limit.');
 
             return null;
         }

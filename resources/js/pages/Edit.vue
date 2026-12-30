@@ -40,6 +40,7 @@ import {
   schemaPropertyPaths,
   serializeTriggerSettings,
   stringSetting,
+  triggerEntryTypes,
   triggerStatus,
   triggerStatusLabel,
   triggerSummary,
@@ -598,13 +599,7 @@ function stepDataPaths(step: Step): string[] {
  * Returns entry types belonging to a trigger's selected sections.
  */
 function availableEntryTypes(trigger: Trigger): EntryTypeOption[] {
-  const allowedIds = new Set(
-    props.sections
-      .filter((section) => trigger.settings.sections.includes(section.id))
-      .flatMap((section) => section.entryTypeIds ?? []),
-  );
-
-  return props.entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+  return triggerEntryTypes(trigger, props.sections, props.entryTypes);
 }
 
 /**

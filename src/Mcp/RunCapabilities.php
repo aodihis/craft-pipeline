@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Mcp;
 
+use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
@@ -121,17 +122,7 @@ final readonly class RunCapabilities
         )]
         ?string $uid = null,
     ): array {
-        if (($id === null) === ($uid === null)) {
-            throw new ToolCallException('Provide exactly one of: id, uid.');
-        }
-
-        $run = $id !== null ? $this->runs->find($id) : $this->runs->findByUid((string) $uid);
-
-        if ($run === null) {
-            throw new ToolCallException('Run not found.');
-        }
-
-        return ['run' => McpSerializer::runDetail($run)];
+        return ['run' => McpSerializer::runDetail($this->findRun($id, $uid))];
     }
 
     /** @return array{run: array<string, mixed>} */
@@ -158,15 +149,7 @@ final readonly class RunCapabilities
         )]
         string $mode = 'all',
     ): array {
-        if (($id === null) === ($uid === null)) {
-            throw new ToolCallException('Provide exactly one of: id, uid.');
-        }
-
-        $source = $id !== null ? $this->runs->find($id) : $this->runs->findByUid((string) $uid);
-
-        if ($source === null) {
-            throw new ToolCallException('Run not found.');
-        }
+        $source = $this->findRun($id, $uid);
 
         try {
             $retried = match ($mode) {
@@ -182,5 +165,20 @@ final readonly class RunCapabilities
         $retried->setRelation('trigger', $source->trigger ?? $source->pipeline->triggers->first());
 
         return ['run' => McpSerializer::runSummary($retried)];
+    }
+
+    private function findRun(?int $id, ?string $uid): Run
+    {
+        if (($id === null) === ($uid === null)) {
+            throw new ToolCallException('Provide exactly one of: id, uid.');
+        }
+
+        $run = $id !== null ? $this->runs->find($id) : $this->runs->findByUid((string) $uid);
+
+        if ($run === null) {
+            throw new ToolCallException('Run not found.');
+        }
+
+        return $run;
     }
 }

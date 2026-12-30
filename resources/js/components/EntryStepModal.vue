@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import EntryFieldEditor from "./EntryFieldEditor.vue";
+import { twigToggleKinds } from "../editor/catalog";
 import { resolveOptionId } from "../editor/utils";
 import type {
   DataGroup,
@@ -40,16 +41,6 @@ const emit = defineEmits<{
   close: [];
   apply: [settings: Record<string, unknown>];
 }>();
-
-const twigToggleKinds = new Set<FieldKind>([
-  "lightswitch",
-  "select",
-  "multiSelect",
-  "date",
-  "time",
-  "color",
-  "number",
-]);
 
 const tab = ref<"setup" | "fields">("setup");
 const sectionSearch = ref("");

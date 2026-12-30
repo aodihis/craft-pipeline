@@ -86,6 +86,16 @@ it('queues live runs and executes dry runs via pipeline:run', function (): void 
         ->artisan('pipeline:run', ['pipeline' => '999999'])
         ->expectsOutputToContain('Pipeline not found')
         ->assertFailed();
+
+    $this
+        ->artisan('pipeline:run', ['pipeline' => (string) $pipeline->id, '--entry' => 'abc'])
+        ->expectsOutputToContain('The --entry option must be a positive integer.')
+        ->assertFailed();
+
+    $this
+        ->artisan('pipeline:run', ['pipeline' => (string) $pipeline->id, '--site' => '0'])
+        ->expectsOutputToContain('The --site option must be a positive integer.')
+        ->assertFailed();
 });
 
 it('queues run retries via pipeline:retry', function (): void {
@@ -193,4 +203,19 @@ it('exports and imports pipelines via pipeline:export and pipeline:import', func
         ->artisan('pipeline:import', ['file' => '/nonexistent/pipeline.json'])
         ->expectsOutputToContain('not found or unreadable')
         ->assertFailed();
+
+    $oversizedPath = tempnam(sys_get_temp_dir(), prefix: 'pipe-big-');
+
+    try {
+        file_put_contents($oversizedPath, str_repeat(' ', times: 524_300));
+
+        $this
+            ->artisan('pipeline:import', ['file' => $oversizedPath])
+            ->expectsOutputToContain('512 KiB size limit')
+            ->assertFailed();
+    } finally {
+        if (is_string($oversizedPath) && is_file($oversizedPath)) {
+            unlink($oversizedPath);
+        }
+    }
 });

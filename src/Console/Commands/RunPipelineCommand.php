@@ -45,8 +45,15 @@ final class RunPipelineCommand extends Command
             return self::FAILURE;
         }
 
-        $entryId = FieldValueCast::positiveInt($this->option('entry'));
-        $siteId = FieldValueCast::positiveInt($this->option('site'));
+        try {
+            $entryId = $this->parsePositiveOption('entry');
+            $siteId = $this->parsePositiveOption('site');
+        } catch (InvalidArgumentException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
         $selector = ['triggerHandle' => $this->option('trigger')];
 
         if ((bool) $this->option('dry-run')) {
@@ -54,6 +61,21 @@ final class RunPipelineCommand extends Command
         }
 
         return $this->queueLiveRun($dispatcher, $pipeline, $selector, $entryId, $siteId);
+    }
+
+    private function parsePositiveOption(string $name): ?int
+    {
+        $raw = $this->option($name);
+
+        if (in_array($raw, [null, ''], strict: true)) {
+            return null;
+        }
+
+        return (
+            FieldValueCast::positiveInt($raw) ?? throw new InvalidArgumentException(
+                "The --{$name} option must be a positive integer.",
+            )
+        );
     }
 
     /** @param array<string, mixed> $selector */
@@ -99,9 +121,9 @@ final class RunPipelineCommand extends Command
 
         $rows = $run->steps->map(static fn(RunStep $step): array => [
             $step->handle,
-            $step->status ?? '-',
-            (string) ($step->durationMs ?? '-'),
-            $step->error ?? '',
+            (string) $step->status,
+            (string) $step->durationMs,
+            (string) $step->error,
         ])->all();
 
         $this->table(['Step', 'Status', 'Duration (ms)', 'Error'], $rows);

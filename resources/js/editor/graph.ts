@@ -98,6 +98,23 @@ export function handleError(
 }
 
 /**
+ * Returns entry types belonging to a trigger's selected sections.
+ */
+export function triggerEntryTypes(
+  trigger: Trigger,
+  sections: SectionOption[],
+  entryTypes: EntryTypeOption[],
+): EntryTypeOption[] {
+  const allowedIds = new Set(
+    sections
+      .filter((section) => trigger.settings.sections.includes(section.id))
+      .flatMap((section) => section.entryTypeIds ?? []),
+  );
+
+  return entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+}
+
+/**
  * Returns whether a day of month is an integer from 1 to 31.
  */
 export function isValidDayOfMonth(day: number): boolean {

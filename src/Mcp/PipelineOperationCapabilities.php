@@ -68,10 +68,10 @@ final readonly class PipelineOperationCapabilities
     ): array {
         $pipeline = $this->findPipeline($id, $uid);
         $trimmed = $reason !== null ? trim($reason) : '';
+        $nextReason = $trimmed !== '' ? $trimmed : 'Paused manually.';
 
-        if ($pipeline->pausedAt === null || $trimmed !== '') {
-            $this->breaker->pause($pipeline, $trimmed !== '' ? $trimmed : 'Paused manually.');
-            $pipeline->refresh();
+        if ($pipeline->pausedAt === null || $trimmed !== '' && $pipeline->pausedReason !== $nextReason) {
+            $this->breaker->pause($pipeline, $nextReason);
         }
 
         return ['pipeline' => McpSerializer::pipelineDetail($pipeline)];
@@ -100,7 +100,6 @@ final readonly class PipelineOperationCapabilities
 
         if ($pipeline->pausedAt !== null) {
             $this->breaker->resume($pipeline);
-            $pipeline->refresh();
         }
 
         return ['pipeline' => McpSerializer::pipelineDetail($pipeline)];

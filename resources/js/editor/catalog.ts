@@ -1,5 +1,6 @@
 import type {
   Field,
+  FieldKind,
   ScheduleFrequency,
   Step,
   StepType,
@@ -261,6 +262,16 @@ export const fieldsByType: Record<string, Field[]> = {
 };
 
 export const reservedHandles = new Set(["loop", "true", "false", "null"]);
+
+export const twigToggleKinds = new Set<FieldKind>([
+  "lightswitch",
+  "select",
+  "multiSelect",
+  "date",
+  "time",
+  "color",
+  "number",
+]);
 
 /**
  * Converts a step group name into a safe CSS tone suffix.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { isEntryTrigger, scheduleFrequencies, triggers, weekdays } from "../editor/catalog";
-import { isValidDayOfMonth, selectedOptions } from "../editor/graph";
+import { isValidDayOfMonth, selectedOptions, triggerEntryTypes } from "../editor/graph";
 import type { EntryTypeOption, Option, SectionOption, Trigger } from "../editor/types";
 
 const props = defineProps<{
@@ -44,13 +44,7 @@ function selectableSections(): SectionOption[] {
  * Returns entry types belonging to the trigger's selected sections.
  */
 function availableEntryTypes(): EntryTypeOption[] {
-  const allowedIds = new Set(
-    props.sections
-      .filter((section) => props.trigger.settings.sections.includes(section.id))
-      .flatMap((section) => section.entryTypeIds ?? []),
-  );
-
-  return props.entryTypes.filter((entryType) => allowedIds.has(entryType.id));
+  return triggerEntryTypes(props.trigger, props.sections, props.entryTypes);
 }
 
 const modalOptions = computed(() => {
