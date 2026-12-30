@@ -48,11 +48,13 @@ final class Runner
         return $this->execute($trigger, $started, $chain, $resumeFrom);
     }
 
+    /** @param array<string, mixed> $triggerPayload */
     public function dryRun(
         Trigger $trigger,
         ?int $entryId = null,
         ?int $siteId = null,
         DryRunMode $mode = DryRunMode::Live,
+        array $triggerPayload = [],
     ): Run {
         $chain = Chain::fromContext()?->next() ?? Chain::start(null);
 
@@ -69,6 +71,8 @@ final class Runner
                 'depth' => $chain->depth,
                 'startedAt' => now(),
             ]);
+
+        $started->withTriggerPayload($triggerPayload);
 
         return $this->execute($trigger, $started, $chain, mode: $mode);
     }
@@ -93,11 +97,12 @@ final class Runner
         )->withTriggerHandle($trigger->handle);
 
         $context->skipAi = $mode === DryRunMode::SkipAi;
-        $context->triggerData = RunTriggerPayload::hydrate($run);
 
         $chain->writeToContext();
 
         try {
+            $context->triggerData = RunTriggerPayload::hydrate($run, $trigger);
+
             $sequence = $resumeFrom !== null
                 ? $this->resumer->seed($run, $context, $pipeline->steps, $resumeFrom) ?? throw new RuntimeException(
                     'Failed step no longer exists in the pipeline.',

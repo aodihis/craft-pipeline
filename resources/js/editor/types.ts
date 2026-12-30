@@ -88,13 +88,15 @@ export interface AiConfigOptions {
   providers: AiProviderOption[];
 }
 
-export type TriggerType =
+export type BuiltInTriggerType =
   | "entryCreated"
   | "entrySaved"
   | "entryRemoved"
   | "assetSaved"
   | "schedule"
   | "manual";
+
+export type TriggerType = string;
 
 export type ScheduleFrequency = "once" | "hourly" | "daily" | "weekly" | "monthly" | "cron";
 
@@ -110,6 +112,7 @@ export interface TriggerSettings {
   dayOfWeek: number;
   dayOfMonth: number;
   cron: string;
+  [key: string]: unknown;
 }
 
 export interface Trigger {
@@ -165,6 +168,7 @@ export interface TriggerDefinition {
   value: TriggerType;
   label: string;
   icon: string;
+  about?: string;
 }
 
 export interface Step {
@@ -205,6 +209,16 @@ export interface CustomStepDefinition {
   icon?: string;
   group?: string;
   about?: string;
+  fields?: Field[];
+  outputs?: string[];
+}
+
+export interface CustomTriggerDefinition {
+  type: string;
+  label: string;
+  icon?: string;
+  about?: string;
+  defaultHandle?: string;
   fields?: Field[];
   outputs?: string[];
 }

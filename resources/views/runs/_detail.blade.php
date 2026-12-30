@@ -98,7 +98,7 @@
         </div>
         <div class="pipe-meta-item">
             <dt>Trigger</dt>
-            <dd>{{ $run->trigger?->type->label() ?? '—' }}</dd>
+            <dd>{{ $triggerLabel ?? '—' }}</dd>
         </div>
         <div class="pipe-meta-item">
             <dt>Entry ID</dt>

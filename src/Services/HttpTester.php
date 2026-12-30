@@ -28,7 +28,8 @@ final class HttpTester
      */
     public function test(array $settings, array $sampleData = []): array
     {
-        $context = new RunContext(TriggerType::Manual, triggeredAt: now())->withVariables($sampleData);
+        $context = new RunContext(TriggerType::Manual, triggeredAt: now());
+        $context->overrides = $sampleData;
         $result = $this->step->run($context, $settings);
         $body = $result['body'] ?? null;
 

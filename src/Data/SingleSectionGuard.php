@@ -27,7 +27,7 @@ final class SingleSectionGuard
     }
 
     /**
-     * @param list<array{id: int|null, type: TriggerType, settings: array<string, mixed>}> $triggers
+     * @param list<array{id: int|null, type: TriggerType|string, settings: array<string, mixed>}> $triggers
      * @return array{key: string, message: string}|null
      */
     private static function checkTriggers(array $triggers): ?array

@@ -8,7 +8,6 @@ use aodihis\craftpipeline\Data\FieldValueCast;
 use aodihis\craftpipeline\Data\NodeDefinition;
 use aodihis\craftpipeline\Data\TriggerSelector;
 use aodihis\craftpipeline\Enums\DryRunMode;
-use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Plugin;
@@ -17,6 +16,7 @@ use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Runner;
 use aodihis\craftpipeline\Services\Steps;
+use aodihis\craftpipeline\Services\Triggers;
 use CraftCms\Cms\Ai\Enums\Modality;
 use CraftCms\Cms\Mcp\Attributes\RequiresPermission;
 use InvalidArgumentException;
@@ -47,8 +47,7 @@ final readonly class PipelineCapabilities
                 ],
                 'type' => [
                     'type' => 'string',
-                    'enum' => ['entryCreated', 'entrySaved', 'entryRemoved', 'assetSaved', 'schedule', 'manual'],
-                    'description' => 'Trigger type: entryCreated (first save of a new entry), entrySaved (any save), entryRemoved (deleted or disabled), assetSaved (asset uploaded or saved), schedule (timer or cron), or manual (on-demand).',
+                    'description' => 'Registered built-in or custom trigger type from pipeline_schema (e.g. entryCreated, entrySaved, entryRemoved, assetSaved, schedule, manual, or a custom trigger type).',
                 ],
                 'settings' => [
                     'type' => 'object',
@@ -123,8 +122,8 @@ final readonly class PipelineCapabilities
     public function __construct(
         private Pipelines $pipelines,
         private Steps $steps,
+        private Triggers $triggers,
         private EditorOptions $editorOptions,
-        private AiOptions $aiOptions,
         private Runner $runner,
     ) {}
 
@@ -137,15 +136,18 @@ final readonly class PipelineCapabilities
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
     public function schema(): array
     {
+        $customTriggers = $this->triggers->customDefinitions();
+        $customTriggersByType = array_column($customTriggers, column_key: null, index_key: 'type');
         $customSteps = $this->steps->customDefinitions();
         $customByType = array_column($customSteps, column_key: null, index_key: 'type');
+        $aiOptions = app(AiOptions::class);
 
-        $triggers = array_map(static fn(TriggerType $type): array => [
-            'type' => $type->value,
-            'label' => $type->label(),
-            'defaultHandle' => $type->defaultHandle(),
-            ...NodeSchemas::trigger($type),
-        ], TriggerType::cases());
+        $triggers = array_map(fn(string $type): array => [
+            'type' => $type,
+            'label' => $this->triggers->label($type),
+            'defaultHandle' => $this->triggers->defaultHandle($type),
+            ...NodeSchemas::trigger($type, $customTriggersByType[$type] ?? null),
+        ], $this->triggers->types());
 
         $stepTypes = array_map(fn(string $type): array => [
             'type' => $type,
@@ -155,6 +157,7 @@ final readonly class PipelineCapabilities
 
         return [
             'triggers' => $triggers,
+            'customTriggers' => $customTriggers,
             'steps' => $stepTypes,
             'customSteps' => $customSteps,
             'twig' => NodeSchemas::twigReference(),
@@ -165,8 +168,8 @@ final readonly class PipelineCapabilities
             'volumes' => $this->editorOptions->volumes(),
             'authors' => $this->editorOptions->authors(),
             'ai' => [
-                'text' => $this->aiOptions->forEditor(Modality::Text),
-                'image' => $this->aiOptions->forEditor(Modality::Image),
+                'text' => $aiOptions->forEditor(Modality::Text),
+                'image' => $aiOptions->forEditor(Modality::Image),
             ],
         ];
     }
@@ -184,11 +187,9 @@ final readonly class PipelineCapabilities
         )]
         ?bool $enabled = null,
     ): array {
-        $items = $this->pipelines->all();
-
-        if ($enabled !== null) {
-            $items = $items->filter(static fn(Pipeline $pipeline): bool => $pipeline->enabled === $enabled);
-        }
+        $items = $this->pipelines->all()->when($enabled !== null, static fn($collection) => $collection->filter(
+            static fn(Pipeline $pipeline): bool => $pipeline->enabled === $enabled,
+        ));
 
         $pipelines = $items
             ->map(McpSerializer::pipelineSummary(...))
@@ -294,7 +295,7 @@ final readonly class PipelineCapabilities
             ->map(static fn(Trigger $trigger): array => [
                 'id' => $trigger->id,
                 'handle' => $trigger->handle,
-                'type' => $trigger->type->value,
+                'type' => $trigger->typeValue(),
                 'settings' => $trigger->settings ?? [],
             ])
             ->values()

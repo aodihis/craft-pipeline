@@ -2304,4 +2304,320 @@ describe("Edit page", () => {
     );
     putSpy.mockRestore();
   });
+
+  it("supports custom registered triggers with fields, handles, summary, outputs and save", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation(() => undefined);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        saveUrl: "/admin/pipeline",
+        customTriggers: [
+          {
+            type: "orderCompleted",
+            label: "Order completed",
+            icon: "cart-shopping",
+            about: "Runs when an order is paid",
+            defaultHandle: "order_completed",
+            fields: [
+              { key: "store", label: "Store", help: "Store handle." },
+              {
+                key: "status",
+                label: "Status",
+                type: "select",
+                options: [
+                  { value: "paid", label: "Paid" },
+                  { value: "fulfilled", label: "Fulfilled" },
+                ],
+              },
+              { key: "minTotal", label: "Min total", type: "number", optional: true },
+              {
+                key: "currency",
+                label: "Currency",
+                type: "select",
+                optional: true,
+                options: [
+                  { value: "USD", label: "USD" },
+                  { value: "EUR", label: "EUR" },
+                ],
+              },
+              { key: "vipOnly", label: "VIP only", type: "checkbox" },
+              { key: "notes", label: "Notes", type: "textarea", optional: true },
+            ],
+            outputs: ["orderId", "total"],
+          },
+        ],
+      },
+    });
+
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("orderCompleted");
+
+    const triggerNode = wrapper.get(".trigger");
+
+    expect(triggerNode.get("craft-icon").attributes("name")).toBe("cart-shopping");
+    expect(triggerNode.get(".label").text()).toBe("Order completed");
+    expect(triggerNode.get(".kind").text()).toBe("order_completed");
+    expect(triggerNode.get(".about").text()).toBe("Runs when an order is paid");
+    expect(triggerNode.get(".status").classes()).toContain("is-setup");
+    expect(wrapper.get(".inspector h2").text()).toBe("Order completed");
+    expect(wrapper.get(".inspector .head .about").text()).toBe("Runs when an order is paid");
+
+    const fields = wrapper.findAll(".inspector .setting craft-field");
+
+    expect(fields[0].attributes("help-text")).toBe("Store handle.");
+    expect(fields[5].attributes("help-text")).toBeUndefined();
+
+    const customSelects = wrapper.findAll(".inspector .setting select.native");
+
+    expect((customSelects[1].element as HTMLSelectElement).value).toBe("");
+    await customSelects[1].setValue("USD");
+    expect((customSelects[1].element as HTMLSelectElement).value).toBe("USD");
+    await customSelects[1].setValue("");
+    expect((customSelects[1].element as HTMLSelectElement).value).toBe("");
+
+    await enter(wrapper.get(".name"), "Order flow");
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBeDefined();
+
+    await enter(wrapper.get(".inspector .setting craft-input"), "main");
+    await customSelects[0].setValue("paid");
+
+    const numberInput = wrapper.get('.inspector .setting input[type="number"]');
+
+    await numberInput.setValue("150");
+    await numberInput.setValue("");
+    await numberInput.setValue("75");
+
+    const switchEl = wrapper.get(".inspector .setting craft-switch");
+
+    Object.assign(switchEl.element, { checked: true });
+    await switchEl.trigger("change");
+
+    const textareas = wrapper.findAll(".inspector .setting craft-textarea");
+
+    Object.assign(textareas[0].element, { value: "Priority order" });
+    await textareas[0].trigger("input");
+
+    expect(triggerNode.get(".status").classes()).toContain("is-ok");
+    expect(triggerNode.get(".about").text()).toBe("main · Paid");
+
+    await addStep(wrapper, 0, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ order_completed.type }}");
+    expect(tokens).toContain("{{ order_completed.time }}");
+    expect(tokens).toContain("{{ order_completed.data.orderId }}");
+    expect(tokens).toContain("{{ order_completed.data.total }}");
+
+    await wrapper.get(".editor-input").setValue("{{ order_completed.data.orderId }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        name: "Order flow",
+        triggers: [
+          {
+            id: null,
+            handle: "order_completed",
+            type: "orderCompleted",
+            settings: {
+              store: "main",
+              status: "paid",
+              minTotal: 75,
+              vipOnly: true,
+              notes: "Priority order",
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("handles custom triggers with no fields, sanitized handles and auto-handle updates", async () => {
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        customTriggers: [
+          {
+            type: "3rdPartyEvent",
+            label: "3rd-Party: Event",
+            about: "Fires on 3rd-party webhook",
+          },
+          {
+            type: "simpleHook",
+            label: "Simple hook",
+            fields: [],
+          },
+          {
+            type: "needInput",
+            label: "Need input",
+            fields: [
+              { key: "token", label: "Token" },
+              { key: "flag", label: "Flag", type: "checkbox" },
+            ],
+          },
+          {
+            type: "loop",
+            label: "Loop",
+          },
+          {
+            type: "symbols",
+            label: "!!!",
+          },
+        ],
+      },
+    });
+
+    await wrapper.get(".trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("3rdPartyEvent");
+
+    expect(wrapper.get(".trigger .kind").text()).toBe("trigger_3rd_party_event");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".inspector .hint").text()).toBe("Fires on 3rd-party webhook");
+
+    await wrapper.get(".inspector select.native").setValue("loop");
+    expect(wrapper.get(".trigger .kind").text()).toBe("loop_trigger");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".inspector select.native").setValue("symbols");
+    expect(wrapper.get(".trigger .kind").text()).toBe("trigger");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+
+    await wrapper.get(".inspector select.native").setValue("simpleHook");
+
+    expect(wrapper.get(".trigger .kind").text()).toBe("simple_hook");
+    expect(wrapper.get(".trigger .about").text()).toBe("Ready");
+    expect(wrapper.get(".inspector .hint").text()).toBe("No additional settings for this trigger.");
+
+    await wrapper.get(".add-trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("simpleHook");
+    expect(wrapper.findAll(".trigger .kind")[1].text()).toBe("simple_hook_2");
+
+    await wrapper.get(".inspector select.native").setValue("needInput");
+    expect(wrapper.findAll(".trigger .kind")[1].text()).toBe("need_input");
+    expect(wrapper.findAll(".trigger .about")[1].text()).toBe("Needs setup");
+    expect(wrapper.findAll(".trigger .status")[1].classes()).toContain("is-setup");
+
+    const flagSwitch = wrapper.get(".inspector .setting craft-switch");
+
+    Object.assign(flagSwitch.element, { checked: true });
+    await flagSwitch.trigger("change");
+    expect(wrapper.findAll(".trigger .about")[1].text()).toBe("Flag");
+
+    const handleInputs = wrapper.findAll(".inspector craft-input");
+
+    await enter(handleInputs[handleInputs.length - 1], "custom_handle");
+    await wrapper.get(".inspector select.native").setValue("manual");
+    expect(wrapper.findAll(".trigger .kind")[1].text()).toBe("custom_handle");
+  });
+
+  it("displays custom and unregistered trigger labels in RunPanel and preserves unregistered settings", async () => {
+    const put = vi.spyOn(router, "put").mockImplementation(() => undefined);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 15,
+        saveUrl: "/admin/pipeline/15",
+        dryRunUrl: "/admin/pipeline/15/dry-run",
+        customTriggers: [
+          {
+            type: "orderCompleted",
+            label: "Order completed",
+            defaultHandle: "order_completed",
+            fields: [
+              { key: "sections", label: "Storefront", optional: true },
+              { key: "time", label: "Window", optional: true },
+            ],
+          },
+        ],
+        pipeline: {
+          id: 15,
+          name: "Mixed triggers",
+          enabled: true,
+          triggers: [
+            {
+              id: 1,
+              handle: "order_completed",
+              type: "orderCompleted",
+              settings: { sections: "retail-us" },
+            },
+            {
+              id: 2,
+              handle: "",
+              type: "legacyWebhook",
+              settings: { webhookKey: "abc-123", retries: 2, time: "30s" },
+            },
+          ],
+          steps: [],
+        },
+      },
+    });
+
+    const triggerNodes = wrapper.findAll(".trigger");
+
+    expect(triggerNodes[0].get(".label").text()).toBe("Order completed");
+    expect(triggerNodes[0].get(".about").text()).toBe("retail-us");
+    expect(triggerNodes[1].get(".label").text()).toBe("legacyWebhook");
+    expect(triggerNodes[1].get("craft-icon").attributes("name")).toBe("bolt");
+    expect(triggerNodes[1].get(".kind").text()).toBe("legacy_webhook");
+    expect(triggerNodes[1].get(".about").text()).toBe("Custom trigger");
+    expect(triggerNodes[1].get(".status").classes()).toContain("is-ok");
+
+    await triggerNodes[1].trigger("click");
+    expect((wrapper.get(".inspector select.native").element as HTMLSelectElement).value).toBe(
+      "legacyWebhook",
+    );
+    expect(wrapper.get(".inspector .hint").text()).toContain("legacyWebhook");
+
+    await wrapper.get(".dry-run-toggle").trigger("click");
+
+    const runOptions = wrapper.findAll(".dry-run-trigger option").map((option) => option.text());
+
+    expect(runOptions).toEqual([
+      "Default (order_completed)",
+      "Order completed (order_completed)",
+      "legacyWebhook (legacy_webhook)",
+    ]);
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline/15",
+      expect.objectContaining({
+        triggers: [
+          {
+            id: 1,
+            handle: "order_completed",
+            type: "orderCompleted",
+            settings: {
+              sections: "retail-us",
+            },
+          },
+          {
+            id: 2,
+            handle: "legacy_webhook",
+            type: "legacyWebhook",
+            settings: {
+              webhookKey: "abc-123",
+              retries: 2,
+              time: "30s",
+            },
+          },
+        ],
+      }),
+      expect.any(Object),
+    );
+
+    await triggerNodes[0].trigger("click");
+    await wrapper.get(".inspector select.native").setValue("entrySaved");
+    expect(triggerNodes[0].get(".about").text()).toBe("Select a section");
+    expect(triggerNodes[0].get(".status").classes()).toContain("is-setup");
+  });
 });

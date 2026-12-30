@@ -69,3 +69,9 @@ Manual triggers let editors run a pipeline on demand from:
 - The **Run pipeline: \<name\>** bulk element action on the Craft **Entries** index (available to users with `Manage pipelines` permission for every enabled, unpaused manual pipeline).
 
 You can optionally supply a target entry so steps can reference `{{ manual.data.entry }}` (using the trigger's handle) during the manual run.
+
+## Custom Triggers
+
+Developers can register custom PHP triggers from a Craft plugin, module, or Laravel service provider to start pipelines from any application event (such as form submissions, commerce orders, or webhooks). Custom triggers appear directly in the editor's trigger picker with their own settings form, save-time validation, output keys for **Insert data**, and sample payloads for dry runs.
+
+See [Custom Triggers](../developers/custom-triggers.md) to build and register your own trigger.

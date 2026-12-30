@@ -21,6 +21,7 @@ final class PipelinePortability
     public function __construct(
         private readonly Pipelines $pipelines,
         private readonly Steps $steps,
+        private readonly Triggers $triggers,
     ) {}
 
     public function duplicate(Pipeline $pipeline): Pipeline
@@ -34,7 +35,7 @@ final class PipelinePortability
             ->triggers
             ->map(static fn(Trigger $trigger): array => [
                 'handle' => $trigger->handle,
-                'type' => $trigger->type->value,
+                'type' => $trigger->typeValue(),
                 'settings' => $trigger->settings ?? [],
             ])
             ->values()
@@ -57,8 +58,8 @@ final class PipelinePortability
             ->triggers
             ->map(static fn(Trigger $trigger): array => [
                 'handle' => $trigger->handle,
-                'type' => $trigger->type->value,
-                'settings' => PortableRefs::exportTrigger($trigger->settings ?? []),
+                'type' => $trigger->typeValue(),
+                'settings' => PortableRefs::exportTrigger($trigger->typeValue(), $trigger->settings ?? []),
             ])
             ->values()
             ->all();
@@ -119,6 +120,6 @@ final class PipelinePortability
             throw new InvalidArgumentException('Import JSON must decode to an object.');
         }
 
-        return PortablePayload::fromArray($decoded, $this->steps->types());
+        return PortablePayload::fromArray($decoded, $this->steps->types(), $this->triggers->types());
     }
 }

@@ -10,6 +10,7 @@ use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Runs;
+use aodihis\craftpipeline\Services\Triggers;
 use CraftCms\Cms\Cp\Enums\TableAppearance;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Arr;
@@ -29,6 +30,10 @@ use function CraftCms\Cms\template;
  */
 final class RunsController
 {
+    public function __construct(
+        private readonly Triggers $triggers,
+    ) {}
+
     public function __invoke(Request $request, Runs $runs, Pipelines $pipelines): CpScreenResponse
     {
         $filters = RunFilters::fromRequest($request);
@@ -53,14 +58,17 @@ final class RunsController
             ->selectedSubnavItem('runs')
             ->ui(Ui::make([
                 TemplateContent::make('run-filters', $filtersHtml)->trusted(),
-                self::buildTable($paginator, $filters),
+                self::buildTable($paginator, $filters, $this->triggers),
             ]));
     }
 
     /** @param LengthAwarePaginator<int, Run> $paginator */
-    private static function buildTable(LengthAwarePaginator $paginator, RunFilters $filters): UiTable
-    {
-        $rows = array_map(self::formatRow(...), $paginator->items());
+    private static function buildTable(
+        LengthAwarePaginator $paginator,
+        RunFilters $filters,
+        Triggers $triggers,
+    ): UiTable {
+        $rows = array_map(static fn(Run $run): array => self::formatRow($run, $triggers), $paginator->items());
 
         return UiTable::make('runs')
             ->columns([
@@ -89,7 +97,7 @@ final class RunsController
     }
 
     /** @return array<string, mixed> */
-    private static function formatRow(Run $run): array
+    private static function formatRow(Run $run, Triggers $triggers): array
     {
         $url = Url::cpUrl('pipeline/runs/' . $run->id);
         $pipelineName = $run->pipeline->name ?? '—';
@@ -105,7 +113,7 @@ final class RunsController
             'id' => $run->id,
             'run' => ['label' => '#' . $run->id, 'url' => $url],
             'pipeline' => ['html' => $pipelineHtml],
-            'trigger' => $run->trigger?->type->label() ?? '—',
+            'trigger' => $run->trigger !== null ? $triggers->label($run->trigger->type) : '—',
             'status' => [
                 'html' => Html::tag('craft-badge', Html::encode($run->status->label()), [
                     'fill' => $run->status->badgeFill(),

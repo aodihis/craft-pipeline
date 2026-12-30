@@ -16,10 +16,12 @@ import {
   fieldsByType,
   groups,
   groupTone,
+  isBuiltInTrigger,
   isEntryTrigger,
   isEntryWriteStep,
   outputsByType,
   stepTypes,
+  triggers,
 } from "../editor/catalog";
 import {
   agentSchemaKeys,
@@ -37,6 +39,7 @@ import {
   isFieldMissing,
   isLoopStep,
   matchingLoopPartnerIndex,
+  normalizeTriggerSettings,
   schemaPropertyPaths,
   serializeTriggerSettings,
   stringSetting,
@@ -50,6 +53,7 @@ import { csrfHeaders } from "../editor/utils";
 import type {
   AiConfigOptions,
   CustomStepDefinition,
+  CustomTriggerDefinition,
   DataGroup,
   EditorTarget,
   EntryTypeOption,
@@ -88,6 +92,7 @@ const props = withDefaults(
     ai?: AiConfigOptions;
     aiImage?: AiConfigOptions;
     customSteps?: CustomStepDefinition[];
+    customTriggers?: CustomTriggerDefinition[];
   }>(),
   {
     saveUrl: "",
@@ -110,6 +115,7 @@ const props = withDefaults(
     ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
     aiImage: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
     customSteps: () => [],
+    customTriggers: () => [],
   },
 );
 
@@ -148,11 +154,20 @@ const initialTriggers: Trigger[] =
         const handle =
           trigger.handle && trigger.handle.trim() !== ""
             ? trigger.handle
-            : uniqueNodeHandle(defaultTriggerHandle(trigger.type), initialUsedHandles);
+            : uniqueNodeHandle(
+                defaultTriggerHandle(trigger.type, props.customTriggers),
+                initialUsedHandles,
+              );
 
         initialUsedHandles.add(handle);
 
-        return createTrigger(trigger.type, trigger.id ?? null, trigger.settings, handle);
+        return createTrigger(
+          trigger.type,
+          trigger.id ?? null,
+          trigger.settings,
+          handle,
+          props.customTriggers,
+        );
       })
     : [createTrigger("manual", null, undefined, "manual")];
 
@@ -228,11 +243,11 @@ const selectedIndex = computed(() =>
 
 const panel = computed(() => {
   if (selectedTrigger.value) {
-    const info = describeTrigger(selectedTrigger.value.type);
+    const info = describeTrigger(selectedTrigger.value.type, props.customTriggers);
 
     return {
       title: info.label,
-      about: "Starts the pipeline",
+      about: info.about || "Starts the pipeline",
       icon: info.icon,
       tone: "trigger",
     };
@@ -358,7 +373,11 @@ const saveDisabledReason = computed(() => {
     return "Enter a pipeline name";
   }
 
-  if (!pipeline.triggers.every((trigger) => triggerStatus(trigger, handleCounts.value) === "ok")) {
+  if (
+    !pipeline.triggers.every(
+      (trigger) => triggerStatus(trigger, handleCounts.value, props.customTriggers) === "ok",
+    )
+  ) {
     return "Finish configuring all triggers";
   }
 
@@ -375,7 +394,9 @@ const canSave = computed(
     !isNameMissing.value &&
     attention.value === 0 &&
     invalidLoopIndices.value.size === 0 &&
-    pipeline.triggers.every((trigger) => triggerStatus(trigger, handleCounts.value) === "ok"),
+    pipeline.triggers.every(
+      (trigger) => triggerStatus(trigger, handleCounts.value, props.customTriggers) === "ok",
+    ),
 );
 
 const selectedTriggerHandleError = computed(() =>
@@ -420,9 +441,12 @@ const dataGroups = computed<DataGroup[]>(() => {
     }
 
     if (!isEntryTrigger(trigger.type)) {
+      const custom = props.customTriggers.find((item) => item.type === trigger.type);
+      const customOutputs = (custom?.outputs ?? []).map((key) => `${trigger.handle}.data.${key}`);
+
       return {
         label: `Trigger (${trigger.handle})`,
-        paths: basePaths,
+        paths: [...basePaths, ...customOutputs],
       };
     }
 
@@ -603,19 +627,43 @@ function availableEntryTypes(trigger: Trigger): EntryTypeOption[] {
 }
 
 /**
- * Updates default handles and removes Single sections when a trigger changes type.
+ * Returns whether a handle matches a built-in or custom trigger's default handle.
+ */
+function isDefaultTriggerHandle(handle: string): boolean {
+  const bases = [
+    ...triggers.map((item) => defaultTriggerHandle(item.value)),
+    ...props.customTriggers.map((custom) =>
+      defaultTriggerHandle(custom.type, props.customTriggers),
+    ),
+  ];
+
+  return bases.some((base) => {
+    if (handle === base) {
+      return true;
+    }
+
+    if (!handle.startsWith(`${base}_`)) {
+      return false;
+    }
+
+    return /^\d+$/.test(handle.slice(base.length + 1));
+  });
+}
+
+/**
+ * Updates default handles, normalizes settings and removes Single sections when a trigger changes type.
  */
 function onTriggerTypeChange(trigger: Trigger): void {
-  if (
-    /^(entry_created|entry_saved|entry_removed|asset_saved|schedule|manual)(_\d+)?$/.test(
-      trigger.handle,
-    )
-  ) {
+  if (isDefaultTriggerHandle(trigger.handle)) {
     trigger.handle = uniqueNodeHandle(
-      defaultTriggerHandle(trigger.type),
+      defaultTriggerHandle(trigger.type, props.customTriggers),
       usedNodeHandles(trigger.id),
     );
   }
+
+  trigger.settings = isBuiltInTrigger(trigger.type)
+    ? normalizeTriggerSettings(trigger.type, trigger.settings)
+    : ({} as Trigger["settings"]);
 
   if (trigger.type !== "entryCreated") {
     return;
@@ -1019,7 +1067,7 @@ function savePipeline(): void {
       id: trigger.savedId,
       handle: trigger.handle,
       type: trigger.type,
-      settings: serializeTriggerSettings(trigger),
+      settings: serializeTriggerSettings(trigger, props.customTriggers),
     })),
     steps: pipeline.steps.map((step) => ({
       handle: step.handle,
@@ -1276,6 +1324,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
       :triggers="pipeline.triggers"
       :sites="props.sites"
       :has-agent-step="hasAgentStep"
+      :custom-triggers="props.customTriggers"
     />
     <div class="body">
       <div ref="canvas" class="canvas" @mousedown="startPan" @click="onCanvasClick">
@@ -1290,17 +1339,23 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
             @click="selected = trigger.id"
           >
             <span class="tile tone-trigger">
-              <craft-icon :name="describeTrigger(trigger.type).icon" />
+              <craft-icon :name="describeTrigger(trigger.type, props.customTriggers).icon" />
             </span>
             <span class="text">
-              <span class="label">{{ describeTrigger(trigger.type).label }}</span>
+              <span class="label">{{
+                describeTrigger(trigger.type, props.customTriggers).label
+              }}</span>
               <span class="about">{{
-                triggerSummary(trigger, {
-                  sections: props.sections,
-                  entryTypes: props.entryTypes,
-                  sites: props.sites,
-                  volumes: props.volumes,
-                })
+                triggerSummary(
+                  trigger,
+                  {
+                    sections: props.sections,
+                    entryTypes: props.entryTypes,
+                    sites: props.sites,
+                    volumes: props.volumes,
+                  },
+                  props.customTriggers,
+                )
               }}</span>
               <span class="kind">{{ trigger.handle }}</span>
             </span>
@@ -1309,12 +1364,12 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
               role="img"
               :aria-label="
                 nodeServerError('triggers', triggerIndex) ??
-                triggerStatusLabel(trigger, handleCounts)
+                triggerStatusLabel(trigger, handleCounts, props.customTriggers)
               "
-              :class="`is-${nodeServerError('triggers', triggerIndex) ? 'error' : triggerStatus(trigger, handleCounts)}`"
+              :class="`is-${nodeServerError('triggers', triggerIndex) ? 'error' : triggerStatus(trigger, handleCounts, props.customTriggers)}`"
               :title="
                 nodeServerError('triggers', triggerIndex) ??
-                triggerStatusLabel(trigger, handleCounts)
+                triggerStatusLabel(trigger, handleCounts, props.customTriggers)
               "
             />
           </button>
@@ -1448,6 +1503,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
               :entry-types="props.entryTypes"
               :sites="props.sites"
               :volumes="props.volumes"
+              :custom-triggers="props.customTriggers"
               @type-change="onTriggerTypeChange"
               @remove="removeTrigger"
             />

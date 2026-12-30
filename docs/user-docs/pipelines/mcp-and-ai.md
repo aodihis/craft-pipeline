@@ -24,7 +24,7 @@ Pipeline tools are never exposed on Craft's public (unauthenticated) MCP server.
 
 | Tool | Access | Description |
 | :--- | :----- | :---------- |
-| `pipeline_schema` | Read | Returns trigger types, built-in and custom step types with their settings schemas and outputs, Twig variable reference, sections, entry types, fields, sites, volumes, authors, and configured AI providers. |
+| `pipeline_schema` | Read | Returns built-in and custom trigger types and step types with their settings schemas and outputs, Twig variable reference, sections, entry types, fields, sites, volumes, authors, and configured AI providers. |
 | `pipeline_list` | Read | Lists pipelines with status, triggers, step count, and latest run summary. Optionally filter by `enabled`. |
 | `pipeline_get` | Read | Gets a pipeline's full triggers and steps by `id` or `uid`. Call before `pipeline_update` to preserve unchanged values. |
 | `pipeline_create` | Write | Creates a new pipeline. Defaults to `enabled: false`. |

@@ -8,6 +8,7 @@ use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
 use aodihis\craftpipeline\Services\Pipelines;
+use aodihis\craftpipeline\Services\Triggers;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Html;
 use CraftCms\Cms\Support\Url;
@@ -24,9 +25,15 @@ use function CraftCms\Cms\template;
  */
 final class IndexController
 {
+    public function __construct(
+        private readonly Triggers $triggers,
+    ) {}
+
     public function __invoke(Pipelines $pipelines): CpScreenResponse
     {
-        $rows = $pipelines->all()->map(static function (Pipeline $pipeline): array {
+        $triggers = $this->triggers;
+
+        $rows = $pipelines->all()->map(static function (Pipeline $pipeline) use ($triggers): array {
             $url = Url::cpUrl('pipeline/' . $pipeline->id);
 
             return [
@@ -34,7 +41,7 @@ final class IndexController
                 'name' => ['label' => $pipeline->name, 'url' => $url],
                 'trigger' => $pipeline
                     ->triggers
-                    ->map(static fn(Trigger $trigger): string => $trigger->type->label())
+                    ->map(static fn(Trigger $trigger): string => $triggers->label($trigger->type))
                     ->implode(', '),
                 'status' => ['html' => self::statusBadge($pipeline)],
                 'lastRun' => $pipeline->latestRun !== null

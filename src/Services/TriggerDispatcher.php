@@ -26,6 +26,7 @@ final class TriggerDispatcher
         private readonly Pipelines $pipelines,
         private readonly LoopGuard $guard,
         private readonly EntryTriggerFilter $filter,
+        private readonly Triggers $triggers,
     ) {}
 
     public function forEntrySaved(Entry $entry): void
@@ -73,6 +74,32 @@ final class TriggerDispatcher
         }
     }
 
+    /**
+     * Fires enabled pipelines using a registered custom trigger when the trigger matches.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function fire(string $type, array $payload = [], ?int $entryId = null, ?int $siteId = null): int
+    {
+        $customTrigger = $this->triggers->make($type);
+
+        if (Chain::fromContext() !== null) {
+            return 0;
+        }
+
+        return $this->pipelines
+            ->enabledFor($type)
+            ->filter(static fn(Trigger $trigger): bool => $customTrigger->matches($trigger->settings ?? [], $payload))
+            ->map(fn(Trigger $trigger): ?Run => $this->dispatch(
+                $trigger,
+                entryId: $entryId,
+                siteId: $siteId,
+                triggerData: $payload,
+            ))
+            ->filter()
+            ->count();
+    }
+
     /** @param array<string, mixed> $triggerData */
     public function dispatch(
         Trigger $trigger,
@@ -116,7 +143,7 @@ final class TriggerDispatcher
     {
         $byType = $this->pipelines
             ->enabledFor($types)
-            ->groupBy(static fn(Trigger $trigger): string => $trigger->type->value);
+            ->groupBy(static fn(Trigger $trigger): string => $trigger->typeValue());
 
         foreach ($types as $type) {
             foreach ($byType->get($type->value, []) as $trigger) {

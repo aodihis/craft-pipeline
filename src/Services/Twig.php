@@ -44,9 +44,12 @@ final class Twig
             }
         };
 
-        $this->render("{{ _pipeline_capture.store(({$expression})) }}", $context->withVariables([
-            '_pipeline_capture' => $capture,
-        ]));
+        Template::renderSandboxedString(
+            "{{ _pipeline_capture.store(({$expression})) }}",
+            [...$context->templateVariables(), '_pipeline_capture' => $capture],
+            TemplateMode::Site,
+            escapeHtml: false,
+        );
 
         return $capture->value;
     }

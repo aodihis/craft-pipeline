@@ -1,4 +1,5 @@
 import type {
+  CustomTriggerDefinition,
   Field,
   FieldKind,
   ScheduleFrequency,
@@ -284,10 +285,41 @@ export function groupTone(group: string): string {
 }
 
 /**
- * Returns the display details of a trigger type.
+ * Returns the display details of a built-in or custom trigger type.
  */
-export function describeTrigger(type: TriggerType): TriggerDefinition {
-  return triggers.find((trigger) => trigger.value === type) ?? triggers[0];
+export function describeTrigger(
+  type: TriggerType,
+  customTriggers: CustomTriggerDefinition[] = [],
+): TriggerDefinition {
+  const builtIn = triggers.find((trigger) => trigger.value === type);
+
+  if (builtIn) {
+    return builtIn;
+  }
+
+  const custom = customTriggers.find((trigger) => trigger.type === type);
+
+  if (custom) {
+    return {
+      value: custom.type,
+      label: custom.label,
+      icon: custom.icon || "bolt",
+      about: custom.about,
+    };
+  }
+
+  return {
+    value: type,
+    label: type,
+    icon: "bolt",
+  };
+}
+
+/**
+ * Returns whether a trigger type is one of the plugin's built-in triggers.
+ */
+export function isBuiltInTrigger(type: TriggerType): boolean {
+  return triggers.some((trigger) => trigger.value === type);
 }
 
 /**

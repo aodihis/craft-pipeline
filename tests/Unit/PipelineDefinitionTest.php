@@ -137,3 +137,36 @@ it('accepts sequential non-nested loop pairs', function (): void {
 
     expect($definition->steps)->toHaveCount(4);
 });
+
+it('accepts allowed custom trigger types and derives safe default handles', function (): void {
+    $definition = PipelineDefinition::fromArray([
+        'name' => 'Order flow',
+        'triggers' => [
+            ['type' => 'orderCompleted', 'settings' => ['currency' => 'USD']],
+            ['type' => 'orderCompleted', 'settings' => ['currency' => 'EUR']],
+        ],
+        'steps' => [],
+    ], allowedTriggerTypes: ['orderCompleted']);
+
+    expect($definition->triggers)->toBe([
+        [
+            'id' => null,
+            'handle' => 'order_completed',
+            'type' => 'orderCompleted',
+            'settings' => ['currency' => 'USD'],
+        ],
+        [
+            'id' => null,
+            'handle' => 'order_completed_2',
+            'type' => 'orderCompleted',
+            'settings' => ['currency' => 'EUR'],
+        ],
+    ]);
+
+    expect(aodihis\craftpipeline\Data\NodeDefinition::handleFor('acme.order-paid'))
+        ->toBe('acme_order_paid')
+        ->and(aodihis\craftpipeline\Data\NodeDefinition::handleFor('123hook'))
+        ->toBe('trigger_123hook')
+        ->and(aodihis\craftpipeline\Data\NodeDefinition::handleFor('loop'))
+        ->toBe('loop_trigger');
+});

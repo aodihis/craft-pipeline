@@ -127,7 +127,8 @@ Your `run(RunContext $context, array $settings): array` method receives the curr
 
 - `$context->entry`: the triggering Craft `Entry` (or `null`)
 - `$context->entryId`: the triggering entry ID (or `null`)
-- `$context->trigger`: `TriggerType` enum
+- `$context->trigger`: `TriggerType` enum for built-in triggers, or a `string` type for custom triggers (use `$context->triggerType()` to always get a string)
+- `$context->triggerData`: hydrated trigger payload array (such as `changedFields`, `asset`, or custom trigger keys)
 - `$context->triggeredAt`: `DateTimeInterface` (or `null`)
 - `$context->dryRun`: `true` during a [Dry Run](../pipelines/dry-run.md). **Always check this before performing external writes, HTTP calls, or emails.**
 - `$context->outputs()`: array of earlier steps' outputs keyed by handle

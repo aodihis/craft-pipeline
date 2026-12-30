@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Data;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -32,6 +33,24 @@ abstract readonly class NodeDefinition
         if (in_array(strtolower($handle), self::RESERVED_HANDLES, strict: true)) {
             throw new InvalidArgumentException("Reserved {$kind} handle: {$handle}.");
         }
+    }
+
+    public static function handleFor(string $type): string
+    {
+        $snake = Str::snake($type);
+        $clean = trim((string) preg_replace('/[^A-Za-z0-9_]+/', replacement: '_', subject: $snake), characters: '_');
+
+        if ($clean === '' || preg_match('/^[0-9]/', $clean) === 1) {
+            return 'trigger' . ($clean !== '' ? '_' . $clean : '');
+        }
+
+        $lower = strtolower($clean);
+
+        if (in_array($lower, self::RESERVED_HANDLES, strict: true)) {
+            return $lower . '_trigger';
+        }
+
+        return $lower;
     }
 
     /** @param list<string> $used */

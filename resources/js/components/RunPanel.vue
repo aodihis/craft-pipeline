@@ -2,16 +2,22 @@
 import { computed, ref } from "vue";
 import { describeTrigger } from "../editor/catalog";
 import { csrfHeaders } from "../editor/utils";
-import type { DryRunResult, Option, Trigger } from "../editor/types";
+import type { CustomTriggerDefinition, DryRunResult, Option, Trigger } from "../editor/types";
 
-const props = defineProps<{
-  mode: "dry" | "live" | null;
-  runUrl: string | null;
-  dryRunUrl: string | null;
-  triggers: Trigger[];
-  sites: Option[];
-  hasAgentStep: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    mode: "dry" | "live" | null;
+    runUrl: string | null;
+    dryRunUrl: string | null;
+    triggers: Trigger[];
+    sites: Option[];
+    hasAgentStep: boolean;
+    customTriggers?: CustomTriggerDefinition[];
+  }>(),
+  {
+    customTriggers: () => [],
+  },
+);
 
 const dryRunEntryId = ref("");
 const dryRunTriggerHandle = ref("");
@@ -211,7 +217,7 @@ async function runNow(): Promise<void> {
         <select v-model="dryRunTriggerHandle" class="native-input dry-run-trigger">
           <option value="">Default ({{ triggers[0].handle }})</option>
           <option v-for="trigger in triggers" :key="trigger.id" :value="trigger.handle">
-            {{ describeTrigger(trigger.type).label }} ({{ trigger.handle }})
+            {{ describeTrigger(trigger.type, customTriggers).label }} ({{ trigger.handle }})
           </option>
         </select>
       </label>

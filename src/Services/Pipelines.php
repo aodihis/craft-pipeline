@@ -14,6 +14,7 @@ use aodihis\craftpipeline\Models\Trigger;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +30,7 @@ final class Pipelines
     public function __construct(
         private readonly TriggerConflictGuard $conflicts,
         private readonly Steps $steps,
+        private readonly Triggers $triggers,
     ) {}
 
     /** @return Collection<int, Pipeline> */
@@ -62,12 +64,14 @@ final class Pipelines
     /**
      * Loads triggers of the given type(s) belonging to active, unpaused pipelines.
      *
-     * @param TriggerType|list<TriggerType> $type
+     * @param TriggerType|string|list<TriggerType|string> $type
      * @return Collection<int, Trigger>
      */
-    public function enabledFor(TriggerType|array $type): Collection
+    public function enabledFor(TriggerType|string|array $type): Collection
     {
-        $values = array_map(static fn(TriggerType $item): string => $item->value, is_array($type) ? $type : [$type]);
+        $values = array_map(static fn(TriggerType|string $item): string => $item instanceof TriggerType
+            ? $item->value
+            : $item, Arr::wrap($type));
 
         return Trigger::query()
             ->whereIn('type', $values)
@@ -88,7 +92,11 @@ final class Pipelines
      */
     public function save(?Pipeline $pipeline, array|PipelineDefinition $data): Pipeline
     {
-        $definition = $data instanceof PipelineDefinition ? $data : PipelineDefinition::fromArray($data);
+        $definition = $data instanceof PipelineDefinition
+            ? $data
+            : PipelineDefinition::fromArray($data, $this->triggers->types(), $this->triggers->defaultHandle(...));
+
+        $this->triggers->validateAll($definition->triggers);
         $this->steps->validateAll($definition->steps);
         $conflict = $this->conflicts->findConflict($definition, $pipeline?->id);
 
@@ -144,7 +152,7 @@ final class Pipelines
         return $deleted;
     }
 
-    /** @param list<array{id: int|null, handle: string, type: TriggerType, settings: array<string, mixed>}> $triggers */
+    /** @param list<array{id: int|null, handle: string, type: TriggerType|string, settings: array<string, mixed>}> $triggers */
     private function syncTriggers(Pipeline $pipeline, array $triggers): void
     {
         $incomingIds = array_values(array_filter(array_column($triggers, 'id'), is_int(...)));
