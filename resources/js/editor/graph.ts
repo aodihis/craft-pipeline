@@ -594,15 +594,27 @@ export function fieldHelpText(field: Field): string | undefined {
     return field.help;
   }
 
-  return field.plain
-    ? undefined
-    : "Supports Twig, e.g. {{ entry_saved.data.entry.title }} or {{ manual.type }}.";
+  if (
+    field.plain ||
+    field.type === "checkbox" ||
+    field.type === "number" ||
+    field.type === "select" ||
+    field.options
+  ) {
+    return undefined;
+  }
+
+  return "Supports Twig, e.g. {{ entry_saved.data.entry.title }} or {{ manual.type }}.";
 }
 
 /**
  * Returns whether a required step field is missing or invalid.
  */
 export function isFieldMissing(step: Step, field: Field): boolean {
+  if (field.type === "checkbox") {
+    return false;
+  }
+
   if (
     step.type === "loopStart" &&
     field.key === "maxIterations" &&

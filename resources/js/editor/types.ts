@@ -177,6 +177,7 @@ export interface Step {
 export interface Field {
   key: string;
   label: string;
+  type?: "text" | "textarea" | "number" | "select" | "checkbox";
   plain?: boolean;
   optional?: boolean;
   editor?: "expression" | "template";

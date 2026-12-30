@@ -30,6 +30,8 @@ abstract class CustomStep extends BaseStep
      * @return list<array{
      *     key: string,
      *     label: string,
+     *     type?: 'text'|'textarea'|'number'|'select'|'checkbox',
+     *     options?: list<array{value: string, label: string}>,
      *     optional?: bool,
      *     plain?: bool,
      *     editor?: 'expression'|'template',
@@ -39,6 +41,16 @@ abstract class CustomStep extends BaseStep
     public static function fields(): array
     {
         return [];
+    }
+
+    /**
+     * Validates a step's settings before saving a pipeline. Return an error message to reject, or null when valid.
+     *
+     * @param array<string, mixed> $settings
+     */
+    public static function validateSettings(array $settings): ?string
+    {
+        return null;
     }
 
     /**

@@ -495,23 +495,37 @@ final class NodeSchemas
         ],
     ];
 
+    /** @var array<string, array<string, array<string, mixed>>> */
+    private const array TRIGGER_SETTINGS_MAP = [
+        'entryCreated' => self::ENTRY_TRIGGER_SETTINGS,
+        'entrySaved' => self::ENTRY_SAVED_TRIGGER_SETTINGS,
+        'entryRemoved' => self::ENTRY_TRIGGER_SETTINGS,
+        'assetSaved' => self::ASSET_TRIGGER_SETTINGS,
+        'schedule' => self::SCHEDULE_TRIGGER_SETTINGS,
+    ];
+
+    /** @var array<string, list<string>> */
+    private const array TRIGGER_OUTPUTS_MAP = [
+        'entryCreated' => ['entry'],
+        'entrySaved' => ['entry', 'changedFields'],
+        'entryRemoved' => ['entry'],
+        'assetSaved' => ['asset'],
+        'schedule' => [],
+        'manual' => ['entry'],
+    ];
+
+    /** @var array<string, string> */
+    private const array CUSTOM_FIELD_TYPES = [
+        'checkbox' => 'boolean',
+        'number' => 'number',
+    ];
+
     /** @return array{settings: array<string, mixed>|object, outputs: list<string>} */
     public static function trigger(TriggerType $type): array
     {
         return [
-            'settings' => match ($type) {
-                TriggerType::EntryCreated, TriggerType::EntryRemoved => self::ENTRY_TRIGGER_SETTINGS,
-                TriggerType::EntrySaved => self::ENTRY_SAVED_TRIGGER_SETTINGS,
-                TriggerType::AssetSaved => self::ASSET_TRIGGER_SETTINGS,
-                TriggerType::Schedule => self::SCHEDULE_TRIGGER_SETTINGS,
-                TriggerType::Manual => (object) [],
-            },
-            'outputs' => match ($type) {
-                TriggerType::Schedule => [],
-                TriggerType::EntrySaved => ['entry', 'changedFields'],
-                TriggerType::AssetSaved => ['asset'],
-                default => ['entry'],
-            },
+            'settings' => self::TRIGGER_SETTINGS_MAP[$type->value] ?? (object) [],
+            'outputs' => self::TRIGGER_OUTPUTS_MAP[$type->value],
         ];
     }
 
@@ -520,6 +534,8 @@ final class NodeSchemas
      *     fields: list<array{
      *         key: string,
      *         label: string,
+     *         type?: 'text'|'textarea'|'number'|'select'|'checkbox',
+     *         options?: list<array{value: string, label: string}>,
      *         optional?: bool,
      *         plain?: bool,
      *         editor?: 'expression'|'template',
@@ -535,7 +551,7 @@ final class NodeSchemas
             $step = self::BUILT_IN_STEPS[$type];
             $settings = $step['settings'];
 
-            if ($type !== 'loopEnd' && $type !== 'continueIf') {
+            if (!in_array($type, ['loopEnd', 'continueIf'], strict: true)) {
                 $settings['runIf'] = self::RUN_IF_SETTING;
             }
 
@@ -569,33 +585,67 @@ final class NodeSchemas
      *     fields: list<array{
      *         key: string,
      *         label: string,
+     *         type?: 'text'|'textarea'|'number'|'select'|'checkbox',
+     *         options?: list<array{value: string, label: string}>,
      *         optional?: bool,
      *         plain?: bool,
      *         editor?: 'expression'|'template',
      *         help?: string,
      *     }>,
      * }|null $customDefinition
-     * @return array<string, array<string, mixed>>|object
+     * @return array<string, array<string, mixed>>
      */
     private static function customStepSettings(?array $customDefinition): array
     {
-        if ($customDefinition === null || $customDefinition['fields'] === []) {
-            return [];
-        }
-
         $settings = [];
 
-        foreach ($customDefinition['fields'] as $field) {
-            $help = trim((string) ($field['help'] ?? ''));
-            $suffix = $field['plain'] ?? false ? ' (plain text, no Twig).' : ' (Twig supported).';
-
-            $settings[$field['key']] = [
-                'type' => 'string',
-                'required' => !($field['optional'] ?? false),
-                'description' => $field['label'] . ($help !== '' ? ": {$help}" : '') . $suffix,
-            ];
+        foreach ($customDefinition['fields'] ?? [] as $field) {
+            $settings[$field['key']] = self::customFieldSchema($field);
         }
 
         return $settings;
+    }
+
+    /**
+     * @param array{
+     *     key: string,
+     *     label: string,
+     *     type?: 'text'|'textarea'|'number'|'select'|'checkbox',
+     *     options?: list<array{value: string, label: string}>,
+     *     optional?: bool,
+     *     plain?: bool,
+     *     editor?: 'expression'|'template',
+     *     help?: string,
+     * } $field
+     * @return array<string, mixed>
+     */
+    private static function customFieldSchema(array $field): array
+    {
+        $defaults = [
+            'type' => 'text',
+            'optional' => false,
+            'plain' => false,
+            'help' => '',
+            'options' => [],
+        ];
+
+        $normalized = array_merge($defaults, $field);
+        $fieldType = (string) $normalized['type'];
+        $help = trim((string) $normalized['help']);
+        $isPlain = (bool) $normalized['plain'] || in_array($fieldType, ['checkbox', 'number', 'select'], strict: true);
+        $description = $help !== '' ? "{$field['label']}: {$help}" : $field['label'];
+        $description .= $isPlain ? '' : ' (Twig supported).';
+
+        $entry = [
+            'type' => self::CUSTOM_FIELD_TYPES[$fieldType] ?? 'string',
+            'required' => $fieldType !== 'checkbox' && !$normalized['optional'],
+            'description' => $description,
+        ];
+
+        if ($normalized['options'] !== []) {
+            $entry['enum'] = array_values(array_column($normalized['options'], 'value'));
+        }
+
+        return $entry;
     }
 }

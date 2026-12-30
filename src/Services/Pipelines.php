@@ -28,6 +28,7 @@ final class Pipelines
 
     public function __construct(
         private readonly TriggerConflictGuard $conflicts,
+        private readonly Steps $steps,
     ) {}
 
     /** @return Collection<int, Pipeline> */
@@ -88,6 +89,7 @@ final class Pipelines
     public function save(?Pipeline $pipeline, array|PipelineDefinition $data): Pipeline
     {
         $definition = $data instanceof PipelineDefinition ? $data : PipelineDefinition::fromArray($data);
+        $this->steps->validateAll($definition->steps);
         $conflict = $this->conflicts->findConflict($definition, $pipeline?->id);
 
         if ($conflict !== null) {

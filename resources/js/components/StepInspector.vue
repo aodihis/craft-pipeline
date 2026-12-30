@@ -78,6 +78,23 @@ function isCreateEntryTitleMissing(step: Step): boolean {
 
   return type !== null && type.hasTitleField !== false && !hasSettingValue(step, "title");
 }
+
+/**
+ * Updates a numeric custom step field setting, storing a number when valid.
+ */
+function setNumberSetting(key: string, raw: string): void {
+  const trimmed = raw.trim();
+
+  if (trimmed === "") {
+    delete props.step.settings[key];
+
+    return;
+  }
+
+  const parsed = Number(trimmed);
+
+  props.step.settings[key] = Number.isFinite(parsed) ? parsed : raw;
+}
 </script>
 
 <template>
@@ -359,22 +376,49 @@ function isCreateEntryTitleMissing(step: Step): boolean {
     class="setting"
     :class="{ 'is-missing': isFieldMissing(step, field) }"
   >
-    <craft-field :label="field.label" :required="!field.optional" :help-text="fieldHelpText(field)">
+    <craft-field
+      :label="field.label"
+      :required="!field.optional && field.type !== 'checkbox'"
+      :help-text="fieldHelpText(field)"
+    >
+      <craft-switch
+        v-if="field.type === 'checkbox'"
+        slot="input"
+        :checked="step.settings[field.key] === true"
+        @change="step.settings[field.key] = ($event.target as HTMLInputElement).checked"
+      />
       <select
-        v-if="field.options"
+        v-else-if="field.options || field.type === 'select'"
         slot="input"
         class="native"
-        :value="stringSetting(step, field.key) || field.options[0]?.value || ''"
+        :value="
+          stringSetting(step, field.key) ||
+          (field.optional ? (field.options?.[0]?.value ?? '') : '')
+        "
         @change="step.settings[field.key] = ($event.target as HTMLSelectElement).value"
       >
-        <option v-for="option in field.options" :key="option.value" :value="option.value">
+        <option
+          v-if="!field.optional && !(field.options ?? []).some((option) => option.value === '')"
+          value=""
+        >
+          —
+        </option>
+        <option v-for="option in field.options ?? []" :key="option.value" :value="option.value">
           {{ option.label }}
         </option>
       </select>
-      <craft-textarea
-        v-else-if="field.editor"
+      <input
+        v-else-if="field.type === 'number'"
         slot="input"
-        monospace
+        type="number"
+        class="native-input"
+        :value="stringSetting(step, field.key)"
+        @input="setNumberSetting(field.key, ($event.target as HTMLInputElement).value)"
+      />
+      <craft-textarea
+        v-else-if="field.editor || field.type === 'textarea'"
+        slot="input"
+        :monospace="Boolean(field.editor)"
         :rows="3"
         :value.prop="stringSetting(step, field.key)"
         @input="step.settings[field.key] = ($event.target as HTMLTextAreaElement).value"
@@ -519,9 +563,18 @@ function isCreateEntryTitleMissing(step: Step): boolean {
 }
 
 .setting.is-missing craft-input,
-.setting.is-missing craft-textarea {
+.setting.is-missing craft-textarea,
+.setting.is-missing .native,
+.setting.is-missing .native-input {
   border-radius: var(--c-radius-md);
   outline: 1.5px solid var(--c-color-warning-fill-loud);
+}
+
+.native-input {
+  padding: 0.4rem 0.5rem;
+  background-color: var(--c-surface-raised);
+  border: 1px solid var(--c-color-neutral-border-normal);
+  border-radius: 6px;
 }
 
 .setting-actions {

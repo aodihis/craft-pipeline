@@ -34,6 +34,7 @@ import {
   findInvalidLoopIndices,
   handleError as validateHandle,
   hasSettingValue,
+  isFieldMissing,
   isLoopStep,
   matchingLoopPartnerIndex,
   schemaPropertyPaths,
@@ -324,9 +325,7 @@ const statuses = computed(() =>
       return entryType.hasTitleField !== false && !hasSettingValue(step, "title") ? "setup" : "ok";
     }
 
-    return fieldsFor(step).some((field) => !field.optional && !hasSettingValue(step, field.key))
-      ? "setup"
-      : "ok";
+    return fieldsFor(step).some((field) => isFieldMissing(step, field)) ? "setup" : "ok";
   }),
 );
 
