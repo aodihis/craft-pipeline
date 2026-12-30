@@ -85,7 +85,7 @@ final class FieldValueCast
     /**
      * @return list<mixed>
      */
-    private static function unpackList(mixed $value): array
+    public static function unpackList(mixed $value): array
     {
         if (is_array($value)) {
             return array_values($value);

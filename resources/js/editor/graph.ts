@@ -1,4 +1,10 @@
-import { isBuiltInTrigger, isEntryTrigger, reservedHandles, weekdays } from "./catalog";
+import {
+  isBuiltInTrigger,
+  isEntryTrigger,
+  isUserTrigger,
+  reservedHandles,
+  weekdays,
+} from "./catalog";
 import { findOptionByRef } from "./utils";
 import type {
   AiConfigOptions,
@@ -29,6 +35,10 @@ export function defaultTriggerHandle(
       return "entry_removed";
     case "assetSaved":
       return "asset_saved";
+    case "userCreated":
+      return "user_created";
+    case "userSaved":
+      return "user_saved";
     case "schedule":
       return "schedule";
     case "manual":
@@ -109,6 +119,7 @@ export function normalizeTriggerSettings(
     entryTypes: numberArray(settings?.entryTypes),
     sites: numberArray(settings?.sites),
     volumes: numberArray(settings?.volumes),
+    groups: numberArray(settings?.groups),
     changedFields: stringArray(settings?.changedFields),
     frequency: typeof settings?.frequency === "string" ? settings.frequency : "once",
     runAt: typeof settings?.runAt === "string" ? settings.runAt : "",
@@ -210,6 +221,7 @@ export function triggerSummary(
     entryTypes: EntryTypeOption[];
     sites: Option[];
     volumes: Option[];
+    userGroups?: Option[];
   },
   customTriggers: CustomTriggerDefinition[] = [],
 ): string {
@@ -221,6 +233,16 @@ export function triggerSummary(
     return trigger.settings.volumes.length > 0
       ? selectedNames(trigger.settings.volumes, options.volumes)
       : "All volumes";
+  }
+
+  if (trigger.type === "userCreated") {
+    return "All users";
+  }
+
+  if (trigger.type === "userSaved") {
+    return trigger.settings.groups.length > 0
+      ? selectedNames(trigger.settings.groups, options.userGroups ?? [])
+      : "All users";
   }
 
   if (isEntryTrigger(trigger.type)) {
@@ -316,7 +338,7 @@ export function triggerStatus(
     return "error";
   }
 
-  if (trigger.type === "manual" || trigger.type === "assetSaved") {
+  if (trigger.type === "manual" || trigger.type === "assetSaved" || isUserTrigger(trigger.type)) {
     return "ok";
   }
 
@@ -397,6 +419,24 @@ export function serializeTriggerSettings(
     return {
       volumes: [...trigger.settings.volumes],
     };
+  }
+
+  if (trigger.type === "userCreated") {
+    return {};
+  }
+
+  if (trigger.type === "userSaved") {
+    const payload: Record<string, unknown> = {};
+
+    if (trigger.settings.groups.length > 0) {
+      payload.groups = [...trigger.settings.groups];
+    }
+
+    if (trigger.settings.changedFields.length > 0) {
+      payload.changedFields = [...trigger.settings.changedFields];
+    }
+
+    return payload;
   }
 
   if (trigger.type === "schedule") {
@@ -791,6 +831,93 @@ export function isFindEntriesLimitMissing(step: Step): boolean {
   const limit = Number(step.settings.limit);
 
   return !Number.isInteger(limit) || limit <= 0;
+}
+
+/**
+ * Returns whether a Find users step has a missing or out-of-range limit.
+ */
+export function isFindUsersLimitMissing(step: Step): boolean {
+  const limit = Number(step.settings.limit);
+
+  return !Number.isInteger(limit) || limit < 1 || limit > 1000;
+}
+
+/**
+ * Formats the admin filter summary for a Find users step.
+ */
+export function findUsersAdminSummary(step: Step): string {
+  if (step.settings.admin === true) {
+    return "Admins only";
+  }
+
+  if (step.settings.admin === false) {
+    return "Non-admins only";
+  }
+
+  return "Any";
+}
+
+/**
+ * Formats which profile name fields are configured on an Update user step.
+ */
+export function updateUserNamesSummary(step: Step): string {
+  const parts: string[] = [];
+
+  if (stringSetting(step, "fullName").trim() !== "") {
+    parts.push("Full name");
+  }
+
+  if (stringSetting(step, "firstName").trim() !== "") {
+    parts.push("First name");
+  }
+
+  if (stringSetting(step, "lastName").trim() !== "") {
+    parts.push("Last name");
+  }
+
+  return parts.length > 0 ? parts.join(", ") : "Keep current";
+}
+
+/**
+ * Formats the user group replacement summary for an Update user step.
+ */
+export function updateUserGroupsSummary(step: Step, userGroups: Option[]): string {
+  const raw = step.settings.groups;
+
+  if (!Object.hasOwn(step.settings, "groups") || raw === null || raw === "") {
+    return "Keep current";
+  }
+
+  if (Array.isArray(raw)) {
+    if (raw.length === 0) {
+      return "Remove all groups";
+    }
+
+    return raw.map((item) => findOptionByRef(userGroups, item)?.name ?? String(item)).join(", ");
+  }
+
+  return String(raw);
+}
+
+/**
+ * Formats the account status action summary for an Update user step.
+ */
+export function updateUserStatusSummary(step: Step): string {
+  const raw = stringSetting(step, "status").trim();
+
+  if (raw === "") {
+    return "Keep current";
+  }
+
+  const labels: Record<string, string> = {
+    activate: "Activate",
+    deactivate: "Deactivate",
+    suspend: "Suspend",
+    unsuspend: "Unsuspend",
+    unlock: "Unlock",
+  };
+
+  return labels[raw] ?? raw;
 }
 
 /**

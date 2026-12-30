@@ -22,6 +22,7 @@
 - [Overview](steps/overview.md)
 - [Flow Control](steps/flow-control.md)
 - [Entries](steps/entries.md)
+- [Users](steps/users.md)
 - [AI Steps](steps/ai.md)
 - [Data & Messaging](steps/data-and-messaging.md)
 

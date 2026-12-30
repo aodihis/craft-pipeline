@@ -9,14 +9,15 @@ use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Trigger;
 
 /**
- * Normalized entry trigger filters used to detect pipeline trigger overlap.
+ * Normalized entry and user trigger filters used to detect pipeline trigger overlap.
  */
 final readonly class EntryTriggerScope
 {
-    private const array ENTRY_TRIGGERS = [
+    private const array TRACKED_TRIGGERS = [
         TriggerType::EntryCreated,
         TriggerType::EntrySaved,
         TriggerType::EntryRemoved,
+        TriggerType::UserSaved,
     ];
 
     /**
@@ -88,36 +89,24 @@ final readonly class EntryTriggerScope
     /** @param array<string, mixed> $settings */
     private static function make(int $index, TriggerType|string $type, array $settings): ?self
     {
-        if (!$type instanceof TriggerType || !in_array($type, self::ENTRY_TRIGGERS, strict: true)) {
+        if (!$type instanceof TriggerType || !in_array($type, self::TRACKED_TRIGGERS, strict: true)) {
             return null;
         }
+
+        $scope = $type === TriggerType::UserSaved ? [] : $settings;
 
         return new self(
             index: $index,
             type: $type,
-            sections: self::intList($settings['sections'] ?? null),
-            entryTypes: self::intList($settings['entryTypes'] ?? null),
-            sites: self::intList($settings['sites'] ?? null),
+            sections: self::intList($scope['sections'] ?? null),
+            entryTypes: self::intList($scope['entryTypes'] ?? null),
+            sites: self::intList($scope['sites'] ?? null),
         );
     }
 
     /** @return list<int> */
     private static function intList(mixed $value): array
     {
-        if (!is_array($value)) {
-            return [];
-        }
-
-        $ids = [];
-
-        foreach ($value as $item) {
-            $id = FieldValueCast::positiveInt($item);
-
-            if ($id !== null) {
-                $ids[$id] = $id;
-            }
-        }
-
-        return array_values($ids);
+        return is_array($value) ? array_values(array_unique(FieldValueCast::toIds($value))) : [];
     }
 }

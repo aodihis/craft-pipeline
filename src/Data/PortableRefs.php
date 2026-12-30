@@ -14,11 +14,14 @@ final class PortableRefs
 {
     private const array ENTRY_STEPS = ['findEntries', 'createEntry', 'updateEntry'];
 
+    private const array USER_STEPS = ['findUsers', 'updateUser'];
+
     private const array TRIGGER_RULES = [
         'sections' => ['list', 'section'],
         'entryTypes' => ['list', 'entryType'],
         'sites' => ['list', 'site'],
         'volumes' => ['list', 'volume'],
+        'groups' => ['list', 'userGroup'],
     ];
 
     private const array ENTRY_RULES = [
@@ -26,6 +29,11 @@ final class PortableRefs
         'section' => ['single', 'section'],
         'entryTypes' => ['list', 'entryType'],
         'entryType' => ['single', 'entryType'],
+    ];
+
+    private const array USER_RULES = [
+        'groups' => ['list', 'userGroup'],
+        'group' => ['single', 'userGroup'],
     ];
 
     /**
@@ -66,6 +74,10 @@ final class PortableRefs
             return self::mapKeys($clean, ['volume' => ['single', 'volume']], CraftRefResolver::toHandle(...));
         }
 
+        if (in_array($type, self::USER_STEPS, strict: true)) {
+            return self::mapKeys($clean, self::USER_RULES, CraftRefResolver::toHandle(...));
+        }
+
         if (!in_array($type, self::ENTRY_STEPS, strict: true)) {
             return $clean;
         }
@@ -87,6 +99,10 @@ final class PortableRefs
                 string $kind,
                 mixed $value,
             ): string => CraftRefResolver::toVolumeHandle($value));
+        }
+
+        if (in_array($type, self::USER_STEPS, strict: true)) {
+            return self::mapKeys($settings, self::USER_RULES, CraftRefResolver::toId(...));
         }
 
         if (!in_array($type, self::ENTRY_STEPS, strict: true)) {

@@ -10,6 +10,8 @@ Every pipeline must have **at least one trigger**. You can add multiple triggers
 | **Entry saved** | Any save of a matching entry | Sections, entry types, sites, changed fields |
 | **Entry removed** | Entry deleted, or a save that disables the entry | Sections, entry types, sites |
 | **Asset saved** | Any save of a matching Craft asset | Volumes |
+| **User created** | First save of a new Craft user (`firstSave`) | None (see [User Triggers](#user-triggers)) |
+| **User saved** | Any save of a matching Craft user | User groups (Craft Pro+), changed fields |
 | **Schedule** | Laravel scheduler | One-off date & time, repeat interval, or cron expression |
 | **Manual** | "Run now" button or Entries index bulk action | Optional target entry |
 
@@ -59,6 +61,27 @@ Pipeline claims due schedules atomically so multiple scheduler processes never s
 ## Asset Saved
 
 **Asset saved** listens for Craft asset uploads and saves. Filter optionally by **Volumes** (leave on **All volumes** to match every volume). The saved Craft `Asset` is exposed as `{{ <trigger_handle>.data.asset }}` (for example `{{ asset_saved.data.asset.id }}`, `filename`, `title`, `alt`, `url`, `mimeType`), which pairs cleanly with multimodal **AI text** attachments and **Update asset** steps.
+
+## User Triggers
+
+**User created** and **User saved** listen to Craft user `ElementSaved` lifecycle events and expose a sanitized user object at `{{ <trigger_handle>.data.user.* }}` (excluding passwords, tokens, and login/lockout metadata).
+
+### User Created
+
+- Fires once when a new user is saved for the first time (`firstSave`).
+- Default handle: `user_created`.
+- **No user group filter:** Craft assigns default user groups *after* the initial `ElementSaved` event fires, so group membership is not yet attached when **User created** runs. If you need to filter by user group, use **User saved** instead.
+- **Outputs:** `{{ user_created.data.user.* }}` (profile fields, status flags, `groups`, timestamps, and custom user fields).
+
+### User Saved
+
+- Fires when a matching user is saved.
+- Default handle: `user_saved`.
+- **User groups** *(optional, Craft Pro+)*: restrict the trigger to users in one or more Craft user groups. Leave unselected to match all users. On Craft Solo and Team editions, user groups are unavailable.
+- **Changed fields** *(optional)*: comma-separated user attributes or custom field handles (for example `fullName, company`). When set, the pipeline only runs if at least one listed field changed on save. Sensitive security attributes (passwords, remember tokens, lockout/login counters) are automatically stripped and cannot be matched or recorded.
+- **Outputs:** `{{ user_saved.data.user.* }}` and `{{ user_saved.data.changedFields }}`.
+
+Like entry triggers, user triggers automatically ignore drafts, provisional drafts, revisions, multi-site propagation saves, bulk resaves (`resaving`), and saves triggered inside an active pipeline run (see [Loop Safety](../safety/loop-safety.md)).
 
 ## Manual
 

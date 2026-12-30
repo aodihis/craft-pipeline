@@ -7,9 +7,10 @@ namespace aodihis\craftpipeline\Data;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
+use aodihis\craftpipeline\Steps\UpdateUserStep;
 
 /**
- * Normalized entry-write step target used to detect pipeline trigger overlap.
+ * Normalized entry and user write-step target used to detect pipeline trigger overlap.
  */
 final readonly class EntryWriteScope
 {
@@ -34,6 +35,17 @@ final readonly class EntryWriteScope
 
         foreach ($steps as $index => $step) {
             $settings = $step['settings'] ?? [];
+
+            if ($step['type'] === UpdateUserStep::type()) {
+                $writes[] = new self(
+                    stepIndex: $index,
+                    handle: $step['handle'],
+                    triggerTypes: [TriggerType::UserSaved],
+                    target: new EntryStepTarget(sections: [], entryTypes: [], sites: []),
+                );
+
+                continue;
+            }
 
             if (!(bool) ($settings['publish'] ?? false)) {
                 continue;
@@ -83,7 +95,12 @@ final readonly class EntryWriteScope
 
         $target = EntryStepTarget::forUpdate($settings);
 
-        if (!self::inheritsOwnTriggers($target, $settings, $ownTriggers)) {
+        $entryTriggers = array_values(array_filter(
+            $ownTriggers,
+            static fn(EntryTriggerScope $trigger): bool => $trigger->type !== TriggerType::UserSaved,
+        ));
+
+        if (!self::inheritsOwnTriggers($target, $settings, $entryTriggers)) {
             return [new self($stepIndex, $handle, $triggerTypes, $target)];
         }
 
@@ -98,7 +115,7 @@ final readonly class EntryWriteScope
                     sites: $target->sites !== [] ? $target->sites : $trigger->sites,
                 ),
             ),
-            $ownTriggers,
+            $entryTriggers,
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Jobs;
 
+use aodihis\craftpipeline\Data\TargetLock;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Models\Settings;
@@ -64,6 +65,8 @@ final class RunPipeline extends Job
         $pipeline = $trigger?->pipeline;
 
         if ($trigger === null || $pipeline === null || !$pipeline->enabled || $pipeline->pausedAt !== null) {
+            TargetLock::release($run?->pipelineId, $this->triggerData);
+
             $run?->update([
                 'status' => RunStatus::Failed,
                 'error' => $pipeline->pausedReason ?? 'Pipeline is disabled or missing.',
@@ -79,6 +82,8 @@ final class RunPipeline extends Job
             $resumeFrom = Run::query()->find($this->resumeFromRunId);
 
             if ($resumeFrom?->pipelineId !== $trigger->pipelineId) {
+                TargetLock::release($run?->pipelineId, $this->triggerData);
+
                 $run?->update([
                     'status' => RunStatus::Failed,
                     'error' => 'Original run to resume from was not found.',
@@ -99,6 +104,8 @@ final class RunPipeline extends Job
         if ($this->runId === null) {
             return;
         }
+
+        TargetLock::release(Run::query()->find($this->runId)?->pipelineId, $this->triggerData);
 
         app(AlertNotifier::class)->markJobFailed($this->runId, $exception?->getMessage() ?? 'Pipeline job failed.');
     }

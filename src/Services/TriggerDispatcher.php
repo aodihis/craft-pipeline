@@ -6,6 +6,8 @@ namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\Chain;
 use aodihis\craftpipeline\Data\RunTriggerPayload;
+use aodihis\craftpipeline\Data\TargetLock;
+use aodihis\craftpipeline\Data\UserTriggerFilter;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Jobs\RunPipeline;
@@ -14,10 +16,11 @@ use aodihis\craftpipeline\Models\Trigger;
 use Carbon\CarbonInterface;
 use CraftCms\Cms\Asset\Elements\Asset;
 use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\User\Elements\User;
 use Illuminate\Container\Attributes\Scoped;
 
 /**
- * Matches entry events to triggers, checks loop guards and queues runs.
+ * Matches element events to triggers, checks loop guards and queues runs.
  */
 #[Scoped]
 final class TriggerDispatcher
@@ -35,13 +38,7 @@ final class TriggerDispatcher
             return;
         }
 
-        $types = [];
-
-        if ($entry->firstSave) {
-            $types[] = TriggerType::EntryCreated;
-        }
-
-        $types[] = TriggerType::EntrySaved;
+        $types = $entry->firstSave ? [TriggerType::EntryCreated, TriggerType::EntrySaved] : [TriggerType::EntrySaved];
 
         if ($this->filter->wasDisabled($entry)) {
             $types[] = TriggerType::EntryRemoved;
@@ -72,6 +69,14 @@ final class TriggerDispatcher
 
             $this->dispatch($trigger, siteId: $asset->siteId, triggerData: ['assetId' => $asset->id]);
         }
+    }
+
+    public function forUserSaved(User $user): void
+    {
+        array_map(
+            fn(array $item): ?Run => $this->dispatch($item['trigger'], triggerData: $item['payload']),
+            UserTriggerFilter::dispatchesFor($this->pipelines, $user),
+        );
     }
 
     /**
@@ -108,7 +113,7 @@ final class TriggerDispatcher
         ?int $siteId = null,
         array $triggerData = [],
     ): ?Run {
-        if (!$this->guard->allow($trigger, $entryId)) {
+        if (!$this->guard->allow($trigger, $entryId, TargetLock::fromPayload($triggerData))) {
             return null;
         }
 

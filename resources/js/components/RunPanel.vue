@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { describeTrigger } from "../editor/catalog";
+import { describeTrigger, isUserTrigger } from "../editor/catalog";
 import { csrfHeaders } from "../editor/utils";
 import type { CustomTriggerDefinition, DryRunResult, Option, Trigger } from "../editor/types";
 
@@ -20,6 +20,7 @@ const props = withDefaults(
 );
 
 const dryRunEntryId = ref("");
+const dryRunUserId = ref("");
 const dryRunTriggerHandle = ref("");
 const dryRunSiteId = ref("");
 const dryRunSkipAi = ref(false);
@@ -40,6 +41,32 @@ const manualTriggers = computed(() =>
 
 const hasManualTrigger = computed(() => manualTriggers.value.length > 0);
 
+const selectedDryRunTrigger = computed(() => {
+  if (dryRunTriggerHandle.value !== "") {
+    return (
+      props.triggers.find((trigger) => trigger.handle === dryRunTriggerHandle.value) ??
+      props.triggers[0]
+    );
+  }
+
+  return props.triggers[0];
+});
+
+const isUserDryRunTrigger = computed(
+  () =>
+    selectedDryRunTrigger.value !== undefined && isUserTrigger(selectedDryRunTrigger.value.type),
+);
+
+/**
+ * Parses an optional positive integer ID from a text or number input value.
+ */
+function parsePositiveId(raw: string): number | null {
+  const trimmed = String(raw).trim();
+  const parsed = trimmed !== "" ? Number(trimmed) : null;
+
+  return parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 /**
  * Runs the saved pipeline in dry-run mode and stores the result.
  */
@@ -52,14 +79,14 @@ async function runDryRun(): Promise<void> {
   dryRunError.value = null;
   dryRunResult.value = null;
 
-  const trimmed = String(dryRunEntryId.value).trim();
-  const parsed = trimmed !== "" ? Number(trimmed) : null;
-  const entryId = parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  const body: Record<string, unknown> = { entryId };
-  const siteParsed = Number(String(dryRunSiteId.value).trim());
+  const body: Record<string, unknown> = isUserDryRunTrigger.value
+    ? { userId: parsePositiveId(dryRunUserId.value) }
+    : { entryId: parsePositiveId(dryRunEntryId.value) };
 
-  if (Number.isInteger(siteParsed) && siteParsed > 0) {
-    body.siteId = siteParsed;
+  const siteId = parsePositiveId(dryRunSiteId.value);
+
+  if (siteId !== null) {
+    body.siteId = siteId;
   }
 
   if (
@@ -230,7 +257,17 @@ async function runNow(): Promise<void> {
           </option>
         </select>
       </label>
-      <label class="dry-run-entry">
+      <label v-if="isUserDryRunTrigger" class="dry-run-entry">
+        User ID (optional)
+        <input
+          v-model="dryRunUserId"
+          type="number"
+          min="1"
+          class="native-input dry-run-user-id"
+          placeholder="e.g. 1"
+        />
+      </label>
+      <label v-else class="dry-run-entry">
         Entry ID (optional)
         <input
           v-model="dryRunEntryId"

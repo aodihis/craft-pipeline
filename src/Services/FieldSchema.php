@@ -10,6 +10,8 @@ use CraftCms\Cms\Field\BaseOptionsField;
 use CraftCms\Cms\Field\Contracts\FieldInterface;
 use CraftCms\Cms\Field\Matrix;
 use CraftCms\Cms\Field\Table;
+use CraftCms\Cms\Support\Facades\Fields;
+use CraftCms\Cms\User\Elements\User;
 use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Support\Collection;
 use RuntimeException;
@@ -31,6 +33,29 @@ final class FieldSchema
             return [];
         }
 
+        return $this->describeFields($customFields, $depth);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function forUser(): array
+    {
+        try {
+            $customFields = Fields::getLayoutByType(User::class)->getCustomFields();
+        } catch (RuntimeException) {
+            return [];
+        }
+
+        return $this->describeFields($customFields, depth: 0);
+    }
+
+    /**
+     * @param list<FieldInterface> $customFields
+     * @return list<array<string, mixed>>
+     */
+    private function describeFields(array $customFields, int $depth): array
+    {
         return Collection::make($customFields)
             ->filter(static fn(FieldInterface $field): bool => (string) $field->handle !== '')
             ->map(fn(FieldInterface $field): array => $this->describe($field, $depth))

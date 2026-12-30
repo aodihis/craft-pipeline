@@ -109,6 +109,7 @@ describe("Edit page", () => {
     expect(wrapper.findAll(".menu .group").map((group) => group.text())).toEqual([
       "Logic",
       "Entries",
+      "Users",
       "AI",
       "Connect",
     ]);
@@ -2619,5 +2620,257 @@ describe("Edit page", () => {
     await wrapper.get(".inspector select.native").setValue("entrySaved");
     expect(triggerNodes[0].get(".about").text()).toBe("Select a section");
     expect(triggerNodes[0].get(".status").classes()).toContain("is-setup");
+  });
+
+  it("configures userCreated and userSaved triggers with groups, changedFields, and user Twig tokens", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation(() => undefined);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        saveUrl: "/admin/pipeline",
+        userGroups: [
+          { id: 1, name: "Editors", handle: "editors" },
+          { id: 2, name: "Members", handle: "members" },
+        ],
+        userFields: [{ handle: "company", name: "Company", type: "Plain Text", kind: "text" }],
+      },
+    });
+
+    await wrapper.get(".node.trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("userCreated");
+
+    expect(wrapper.get(".trigger .label").text()).toBe("User created");
+    expect(wrapper.get(".trigger .kind").text()).toBe("user_created");
+    expect(wrapper.get(".trigger .about").text()).toBe("All users");
+    expect(wrapper.get(".trigger .status").classes()).toContain("is-ok");
+    expect(wrapper.find(".inspector .changed-fields-input").exists()).toBe(false);
+
+    await wrapper.get(".inspector select.native").setValue("userSaved");
+    expect(wrapper.get(".trigger .label").text()).toBe("User saved");
+    expect(wrapper.get(".trigger .kind").text()).toBe("user_saved");
+    expect(wrapper.get(".trigger .about").text()).toBe("All users");
+
+    const groupCheckboxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await groupCheckboxes[1].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("Editors");
+
+    await groupCheckboxes[0].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("All users");
+
+    await groupCheckboxes[2].trigger("change");
+    expect(wrapper.get(".trigger .about").text()).toBe("Members");
+
+    const changedInput = wrapper.get(".inspector .changed-fields-input");
+    (changedInput.element as HTMLInputElement).value = "fullName, company";
+    await changedInput.trigger("input");
+
+    await addStep(wrapper, 0, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+
+    expect(tokens).toContain("{{ user_saved.data.user.fullName }}");
+    expect(tokens).toContain("{{ user_saved.data.user.email }}");
+    expect(tokens).toContain("{{ user_saved.data.user.company }}");
+    expect(tokens).toContain("{{ user_saved.data.changedFields }}");
+
+    await wrapper.get(".editor-input").setValue("{{ user_saved.data.user.fullName }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await wrapper.get(".add-trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("userCreated");
+
+    await enter(wrapper.get(".name"), "User sync");
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        name: "User sync",
+        triggers: [
+          expect.objectContaining({
+            handle: "user_saved",
+            type: "userSaved",
+            settings: { groups: [2], changedFields: ["fullName", "company"] },
+          }),
+          expect.objectContaining({
+            handle: "user_created",
+            type: "userCreated",
+            settings: {},
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("configures Find users and Update user steps, enforces user ID requirement, and renders summaries", async () => {
+    const post = vi.spyOn(router, "post").mockImplementation(() => undefined);
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        saveUrl: "/admin/pipeline",
+        userGroups: [
+          { id: 1, name: "Editors", handle: "editors" },
+          { id: 2, name: "Members", handle: "members" },
+        ],
+        userFields: [{ handle: "company", name: "Company", type: "Plain Text", kind: "text" }],
+      },
+    });
+
+    await addStep(wrapper, 0, "Find users");
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-setup");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Not set");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("All groups");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Any");
+
+    await wrapper.get(".configure-find-users").trigger("click");
+    await wrapper.get(".find-users-limit-input").setValue("15");
+    await wrapper.get(".find-users-status-select").setValue("active");
+    await wrapper.get(".find-users-admin-select").setValue("true");
+    await wrapper.findAll(".find-users-modal .picker-list input")[0].trigger("change");
+    await wrapper.get(".find-users-modal-apply").trigger("click");
+
+    expect(wrapper.get(".node:not(.trigger) .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("15");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Editors");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Admins only");
+
+    await addStep(wrapper, 1, "Update user");
+    expect(wrapper.findAll(".node:not(.trigger) .status")[1].classes()).toContain("is-setup");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Not set");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Keep current");
+
+    await wrapper.get(".node.trigger").trigger("click");
+    await wrapper.get(".inspector select.native").setValue("userCreated");
+
+    await wrapper.findAll(".node:not(.trigger)")[1].trigger("click");
+    expect(wrapper.findAll(".node:not(.trigger) .status")[1].classes()).toContain("is-ok");
+    expect(wrapper.get(".inspector .entry-summary").text()).toContain("Triggering user");
+
+    await wrapper.get(".configure-update-user").trigger("click");
+    await wrapper.get(".update-user-fullname-input").setValue("{{ user_created.data.user.name }}");
+    await wrapper.get(".update-user-status-select").setValue("unlock");
+    await wrapper.get(".update-user-groups-mode").setValue("clear");
+    await wrapper.get(".update-user-modal .tab-fields").trigger("click");
+    await wrapper.get(".update-user-modal .mapping-control .mapping-input").setValue("Craft Co");
+    await wrapper.get(".update-user-modal-apply").trigger("click");
+
+    const summaryText = wrapper.get(".inspector .entry-summary").text();
+    expect(summaryText).toContain("Full name");
+    expect(summaryText).toContain("Remove all groups");
+    expect(summaryText).toContain("Unlock");
+    expect(summaryText).toContain("company");
+
+    await addStep(wrapper, 2, "Transform");
+    await wrapper.get(".open-editor").trigger("click");
+    const tokens = wrapper.findAll(".editor-token").map((token) => token.text());
+    expect(tokens).toContain("{{ find_users.data.users }}");
+    expect(tokens).toContain("{{ find_users.data.ids }}");
+    expect(tokens).toContain("{{ find_users.data.count }}");
+    expect(tokens).toContain("{{ update_user.data.userId }}");
+    expect(tokens).toContain("{{ update_user.data.groups }}");
+    await wrapper.get(".editor-input").setValue("{{ update_user.data.userId }}");
+    await wrapper.get(".editor-apply").trigger("click");
+
+    await enter(wrapper.get(".name"), "User pipeline");
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/admin/pipeline",
+      expect.objectContaining({
+        name: "User pipeline",
+        steps: [
+          expect.objectContaining({
+            handle: "find_users",
+            type: "findUsers",
+            settings: { limit: 15, groups: [1], status: "active", admin: true },
+          }),
+          expect.objectContaining({
+            handle: "update_user",
+            type: "updateUser",
+            settings: {
+              fullName: "{{ user_created.data.user.name }}",
+              groups: [],
+              status: "unlock",
+              fields: { company: "Craft Co" },
+            },
+          }),
+          expect.objectContaining({
+            handle: "transform",
+            type: "transform",
+            settings: { value: "{{ update_user.data.userId }}" },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("shows User ID dry-run input for user triggers and posts userId to dryRunUrl", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: 20, status: "succeeded", dryRun: true, error: null, steps: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: 21, status: "succeeded", dryRun: true, error: null, steps: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 20,
+        dryRunUrl: "/admin/pipeline/20/dry-run",
+        pipeline: {
+          id: 20,
+          name: "User dry run",
+          enabled: true,
+          triggers: [
+            { id: 1, handle: "user_saved", type: "userSaved", settings: {} },
+            { id: 2, handle: "entry_saved", type: "entrySaved", settings: { sections: [1] } },
+          ],
+          steps: [],
+        },
+      },
+    });
+
+    await wrapper.get(".dry-run-toggle").trigger("click");
+    expect(wrapper.find(".dry-run-user-id").exists()).toBe(true);
+
+    await wrapper.get(".dry-run-user-id").setValue("7");
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/admin/pipeline/20/dry-run",
+      expect.objectContaining({
+        body: JSON.stringify({ userId: 7 }),
+      }),
+    );
+
+    await wrapper.get(".dry-run-trigger").setValue("entry_saved");
+    expect(wrapper.find(".dry-run-user-id").exists()).toBe(false);
+
+    await wrapper.get(".dry-run-trigger").setValue("user_saved");
+    await wrapper.get(".dry-run-user-id").setValue("");
+    await wrapper.get(".run-dry-run").trigger("click");
+    await flushPromises();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/admin/pipeline/20/dry-run",
+      expect.objectContaining({
+        body: JSON.stringify({ userId: null, triggerHandle: "user_saved" }),
+      }),
+    );
   });
 });

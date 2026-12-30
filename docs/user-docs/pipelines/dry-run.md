@@ -15,9 +15,11 @@ Dry run executes the pipeline synchronously against your configured steps and re
 | **Transform** | Renders the Twig template and returns `data`. |
 | **Find entries** | Queries entries normally and returns matching `entries`, `ids`, and `count`. |
 | **Create entry / Update entry** | Renders mapped fields and returns a preview payload **without** creating or saving entries or drafts. |
+| **Find users** | Queries Craft users normally and returns matching `users`, `ids`, and `count`. |
+| **Update user** | Validates the target user, group resolution, blocked fields, and admin protection, and returns a preview payload **without** modifying the user. |
 | **AI image** | Renders the prompt and target volume/folder/filename **without** calling the image model or saving an asset. |
 | **HTTP request** | Renders the method, URL, header names, and body **without** sending the request. |
 | **Send email** | Renders recipients, subject, and body **without** sending email. |
 | **AI text** | **Calls the configured AI model** by default so downstream steps receive realistic output (this consumes tokens). Check **Skip live AI calls** in the dry-run bar (or pass `aiMode: "skip"` via MCP) to preview rendered prompts and instructions without spending tokens. |
 
-> **Tip:** On pipelines with multiple triggers or multi-site Craft installs, you can select which **Trigger** and **Site** to test in the dry-run bar (and in **Run now** for manual triggers).
+> **Tip:** On pipelines with multiple triggers or multi-site Craft installs, you can select which **Trigger** and **Site** to test in the dry-run bar (and in **Run now** for manual triggers). When dry-running a **User created** or **User saved** trigger, you can also enter an optional **User ID** (or pass `--user=<id>` via CLI / `options.userId` via MCP).

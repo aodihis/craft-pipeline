@@ -15,6 +15,8 @@ Each step returns a structured output object that later steps can reference via 
 | **Entries** | [Find entries](entries.md#find-entries) | `entries`, `ids`, `count` |
 | **Entries** | [Create entry](entries.md#create-entry) | `entryId`, `draftId` |
 | **Entries** | [Update entry](entries.md#update-entry) | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` when updating multiple entries) |
+| **Users** | [Find users](users.md#find-users) | `users`, `ids`, `count` |
+| **Users** | [Update user](users.md#update-user) | `userId`, `username`, `email`, `fullName`, `status`, `groups` |
 | **AI** | [AI text](ai.md#ai-text) | `text` (plus `json` in JSON mode, or declared schema fields) |
 | **AI** | [AI image](ai.md#ai-image) | `assetId`, `filename`, `volume`, `folder`, `url` |
 | **Data & Messaging** | [HTTP request](data-and-messaging.md#http-request) | `status`, `body` |

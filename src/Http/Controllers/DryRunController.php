@@ -32,6 +32,7 @@ final class DryRunController
 
         $validated = $request->validate([
             'entryId' => ['nullable', 'integer', 'min:1'],
+            'userId' => ['nullable', 'integer', 'min:1'],
             'siteId' => ['nullable', 'integer', 'min:1'],
             'triggerId' => ['nullable', 'integer', 'min:1'],
             'triggerHandle' => ['nullable', 'string', 'max:255'],
@@ -48,7 +49,14 @@ final class DryRunController
         $siteId = FieldValueCast::positiveInt($validated['siteId'] ?? null);
         $trigger->setRelation('pipeline', $pipeline);
 
-        $run = $runner->dryRun($trigger, $entryId, $siteId, DryRunMode::fromInput($validated));
+        $run = $runner->dryRun(
+            $trigger,
+            $entryId,
+            $siteId,
+            DryRunMode::fromInput($validated),
+            TriggerSelector::dryRunPayload($validated),
+        );
+
         $run->load(['steps' => static fn($query) => $query->orderBy('position')->orderBy('id')]);
 
         return new JsonResponse([

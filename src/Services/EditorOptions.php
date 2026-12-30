@@ -7,17 +7,19 @@ namespace aodihis\craftpipeline\Services;
 use CraftCms\Cms\Asset\Data\Volume;
 use CraftCms\Cms\Asset\Volumes;
 use CraftCms\Cms\Cp\SelectOptions;
+use CraftCms\Cms\Edition;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Entry\EntryTypes;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Sections;
 use CraftCms\Cms\Site\Data\Site;
 use CraftCms\Cms\Site\Sites;
+use CraftCms\Cms\Support\Facades\UserGroups;
 use CraftCms\Cms\User\Elements\User;
 use Illuminate\Container\Attributes\Scoped;
 
 /**
- * Loads Craft sections, entry types, sites, volumes and authors for the pipeline editor.
+ * Loads Craft sections, entry types, sites, volumes, users and fields for the editor.
  */
 #[Scoped]
 final class EditorOptions
@@ -124,6 +126,40 @@ final class EditorOptions
         }
 
         return $authors;
+    }
+
+    /**
+     * @return list<array{id: int, name: string, handle: string}>
+     */
+    public function userGroups(): array
+    {
+        if (!Edition::isAtLeast(Edition::Pro)) {
+            return [];
+        }
+
+        $groups = [];
+
+        foreach (UserGroups::getAllGroups() as $group) {
+            if ($group->id === null) {
+                continue;
+            }
+
+            $groups[] = [
+                'id' => (int) $group->id,
+                'name' => (string) $group->name,
+                'handle' => (string) $group->handle,
+            ];
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function userFields(): array
+    {
+        return $this->fieldSchema->forUser();
     }
 
     /**

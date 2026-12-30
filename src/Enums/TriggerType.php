@@ -10,6 +10,8 @@ enum TriggerType: string
     case EntrySaved = 'entrySaved';
     case EntryRemoved = 'entryRemoved';
     case AssetSaved = 'assetSaved';
+    case UserCreated = 'userCreated';
+    case UserSaved = 'userSaved';
     case Schedule = 'schedule';
     case Manual = 'manual';
 
@@ -25,6 +27,8 @@ enum TriggerType: string
             self::EntrySaved => 'entry_saved',
             self::EntryRemoved => 'entry_removed',
             self::AssetSaved => 'asset_saved',
+            self::UserCreated => 'user_created',
+            self::UserSaved => 'user_saved',
             self::Schedule => 'schedule',
             self::Manual => 'manual',
         };
@@ -37,6 +41,8 @@ enum TriggerType: string
             self::EntrySaved => 'Entry saved',
             self::EntryRemoved => 'Entry removed',
             self::AssetSaved => 'Asset saved',
+            self::UserCreated => 'User created',
+            self::UserSaved => 'User saved',
             self::Schedule => 'Schedule',
             self::Manual => 'Manual',
         };

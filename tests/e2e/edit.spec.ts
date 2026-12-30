@@ -31,6 +31,11 @@ const baseEditProps = {
   ],
   sites: [{ id: 1, name: "Default", handle: "default" }],
   authors: [{ id: 5, name: "Ada Lovelace", handle: "ada" }],
+  userGroups: [
+    { id: 1, name: "Editors", handle: "editors" },
+    { id: 2, name: "Members", handle: "members" },
+  ],
+  userFields: [{ handle: "company", name: "Company", kind: "text", type: "Plain Text" }],
   envVars: [{ name: "$API_TOKEN", hint: "•••7890" }],
   ai: {
     defaultProvider: "openai",
@@ -184,4 +189,83 @@ test("configures AI text and HTTP request modals with live test-request schema i
   await expect(page.locator(".entry-summary")).toContainText(
     "{{ http_request.data.body.release.version }}",
   );
+});
+
+test("configures user trigger, Find users and Update user modals, and user dry-run input", async ({
+  page,
+}) => {
+  let dryRunPayload: Record<string, unknown> | null = null;
+
+  await page.route("**/admin/pipeline/5/dry-run", async (route) => {
+    dryRunPayload = route.request().postDataJSON() as Record<string, unknown>;
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: 50,
+        status: "succeeded",
+        dryRun: true,
+        error: null,
+        steps: [],
+      }),
+    });
+  });
+
+  await page.goto(
+    editUrl({
+      id: 5,
+      dryRunUrl: "/admin/pipeline/5/dry-run",
+      pipeline: {
+        id: 5,
+        name: "User onboarding",
+        enabled: true,
+        triggers: [{ id: 1, handle: "user_saved", type: "userSaved", settings: {} }],
+        steps: [],
+      },
+    }),
+  );
+
+  await page.locator(".trigger").click();
+  await page.locator('.inspector input[type="checkbox"]').nth(1).check();
+  await expect(page.locator(".trigger .about")).toHaveText("Editors");
+
+  await page.locator(".add").first().click();
+  await page.locator(".menu .option", { hasText: "Find users" }).click();
+  await page.locator(".configure-find-users").click();
+
+  await page.locator(".find-users-limit-input").fill("20");
+  await page.locator(".find-users-admin-select").selectOption("false");
+  await page.locator(".find-users-modal .picker-list input").first().check();
+  await page.locator(".find-users-modal .tab-filters").click();
+  await page.locator(".find-users-modal .filter-search-input").fill("ada");
+  await page.locator(".find-users-modal-apply").click();
+
+  await expect(page.locator(".node:not(.trigger) .status").first()).toHaveClass(/is-ok/);
+  await expect(page.locator(".entry-summary")).toContainText("Editors");
+  await expect(page.locator(".entry-summary")).toContainText("Non-admins only");
+
+  await page.locator(".add").nth(1).click();
+  await page.locator(".menu .option", { hasText: "Update user" }).click();
+  await page.locator(".configure-update-user").click();
+
+  await page.locator(".update-user-fullname-input").fill("{{ user_saved.data.user.fullName }}");
+  await page.locator(".update-user-status-select").selectOption("activate");
+  await page.locator(".update-user-groups-mode").selectOption("replace");
+  await page.locator(".update-user-modal .picker-list input").nth(1).check();
+  await page.locator(".update-user-modal .goto-fields").click();
+  await page.locator(".update-user-modal .mapping-control .mapping-input").fill("Acme Corp");
+  await page.locator(".update-user-modal-apply").click();
+
+  await expect(page.locator(".node:not(.trigger) .status").nth(1)).toHaveClass(/is-ok/);
+  await expect(page.locator(".entry-summary")).toContainText("Triggering user");
+  await expect(page.locator(".entry-summary")).toContainText("Members");
+  await expect(page.locator(".entry-summary")).toContainText("Activate");
+  await expect(page.locator(".entry-summary")).toContainText("company");
+
+  await page.locator(".dry-run-toggle").click();
+  await page.locator(".dry-run-user-id").fill("9");
+  await page.locator(".run-dry-run").click();
+  await expect(page.locator(".dry-run-summary")).toContainText("succeeded");
+  expect(dryRunPayload).toEqual({ userId: 9 });
 });

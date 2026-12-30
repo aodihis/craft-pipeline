@@ -42,6 +42,13 @@ Both are admin only by default, and plugin settings (`pipeline/settings`) are ad
 - Environment variable references in HTTP URLs are kept isolated from Twig evaluation (neither env→Twig nor Twig→env expansion occurs) and remain symbolic in dry-run outputs and error messages.
 - HTML emails (`html: true`) render with Twig HTML autoescaping enabled so interpolated untrusted values are escaped while template markup stays intact.
 
+## Users
+
+- **Allowlisted payload (`UserPayload`):** `data.user` (exposed by `userCreated`, `userSaved` and `findUsers`) serializes only an explicit allowlist of non-sensitive user attributes (`id`, `uid`, `username`, `email`, `name`, `fullName`, `firstName`, `lastName`, `status`, `active`, `pending`, `suspended`, `locked`, `admin`, `affiliatedSiteId`, `groups`, `dateCreated`, `dateUpdated`) plus JSON/Twig-safe custom user field values. Sensitive attributes (`password`, `newPassword`, `currentPassword`, `remember_token`, `unverifiedEmail`, `lastLoginAttemptIp`, `invalidLoginCount`, `lastInvalidLoginDate`, `invalidLoginWindowStart`, `lockoutDate`, `passwordResetRequired`, `lastPasswordChangeDate`, `verificationCode`, `verificationCodeIssuedDate`, and `User::HIDDEN_ATTRIBUTES`) are redacted and never included.
+- **Sensitive-attribute stripping in `userSaved` `changedFields`:** `UserChangedFields` strips all sensitive attributes before matching `changedFields` trigger filters or recording `changedFields` in `triggerData`, so password changes, tokens or login/lockout counters cannot trigger rules or leak into run logs.
+- **Privilege-escalation and admin-lockout guardrails (`updateUser`):** `UserUpdateSpec` blocks updates to credentials, identity, privileges and login/lockout attributes (`email`, `username`, `password`, `newPassword`, `currentPassword`, `remember_token`, `admin`, `permissions`, `unverifiedEmail`, `lastLoginAttemptIp`, `invalidLoginCount`, `lastInvalidLoginDate`, `invalidLoginWindowStart`, `lockoutDate`, `passwordResetRequired`, `lastPasswordChangeDate`, `lastLoginDate`, `verificationCode`, `verificationCodeIssuedDate`) in both top-level settings and `fields`, and refuses to `suspend` or `deactivate` admin users on both live runs and dry runs.
+- **Allowlisted user queries (`findUsers`):** `UserQueryCriteria` allows only standard user filter keys and non-Matrix custom user fields, rejecting arbitrary query methods (such as `can` or `where`) and Matrix fields.
+
 ## Secrets and logs
 
 - Provider keys stay in the site's `laravel/ai` config. The plugin doesn't store them.

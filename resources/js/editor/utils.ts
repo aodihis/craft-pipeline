@@ -54,6 +54,23 @@ export function resolveOptionId<T extends Option>(options: T[], value: unknown):
 }
 
 /**
+ * Resolves a list of stored numeric IDs or string handles into unique numeric option IDs.
+ */
+export function resolveOptionIds<T extends Option>(options: T[], values: unknown[]): number[] {
+  const ids: number[] = [];
+
+  for (const item of values) {
+    const id = resolveOptionId(options, item);
+
+    if (id !== null && !ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+
+  return ids;
+}
+
+/**
  * Formats a variable path as a raw Twig expression or wrapped template token.
  */
 export function formatToken(path: string, isExpression: boolean): string {

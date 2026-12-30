@@ -14,6 +14,8 @@ export const triggers: TriggerDefinition[] = [
   { value: "entrySaved", label: "Entry saved", icon: "bolt" },
   { value: "entryRemoved", label: "Entry removed", icon: "trash" },
   { value: "assetSaved", label: "Asset saved", icon: "image" },
+  { value: "userCreated", label: "User created", icon: "user-plus" },
+  { value: "userSaved", label: "User saved", icon: "user" },
   { value: "schedule", label: "Schedule", icon: "clock" },
   { value: "manual", label: "Manual", icon: "hand" },
 ];
@@ -102,6 +104,20 @@ export const stepTypes: StepType[] = [
     about: "Update asset title, alt text, or fields",
   },
   {
+    type: "findUsers",
+    label: "Find users",
+    icon: "users",
+    group: "Users",
+    about: "Look up users to use",
+  },
+  {
+    type: "updateUser",
+    label: "Update user",
+    icon: "user",
+    group: "Users",
+    about: "Update a user's profile, groups, or status",
+  },
+  {
     type: "agent",
     label: "AI text",
     icon: "robot",
@@ -131,7 +147,7 @@ export const stepTypes: StepType[] = [
   },
 ];
 
-export const groups = ["Logic", "Entries", "AI", "Connect"];
+export const groups = ["Logic", "Entries", "Users", "AI", "Connect"];
 
 export const outputsByType: Record<string, string[]> = {
   continueIf: ["passed"],
@@ -142,6 +158,8 @@ export const outputsByType: Record<string, string[]> = {
   updateEntry: ["entryId", "draftId"],
   deleteEntry: ["entryId", "hardDelete", "deleted"],
   updateAsset: ["assetId", "title", "alt", "filename", "url"],
+  findUsers: ["users", "ids", "count"],
+  updateUser: ["userId", "username", "email", "fullName", "status", "groups"],
   agent: ["text"],
   aiImage: ["assetId", "filename", "volume", "folder", "url"],
   httpRequest: ["status", "headers", "body"],
@@ -236,6 +254,8 @@ export const fieldsByType: Record<string, Field[]> = {
       help: "Optional Twig template for the asset alt text.",
     },
   ],
+  findUsers: [],
+  updateUser: [],
   agent: [],
   aiImage: [],
   httpRequest: [],
@@ -327,6 +347,13 @@ export function isBuiltInTrigger(type: TriggerType): boolean {
  */
 export function isEntryTrigger(type: TriggerType): boolean {
   return type === "entryCreated" || type === "entrySaved" || type === "entryRemoved";
+}
+
+/**
+ * Returns whether a trigger type listens to user events.
+ */
+export function isUserTrigger(type: TriggerType): boolean {
+  return type === "userCreated" || type === "userSaved";
 }
 
 /**

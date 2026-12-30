@@ -10,6 +10,7 @@ use aodihis\craftpipeline\Services\PipelinePortability;
 use aodihis\craftpipeline\Services\Pipelines;
 use CraftCms\Cms\Asset\Data\Volume;
 use CraftCms\Cms\Asset\Volumes;
+use CraftCms\Cms\Edition;
 use CraftCms\Cms\Entry\Data\EntryType;
 use CraftCms\Cms\Section\Data\Section;
 use CraftCms\Cms\Section\Data\SectionSiteSettings;
@@ -17,7 +18,9 @@ use CraftCms\Cms\Section\Enums\SectionType;
 use CraftCms\Cms\Support\Facades\EntryTypes;
 use CraftCms\Cms\Support\Facades\Sections;
 use CraftCms\Cms\Support\Facades\Sites;
+use CraftCms\Cms\Support\Facades\UserGroups;
 use CraftCms\Cms\Support\Url;
+use CraftCms\Cms\User\Data\UserGroup;
 use CraftCms\Cms\User\Elements\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -291,4 +294,69 @@ it('duplicates a pipeline as a disabled copy with new trigger rows and 404s on m
 
     expect(static fn() => app(ExportPipelineController::class)($pipelines, $portability, id: 999_999))
         ->toThrow(NotFoundHttpException::class);
+});
+
+it('exports and imports user group references for userSaved triggers and findUsers/updateUser steps', function (): void {
+    Edition::set(Edition::Pro);
+
+    $group = new UserGroup(['name' => 'Port Members', 'handle' => 'portMembers']);
+    expect(UserGroups::saveGroup($group))->toBeTrue();
+
+    $pipelines = app(Pipelines::class);
+    $portability = app(PipelinePortability::class);
+
+    $source = $pipelines->save(null, [
+        'name' => 'User Group Portability',
+        'enabled' => false,
+        'triggers' => [
+            ['handle' => 'user_saved', 'type' => 'userSaved', 'settings' => ['groups' => [$group->id]]],
+        ],
+        'steps' => [
+            ['handle' => 'find_them', 'type' => 'findUsers', 'settings' => ['limit' => 5, 'groups' => [$group->id]]],
+        ],
+    ]);
+
+    $exported = $portability->export($source);
+
+    expect($exported['pipeline']['triggers'][0]['settings']['groups'])
+        ->toBe(['portMembers'])
+        ->and($exported['pipeline']['steps'][0]['settings']['groups'])
+        ->toBe(['portMembers']);
+
+    $imported = $portability->fromJson(json_encode($exported, flags: JSON_THROW_ON_ERROR));
+
+    expect($imported->triggers[0]->settings['groups'])
+        ->toBe([$group->id])
+        ->and($imported->steps[0]['settings']['groups'])
+        ->toBe([$group->id]);
+
+    $updateSource = $pipelines->save(null, [
+        'name' => 'Update User Portability',
+        'enabled' => false,
+        'triggers' => [['handle' => 'manual', 'type' => 'manual', 'settings' => []]],
+        'steps' => [
+            ['handle' => 'promote', 'type' => 'updateUser', 'settings' => ['user' => 1, 'groups' => [$group->id]]],
+        ],
+    ]);
+
+    $exportedUpdate = $portability->export($updateSource);
+    $importedUpdate = $portability->fromJson(json_encode($exportedUpdate, flags: JSON_THROW_ON_ERROR));
+
+    expect($exportedUpdate['pipeline']['steps'][0]['settings']['groups'])
+        ->toBe(['portMembers'])
+        ->and($importedUpdate->steps[0]['settings']['groups'])
+        ->toBe([$group->id]);
+
+    $badJson = json_encode([
+        'format' => 'craft-pipeline',
+        'version' => Pipeline::SCHEMA_VERSION,
+        'pipeline' => [
+            'name' => 'Bad Group',
+            'triggers' => [['type' => 'userSaved', 'settings' => ['groups' => ['missingGroup']]]],
+            'steps' => [],
+        ],
+    ], flags: JSON_THROW_ON_ERROR);
+
+    expect(static fn() => $portability->fromJson($badJson))
+        ->toThrow(InvalidArgumentException::class, 'Unknown userGroup reference');
 });

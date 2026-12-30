@@ -8,7 +8,7 @@ Every node (trigger or step) has a unique handle across the pipeline, with node 
 
 | Variable | Description | Example |
 | :------- | :---------- | :------ |
-| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved`, `data.asset` on `assetSaved`, and `data.<key>` for custom triggers) | `{{ entry_saved.data.entry.title }}`, `{{ form_submitted.data.email }}`, `{{ entry_saved.type }}` |
+| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved` and `userSaved`, `data.asset` on `assetSaved`, sanitized `data.user` on `userCreated` and `userSaved`, and `data.<key>` for custom triggers) | `{{ entry_saved.data.entry.title }}`, `{{ user_saved.data.user.fullName }}`, `{{ form_submitted.data.email }}`, `{{ entry_saved.type }}` |
 | `<step_handle>` | Earlier step metadata (`type`) and output payload (`data.<key>`, or directly `data` for `Transform` steps) | `{{ ai_text.data.text }}`, `{{ http_request.data.body.id }}`, `{{ transform.data }}` |
 | `loop` | Available inside a `Loop start` / `Loop end` block only: `item`, `index`, `count`, `first`, `last` | `{{ loop.item.title }}`, `{{ loop.index }}` |
 
@@ -17,6 +17,18 @@ Every node (trigger or step) has a unique handle across the pipeline, with node 
 Fields that accept Twig include an **Insert data** helper in the step drawer. It lists available trigger values, loop variables (when inside a loop), and outputs from earlier steps so you don't have to memorize handle names or output keys.
 
 ![Step settings drawer with Twig fields and Insert data helper](../.gitbook/assets/step-drawer.png)
+
+## User Data & Step Outputs
+
+User triggers and user steps expose a sanitized user object (with passwords, tokens, and login/lockout metadata stripped):
+
+| Expression | Description |
+| :--------- | :---------- |
+| `{{ user_created.data.user.* }}` | Created user payload: `id`, `uid`, `username`, `email`, `name`, `fullName`, `firstName`, `lastName`, `status`, `active`, `pending`, `suspended`, `locked`, `admin`, `affiliatedSiteId`, `groups` (`id`, `handle`, `name`), `dateCreated`, `dateUpdated`, plus custom user field handles |
+| `{{ user_saved.data.user.* }}` | Saved user payload with the same allowlisted fields and custom user fields |
+| `{{ user_saved.data.changedFields }}` | List of non-sensitive user attribute and custom field handles that changed on save |
+| `{{ find_users.data.* }}` | `find_users.data.users` (list of sanitized user payloads), `find_users.data.ids` (matched user IDs), and `find_users.data.count` (number of matched users) |
+| `{{ update_user.data.* }}` | `update_user.data.userId`, `username`, `email`, `fullName`, `status`, and `groups` (`id`, `handle`, `name`); dry runs also include `dryRun` and `fields` |
 
 ## One-Pass Sandboxed Rendering
 

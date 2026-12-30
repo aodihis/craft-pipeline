@@ -298,6 +298,22 @@ it('exposes trigger and step settings schemas and Twig reference via pipeline_sc
         ->toBeTrue()
         ->and($triggersByType['entrySaved']['outputs'])
         ->toBe(['entry', 'changedFields'])
+        ->and($triggersByType['userCreated']['outputs'])
+        ->toBe(['user'])
+        ->and($triggersByType['userSaved']['outputs'])
+        ->toBe(['user', 'changedFields'])
+        ->and($triggersByType['userSaved']['settings'])
+        ->toHaveKeys(['groups', 'changedFields'])
+        ->and($stepsByType['findUsers']['settings']['limit']['required'])
+        ->toBeTrue()
+        ->and($stepsByType['findUsers']['outputs'])
+        ->toBe(['users', 'ids', 'count'])
+        ->and($stepsByType['updateUser']['outputs'])
+        ->toBe(['userId', 'username', 'email', 'fullName', 'status', 'groups'])
+        ->and($schema)
+        ->toHaveKeys(['userGroups', 'userFields'])
+        ->and($schema['twig']['trigger'])
+        ->toContain('data.user')
         ->and($stepsByType['transform']['outputs'])
         ->toBe([])
         ->and($stepsByType['createEntry']['settings']['section']['required'])
@@ -631,6 +647,28 @@ it('supports triggerHandle, siteId, and aiMode=skip on pipeline_dry_run', functi
     ]);
 
     expect($missing)->toContain('Trigger not found: missing_handle.');
+
+    $targetUser = create_mcp_user('mcp-dryrun-user');
+
+    $userPipeline = Pipeline::query()->create([
+        'name' => 'MCP User Dry Run',
+        'enabled' => false,
+        'steps' => [
+            ['handle' => 'echo', 'type' => 'transform', 'settings' => ['value' => '{{ user_saved.data.user.email }}']],
+        ],
+    ]);
+
+    $userPipeline->triggers()->create(['handle' => 'user_saved', 'type' => TriggerType::UserSaved]);
+
+    $userDryRun = call_mcp_tool('pipeline_dry_run', [
+        'id' => $userPipeline->id,
+        'options' => ['userId' => $targetUser->id],
+    ]);
+
+    expect($userDryRun['run']['status'])
+        ->toBe('succeeded')
+        ->and($userDryRun['run']['steps'][0]['output'])
+        ->toBe(['data' => 'mcp-dryrun-user@example.com']);
 });
 
 it('pauses, resumes, queues manual runs, and retries runs via operational MCP tools', function (): void {

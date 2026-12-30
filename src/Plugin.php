@@ -32,6 +32,7 @@ use aodihis\craftpipeline\Steps\ContinueIfStep;
 use aodihis\craftpipeline\Steps\CreateEntryStep;
 use aodihis\craftpipeline\Steps\DeleteEntryStep;
 use aodihis\craftpipeline\Steps\FindEntriesStep;
+use aodihis\craftpipeline\Steps\FindUsersStep;
 use aodihis\craftpipeline\Steps\HttpRequestStep;
 use aodihis\craftpipeline\Steps\LoopEndStep;
 use aodihis\craftpipeline\Steps\LoopStartStep;
@@ -39,6 +40,7 @@ use aodihis\craftpipeline\Steps\SendEmailStep;
 use aodihis\craftpipeline\Steps\TransformStep;
 use aodihis\craftpipeline\Steps\UpdateAssetStep;
 use aodihis\craftpipeline\Steps\UpdateEntryStep;
+use aodihis\craftpipeline\Steps\UpdateUserStep;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Element\Events\ElementActionsResolving;
@@ -110,6 +112,8 @@ class Plugin extends BasePlugin
                 UpdateEntryStep::class,
                 DeleteEntryStep::class,
                 UpdateAssetStep::class,
+                FindUsersStep::class,
+                UpdateUserStep::class,
                 AgentStep::class,
                 AiImageStep::class,
                 HttpRequestStep::class,

@@ -8,12 +8,13 @@ use Closure;
 use CraftCms\Cms\Asset\Data\Volume;
 use CraftCms\Cms\Site\Data\Site;
 use CraftCms\Cms\Support\Facades\Sites;
+use CraftCms\Cms\Support\Facades\UserGroups;
 use CraftCms\Cms\Support\Facades\Volumes;
 use CraftCms\Cms\User\Elements\User;
 use InvalidArgumentException;
 
 /**
- * Resolves Craft sections, entry types, sites, volumes and users between IDs and portable handles.
+ * Resolves Craft sections, entry types, sites, volumes, user groups and users.
  */
 final class CraftRefResolver
 {
@@ -24,6 +25,7 @@ final class CraftRefResolver
             'entryType' => CraftLookup::entryType($value)->handle ?? $value,
             'site' => self::site($value)->handle ?? $value,
             'user' => self::userLabel($value),
+            'userGroup' => UserGroups::resolveGroup($value)->handle ?? $value,
             'volume' => self::volume($value)->handle ?? $value,
             default => $value,
         };
@@ -37,6 +39,7 @@ final class CraftRefResolver
             'site' => self::site($value)?->id,
             'volume' => self::volume($value)?->id,
             'user' => self::user($value)?->id,
+            'userGroup' => UserGroups::resolveGroup($value)?->id,
             default => null,
         };
 
@@ -73,13 +76,11 @@ final class CraftRefResolver
     {
         $id = FieldValueCast::positiveInt($value);
 
-        if ($id !== null) {
-            return $byId($id);
-        }
-
-        $handle = is_string($value) ? trim($value) : '';
-
-        return $handle !== '' ? $byHandle($handle) : null;
+        return match (true) {
+            $id !== null => $byId($id),
+            is_string($value) && trim($value) !== '' => $byHandle(trim($value)),
+            default => null,
+        };
     }
 
     private static function user(mixed $value): ?User
