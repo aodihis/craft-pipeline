@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline;
 
+use aodihis\craftpipeline\Console\Commands\ExportPipelineCommand;
+use aodihis\craftpipeline\Console\Commands\ImportPipelineCommand;
+use aodihis\craftpipeline\Console\Commands\ListPipelinesCommand;
+use aodihis\craftpipeline\Console\Commands\PruneRunsCommand;
+use aodihis\craftpipeline\Console\Commands\RetryRunCommand;
+use aodihis\craftpipeline\Console\Commands\RunPipelineCommand;
 use aodihis\craftpipeline\Events\PipelinePaused;
 use aodihis\craftpipeline\Events\RunFailed;
 use aodihis\craftpipeline\Listeners\AddMcpInstructions;
@@ -14,6 +20,7 @@ use aodihis\craftpipeline\Listeners\RegisterEntryActions;
 use aodihis\craftpipeline\Listeners\SendPipelinePausedAlert;
 use aodihis\craftpipeline\Listeners\SendRunFailedAlert;
 use aodihis\craftpipeline\Mcp\PipelineCapabilities;
+use aodihis\craftpipeline\Mcp\PipelineOperationCapabilities;
 use aodihis\craftpipeline\Mcp\RunCapabilities;
 use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Services\Pipelines;
@@ -71,6 +78,15 @@ class Plugin extends BasePlugin
 
     protected array $vite = ['input' => ['resources/js/pipeline.ts']];
 
+    protected array $commands = [
+        ListPipelinesCommand::class,
+        RunPipelineCommand::class,
+        RetryRunCommand::class,
+        PruneRunsCommand::class,
+        ExportPipelineCommand::class,
+        ImportPipelineCommand::class,
+    ];
+
     protected array $events = [
         ElementSaved::class => HandleEntrySaved::class,
         ElementDeleted::class => HandleEntryDeleted::class,
@@ -109,6 +125,7 @@ class Plugin extends BasePlugin
 
         $registerCapabilities = static function (CapabilityRegistry $capabilities): void {
             $capabilities->register(PipelineCapabilities::class);
+            $capabilities->register(PipelineOperationCapabilities::class);
             $capabilities->register(RunCapabilities::class);
         };
 

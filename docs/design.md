@@ -159,7 +159,18 @@ Failed runs aren't retried automatically in v1, because a retry could repeat a w
 
 ## Craft MCP and AI assistant
 
-When **Enable MCP and AI assistant tools** (`enableMcp`, off by default) is enabled in plugin settings, `PipelineCapabilities` and `RunCapabilities` register tools with Craft 6's `CapabilityRegistry`, making them available to Craft's authenticated MCP server (HTTP and stdio) and Craft's built-in AI assistant:
+When **Enable MCP and AI assistant tools** (`enableMcp`, off by default) is enabled in plugin settings, `PipelineCapabilities`, `PipelineOperationCapabilities` and `RunCapabilities` register tools with Craft 6's `CapabilityRegistry`, making them available to Craft's authenticated MCP server (HTTP and stdio) and Craft's built-in AI assistant:
 
-- Pipeline management (`pipeline:managePipelines`): `pipeline_schema`, `pipeline_list`, `pipeline_get`, `pipeline_create` (defaults to `enabled: false`), `pipeline_update`, `pipeline_delete`, `pipeline_dry_run`
+- Pipeline management (`pipeline:managePipelines`): `pipeline_schema`, `pipeline_list`, `pipeline_get`, `pipeline_create` (defaults to `enabled: false`), `pipeline_update`, `pipeline_delete`, `pipeline_dry_run`, `pipeline_pause`, `pipeline_resume`, `pipeline_run`, `pipeline_runs_retry`
 - Run history (`pipeline:viewRuns`): `pipeline_runs_list`, `pipeline_runs_get`
+
+## Artisan CLI commands
+
+The plugin registers console commands via Craft 6's `HasCommands` concern for CI/CD, cron, and server operations:
+
+- `pipeline:list` (`--enabled`, `--disabled`, `--paused`, `--json`)
+- `pipeline:run {pipeline}` (`--entry=`, `--site=`, `--trigger=`, `--dry-run`, `--skip-ai`, `--json`)
+- `pipeline:retry {run}` (`--from-failed`, `--json`)
+- `pipeline:prune` (`--days=`)
+- `pipeline:export {pipeline}` (`--output=`)
+- `pipeline:import {file}` (`--enable`, `--json`, supports `-` for stdin)

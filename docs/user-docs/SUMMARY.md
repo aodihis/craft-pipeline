@@ -37,3 +37,4 @@
 ## Developers
 
 - [Custom Steps](developers/custom-steps.md)
+- [CLI Commands](developers/cli-commands.md)
