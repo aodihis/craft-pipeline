@@ -2,7 +2,7 @@
 
 - **Status:** Superseded by [0005](0005-flow-canvas-editor.md)
 - **Date:** 2026-12-19
-- **Affects:** control panel editor, [../design.md](../design.md) scope, [../roadmap.md](../roadmap.md) step 5
+- **Affects:** control panel editor, [../design.md](../design.md) scope
 
 ## Context
 

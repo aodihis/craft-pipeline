@@ -2,7 +2,7 @@
 
 A lightweight workflow automation plugin for Craft CMS 6: a trigger, then an ordered list of steps.
 
-Status: 1.0.0-beta.1. The runner, entry/schedule/manual triggers, loop-safety guards, built-in steps (continue if, loop start/end, transform, find entries, create/update entry, AI text, AI image, HTTP request, send email), custom step registration, control panel editor (with saving, deleting, pausing, and dry run), live-updating run log with manual retries, MCP and AI assistant tools, and plugin settings are built.
+Status: 1.0.0-beta.2 in progress. The runner, entry/asset/schedule/manual triggers (with `changedFields` filtering), cycle-aware loop-safety guards, built-in steps (continue if, loop start/end, transform, find entries, create/update/delete entry, update asset, AI text with multimodal attachments, AI image, HTTP request with headers/redirects/file uploads, send email), step-level `runIf`, custom step registration (with rich field types and save-time validation), control panel editor (with saving, duplicating, JSON export/import, deleting, pausing, live run, and dry run), Entries bulk action, live-updating run log with manual retries, failure/auto-pause email alerts, Artisan CLI commands, MCP and AI assistant tools, and plugin settings are built.
 
 | Doc                              | Covers                                                   |
 | :------------------------------- | :------------------------------------------------------- |

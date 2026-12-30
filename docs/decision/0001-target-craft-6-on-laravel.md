@@ -14,6 +14,6 @@ The plugin supports Craft 6 only: PHP `^8.5`, `craftcms/cms` `^6.0.0-beta.1`, `l
 
 ## Consequences
 
-- Craft 6 is in beta. APIs can change before stable. See the risk in [../roadmap.md](../roadmap.md).
+- Craft 6 is in beta. APIs can change before stable.
 - Laravel's `Pipeline` class has the same name as our concept, so alias imports where both appear.
 - The plugin can't be installed on Craft 5 sites.
