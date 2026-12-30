@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { AiConfigOptions, AiModelOption, AiProviderOption } from "./AgentStepModal.vue";
-import type { DataGroup, Option } from "./EntryStepModal.vue";
+import { providerLabel } from "../editor/utils";
+import type { AiConfigOptions, AiModelOption, DataGroup, Option } from "../editor/types";
 
 const props = defineProps<{
   open: boolean;
@@ -69,23 +69,6 @@ const modelPlaceholder = computed(() => {
 
   return "Provider default";
 });
-
-/**
- * Formats a provider option label with driver and missing-key hints.
- */
-function providerLabel(provider: AiProviderOption): string {
-  const hints: string[] = [];
-
-  if (provider.driver && provider.driver !== provider.handle) {
-    hints.push(provider.driver);
-  }
-
-  if (provider.missingKey) {
-    hints.push("No API key");
-  }
-
-  return hints.length > 0 ? `${provider.handle} (${hints.join(" · ")})` : provider.handle;
-}
 
 /**
  * Resolves a saved volume ID or handle to the option value used in the select.

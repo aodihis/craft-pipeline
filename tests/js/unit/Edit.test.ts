@@ -2174,4 +2174,52 @@ describe("Edit page", () => {
     );
     putSpy.mockRestore();
   });
+
+  it("allows saving assetSaved triggers and serializes selected volumes", async () => {
+    const putSpy = vi.spyOn(router, "put").mockImplementation(() => {});
+
+    const wrapper = mount(Edit, {
+      props: {
+        ...props,
+        id: 9,
+        saveUrl: "/admin/pipeline/9",
+        volumes: [
+          { id: 1, name: "Uploads", handle: "uploads" },
+          { id: 2, name: "Docs", handle: "docs" },
+        ],
+        pipeline: {
+          id: 9,
+          name: "Asset Alt Text",
+          enabled: true,
+          triggers: [
+            { id: 3, handle: "asset_saved", type: "assetSaved", settings: { volumes: [1] } },
+          ],
+          steps: [],
+        },
+      },
+    });
+
+    expect(wrapper.get(".node.trigger .status").classes()).toContain("is-ok");
+    expect(wrapper.get(".save-pipeline").attributes("disabled")).toBe("false");
+
+    await wrapper.get(".node.trigger").trigger("click");
+    const volumeCheckboxes = wrapper.findAll('.inspector input[type="checkbox"]');
+    await volumeCheckboxes[2].trigger("change");
+
+    await wrapper.get(".save-pipeline").trigger("click");
+
+    expect(putSpy).toHaveBeenCalledWith(
+      "/admin/pipeline/9",
+      expect.objectContaining({
+        triggers: [
+          expect.objectContaining({
+            type: "assetSaved",
+            settings: { volumes: [1, 2] },
+          }),
+        ],
+      }),
+      expect.any(Object),
+    );
+    putSpy.mockRestore();
+  });
 });

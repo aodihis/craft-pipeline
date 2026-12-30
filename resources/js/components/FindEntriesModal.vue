@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { resolveOptionId } from "../editor/utils";
 import type {
   DataGroup,
   EntryFieldOption,
   EntryTypeOption,
   Option,
   SectionOption,
-} from "./EntryStepModal.vue";
+} from "../editor/types";
 
 interface FieldFilterRow {
   handle: string;
@@ -78,17 +79,10 @@ function resolveIds<T extends Option>(options: T[], plural: unknown, singular: u
   const ids: number[] = [];
 
   for (const item of raw) {
-    const numeric = typeof item === "number" ? item : Number(item);
-    let found: T | undefined;
+    const id = resolveOptionId(options, item);
 
-    if (Number.isInteger(numeric) && numeric > 0) {
-      found = options.find((option) => option.id === numeric);
-    } else if (typeof item === "string") {
-      found = options.find((option) => option.handle === item);
-    }
-
-    if (found && !ids.includes(found.id)) {
-      ids.push(found.id);
+    if (id !== null && !ids.includes(id)) {
+      ids.push(id);
     }
   }
 
