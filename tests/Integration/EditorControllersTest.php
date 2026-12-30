@@ -4,10 +4,20 @@ declare(strict_types=1);
 
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Http\Controllers\DeletePipelineController;
+use aodihis\craftpipeline\Http\Controllers\EditController;
 use aodihis\craftpipeline\Http\Controllers\SavePipelineController;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Services\Pipelines;
+use CraftCms\Cms\Edition;
+use CraftCms\Cms\Field\PlainText;
+use CraftCms\Cms\FieldLayout\FieldLayoutTab;
+use CraftCms\Cms\FieldLayout\LayoutElements\CustomField;
+use CraftCms\Cms\Support\Facades\Fields;
+use CraftCms\Cms\Support\Facades\UserGroups;
+use CraftCms\Cms\Support\Facades\Users;
 use CraftCms\Cms\Support\Url;
+use CraftCms\Cms\User\Data\UserGroup;
+use CraftCms\Cms\User\Elements\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -203,4 +213,64 @@ it('preserves trigger IDs passed as numeric strings and rejects handles over 255
 
     expect(static fn() => app(SavePipelineController::class)($tooLongRequest, app(Pipelines::class)))
         ->toThrow(ValidationException::class);
+});
+
+it('passes userGroups and userFields props from EditController and saves user triggers and steps', function (): void {
+    Edition::set(Edition::Pro);
+
+    $group = new UserGroup(['name' => 'Editor Group', 'handle' => 'editorGroup']);
+    UserGroups::saveGroup($group);
+
+    $field = new PlainText(['name' => 'Role Title', 'handle' => 'editorRoleTitle']);
+    Fields::saveField($field);
+
+    $layout = Fields::getLayoutByType(User::class);
+
+    $layout->setTabs([
+        new FieldLayoutTab([
+            'layout' => $layout,
+            'name' => 'Profile',
+            'elements' => [new CustomField($field)],
+        ]),
+    ]);
+
+    Users::saveLayout($layout);
+
+    $response = app(EditController::class)();
+    $props = new ReflectionProperty($response, 'props')->getValue($response);
+
+    expect($props['userGroups'])
+        ->toContain(['id' => $group->id, 'name' => 'Editor Group', 'handle' => 'editorGroup'])
+        ->and(array_column($props['userFields'], 'handle'))
+        ->toContain('editorRoleTitle');
+
+    Edition::set(Edition::Solo);
+    $soloResponse = app(EditController::class)();
+    $soloProps = new ReflectionProperty($soloResponse, 'props')->getValue($soloResponse);
+
+    expect($soloProps['userGroups'])->toBe([]);
+
+    Edition::set(Edition::Pro);
+
+    $saveRequest = Request::create('/pipeline', 'POST', [
+        'name' => 'User workflow',
+        'enabled' => false,
+        'triggers' => [
+            ['type' => 'userCreated', 'settings' => []],
+            ['type' => 'userSaved', 'settings' => ['groups' => [$group->id], 'changedFields' => ['fullName']]],
+        ],
+        'steps' => [
+            ['handle' => 'lookup', 'type' => 'findUsers', 'settings' => ['limit' => 10, 'groups' => [$group->id]]],
+        ],
+    ]);
+
+    app(SavePipelineController::class)($saveRequest, app(Pipelines::class));
+    $saved = Pipeline::query()->with('triggers')->latest('id')->firstOrFail();
+
+    expect($saved->triggers[0]->type)
+        ->toBe(TriggerType::UserCreated)
+        ->and($saved->triggers[1]->type)
+        ->toBe(TriggerType::UserSaved)
+        ->and($saved->steps[0]['type'])
+        ->toBe('findUsers');
 });

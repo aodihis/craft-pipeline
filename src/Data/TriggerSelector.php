@@ -37,6 +37,17 @@ final class TriggerSelector
         );
     }
 
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function dryRunPayload(array $input): array
+    {
+        $userId = FieldValueCast::positiveInt($input['userId'] ?? null);
+
+        return $userId !== null ? ['userId' => $userId] : [];
+    }
+
     /** @param array<string, mixed> $input */
     public static function forManualRun(Pipeline $pipeline, array $input): ?Trigger
     {

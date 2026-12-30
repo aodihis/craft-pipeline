@@ -28,9 +28,11 @@ const props = withDefaults(
     entryTypes: EntryTypeOption[];
     sites: Option[];
     volumes: Option[];
+    userGroups?: Option[];
     customTriggers?: CustomTriggerDefinition[];
   }>(),
   {
+    userGroups: () => [],
     customTriggers: () => [],
   },
 );
@@ -107,6 +109,14 @@ function clearSites(event: Event): void {
  */
 function clearVolumes(event: Event): void {
   props.trigger.settings.volumes = [];
+  (event.target as HTMLInputElement).checked = true;
+}
+
+/**
+ * Clears the user group filter so it matches all users and keeps the "All" checkbox checked.
+ */
+function clearGroups(event: Event): void {
+  props.trigger.settings.groups = [];
   (event.target as HTMLInputElement).checked = true;
 }
 
@@ -331,6 +341,47 @@ function applyFilterModal(): void {
           {{ volume.name }}
         </label>
       </div>
+    </craft-field>
+  </template>
+  <p v-else-if="trigger.type === 'userCreated'" class="hint">
+    Runs when a new user account is created.
+  </p>
+  <template v-else-if="trigger.type === 'userSaved'">
+    <craft-field
+      v-if="userGroups.length > 0"
+      label="User groups"
+      help-text="Leave on All to match users in any group."
+    >
+      <div slot="input" class="checklist">
+        <label class="choice">
+          <input
+            type="checkbox"
+            :checked="trigger.settings.groups.length === 0"
+            @change="clearGroups($event)"
+          />
+          All user groups
+        </label>
+        <label v-for="group in userGroups" :key="group.id" class="choice">
+          <input
+            type="checkbox"
+            :checked="trigger.settings.groups.includes(group.id)"
+            @change="toggleId(trigger.settings.groups, group.id)"
+          />
+          {{ group.name }}
+        </label>
+      </div>
+    </craft-field>
+    <craft-field
+      label="Changed fields (optional)"
+      help-text="Comma-separated user attribute or custom field handles (e.g. fullName, company). Sensitive fields are ignored."
+    >
+      <craft-input
+        slot="input"
+        class="changed-fields-input"
+        :value.prop="trigger.settings.changedFields.join(', ')"
+        placeholder="e.g. fullName, company"
+        @input="setChangedFields(($event.target as HTMLInputElement).value)"
+      />
     </craft-field>
   </template>
   <template v-else-if="trigger.type === 'schedule'">

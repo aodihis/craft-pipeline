@@ -4,7 +4,7 @@ Automation plugins carry a classic hazard: an entry save triggers a pipeline, wh
 
 ## 1. Ignored Saves
 
-Entry triggers automatically ignore saves when the entry is:
+Entry and user triggers automatically ignore saves when the element is:
 
 - A draft or provisional draft
 - A revision
@@ -15,17 +15,18 @@ Entry triggers automatically ignore saves when the entry is:
 
 Every pipeline run carries a chain ID in Laravel `Context` (propagated into queued jobs).
 
-**Rule:** A pipeline run never triggers itself or another pipeline. Any entry event raised while a chain is active in `Context` is ignored.
+**Rule:** A pipeline run never triggers itself or another pipeline. Any entry or user event raised while a chain is active in `Context` is ignored.
 
 When the run finishes, the chain context is cleared so unrelated later saves in the same process behave normally.
 
 ## 3. Save-Time Conflict Guard
 
-When saving a pipeline, Pipeline checks **publishing** entry-write steps (`Create entry` and `Update entry` with **Publish** enabled) against entry triggers for directed cycles:
+When saving a pipeline, Pipeline checks **publishing** entry-write steps (`Create entry` and `Update entry` with **Publish** enabled) against entry triggers, and **Update user** steps against **User saved** triggers, for directed cycles:
 
 - Draft writes (**Publish** off, the default) never fire entry triggers, so self-enrichment workflows (for example, saving an AI-generated summary to a draft on `Entry saved`) are allowed.
-- A pipeline cannot save a publishing step whose section, entry type, and site overlap its own entry triggers.
-- An enabled pipeline cannot form a directed cycle with other enabled pipelines (such as A → B → A or A → B → C → A). Non-cyclic combinations (for example, a manual pipeline that publishes entries alongside an `Entry saved` pipeline that sends an email) are allowed.
+- `User created` → `Update user` is allowed because updating an existing user does not re-fire `User created`.
+- A pipeline cannot save a publishing entry step whose section, entry type, and site overlap its own entry triggers, or an `Update user` step alongside its own `User saved` trigger.
+- An enabled pipeline cannot form a directed cycle with other enabled pipelines (such as A → B → A, A → B → C → A, or cross-domain Entry ↔ User cycles like `Entry saved` → `Update user` paired with `User saved` → `Update entry` with **Publish** enabled). Non-cyclic combinations (for example, a manual pipeline that publishes entries alongside an `Entry saved` pipeline that sends an email) are allowed.
 
 ## 4. Runtime Limits & Circuit Breaker
 
@@ -33,8 +34,8 @@ Even if an external system calls back into Craft after an HTTP request (outside 
 
 | Guard | Behavior |
 | :---- | :------- |
-| **Per-entry lock** | Only one active run per pipeline and entry at a time |
-| **Debounce / cooldown** | Repeated saves within `entryCooldownSeconds` collapse into a single run |
+| **Per-entry / per-user lock** | Only one active run per pipeline and entry, or per pipeline and user, at a time |
+| **Debounce / cooldown** | Repeated saves of the same entry or user within `entryCooldownSeconds` collapse into a single run |
 | **Hourly run cap** | Stops and pauses the pipeline if it exceeds `runsPerHour` |
 | **Daily token cap** | Stops and pauses the pipeline if AI token use exceeds `tokensPerDay` |
 | **Circuit breaker** | Reaching a cap or `maxFailures` consecutive failures pauses the pipeline and records the reason |

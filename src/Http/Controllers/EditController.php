@@ -74,6 +74,8 @@ final class EditController
             'sites' => $this->options->sites(),
             'volumes' => $this->options->volumes(),
             'authors' => $this->options->authors(),
+            'userGroups' => $this->options->userGroups(),
+            'userFields' => $this->options->userFields(),
             'envVars' => $this->options->envVars(),
             'ai' => $this->aiOptions->forEditor(),
             'aiImage' => $this->aiOptions->forEditor(Modality::Image),

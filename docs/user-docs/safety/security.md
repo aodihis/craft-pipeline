@@ -31,6 +31,12 @@ Language models cannot reliably separate instructions from untrusted content (su
 - **SSRF protection:** `HTTP request` steps block loopback, private network, link-local, and cloud metadata addresses by default, disable redirects unless `followRedirects` is enabled (which caps hops at 5, validates every hop against the same SSRF guard, and strips `Authorization`, `Cookie`, and auth headers on cross-origin redirects), cap multipart uploads at 10 MiB, and enforce a 2 MiB response size cap. Enable **Allow private network URLs** (`allowPrivateUrls`) only when local or internal hosts are intentionally required.
 - **HTML email autoescaping:** When `Send email` uses HTML mode, interpolated Twig values are automatically HTML-escaped while literal HTML tags in the template remain intact.
 
+## Users
+
+- **Allowlisted user payloads:** User triggers (`User created`, `User saved`) and `Find users` expose only an explicit allowlist of non-sensitive user attributes and custom fields. Passwords, `remember_token`, `unverifiedEmail`, `lastLoginAttemptIp`, login/lockout counters, and verification codes are never exposed.
+- **Sensitive-attribute stripping:** `User saved` strips all sensitive attributes before checking `changedFields` filters or storing `changedFields` in run logs.
+- **Privilege & admin guardrails:** `Update user` blocks updates to credentials, identity, and privileges (`email`, `username`, `password`, `admin`, `permissions`, and login/lockout fields), and refuses to suspend or deactivate admin users on both live runs and dry runs.
+
 ## Secrets & Logs
 
 - **AI provider keys** stay in your application's `laravel/ai` configuration. Pipeline never stores them.

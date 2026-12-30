@@ -47,12 +47,12 @@ final readonly class PipelineCapabilities
                 ],
                 'type' => [
                     'type' => 'string',
-                    'description' => 'Registered built-in or custom trigger type from pipeline_schema (e.g. entryCreated, entrySaved, entryRemoved, assetSaved, schedule, manual, or a custom trigger type).',
+                    'description' => 'Registered built-in or custom trigger type from pipeline_schema (e.g. entryCreated, entrySaved, entryRemoved, assetSaved, userCreated, userSaved, schedule, manual, or a custom trigger type).',
                 ],
                 'settings' => [
                     'type' => 'object',
                     'additionalProperties' => true,
-                    'description' => 'Trigger settings matching triggers[].settings from pipeline_schema. Required keys depend on type: schedule requires frequency (plus runAt, time, dayOfWeek, dayOfMonth, or cron depending on frequency); entryCreated/entrySaved/entryRemoved accept optional sections, entryTypes, and sites integer ID arrays; manual uses {}.',
+                    'description' => 'Trigger settings matching triggers[].settings from pipeline_schema. Required keys depend on type: schedule requires frequency (plus runAt, time, dayOfWeek, dayOfMonth, or cron depending on frequency); entryCreated/entrySaved/entryRemoved accept optional sections, entryTypes, and sites integer ID arrays; userSaved accepts optional groups integer IDs and changedFields handles; userCreated and manual use {}.',
                 ],
             ],
             'required' => ['type'],
@@ -72,12 +72,12 @@ final readonly class PipelineCapabilities
                 ],
                 'type' => [
                     'type' => 'string',
-                    'description' => 'Registered built-in or custom step type from pipeline_schema (e.g. continueIf, loopStart, loopEnd, transform, findEntries, createEntry, updateEntry, agent, aiImage, httpRequest, sendEmail, or a custom step type).',
+                    'description' => 'Registered built-in or custom step type from pipeline_schema (e.g. continueIf, loopStart, loopEnd, transform, findEntries, createEntry, updateEntry, deleteEntry, updateAsset, findUsers, updateUser, agent, aiImage, httpRequest, sendEmail, or a custom step type).',
                 ],
                 'settings' => [
                     'type' => 'object',
                     'additionalProperties' => true,
-                    'description' => 'Step settings matching steps[].settings from pipeline_schema. Populate all required keys for the chosen step type (e.g. continueIf: expression; loopStart: items; transform: value; findEntries: limit; createEntry: section; agent: prompt; aiImage: prompt + volume; httpRequest: url; sendEmail: to + subject). Use {} only for steps with no settings (such as loopEnd).',
+                    'description' => 'Step settings matching steps[].settings from pipeline_schema. Populate all required keys for the chosen step type (e.g. continueIf: expression; loopStart: items; transform: value; findEntries/findUsers: limit; createEntry: section; agent: prompt; aiImage: prompt + volume; httpRequest: url; sendEmail: to + subject). Use {} only for steps with no settings (such as loopEnd).',
                 ],
             ],
             'required' => ['handle', 'type'],
@@ -106,6 +106,11 @@ final readonly class PipelineCapabilities
                 'minimum' => 1,
                 'description' => 'Optional Craft site ID used when loading the triggering entry on multi-site installs.',
             ],
+            'userId' => [
+                'type' => 'integer',
+                'minimum' => 1,
+                'description' => 'Optional Craft user ID to supply as the trigger payload ({{ <trigger_handle>.data.user }}) when testing userCreated or userSaved pipelines.',
+            ],
             'triggerHandle' => [
                 'type' => 'string',
                 'description' => 'Optional trigger handle to execute when a pipeline has multiple triggers. Defaults to the first trigger.',
@@ -130,7 +135,7 @@ final readonly class PipelineCapabilities
     /** @return array<string, mixed> */
     #[McpTool(
         name: 'pipeline_schema',
-        description: 'Use before calling pipeline_create or pipeline_update to inspect every trigger type, registered step type (built-in and custom), exact settings keys/types, step output keys, Twig variable syntax, and Craft IDs (sections, entry types with fields, sites, volumes, authors, AI providers). Always read the returned settings schemas instead of guessing keys or passing empty settings.',
+        description: 'Use before calling pipeline_create or pipeline_update to inspect every trigger type, registered step type (built-in and custom), exact settings keys/types, step output keys, Twig variable syntax, and Craft IDs (sections, entry types with fields, sites, volumes, authors, user groups, user fields, AI providers). Always read the returned settings schemas instead of guessing keys or passing empty settings.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     #[RequiresPermission(Plugin::PERMISSION_MANAGE_PIPELINES)]
@@ -167,6 +172,8 @@ final readonly class PipelineCapabilities
             'sites' => $this->editorOptions->sites(),
             'volumes' => $this->editorOptions->volumes(),
             'authors' => $this->editorOptions->authors(),
+            'userGroups' => $this->editorOptions->userGroups(),
+            'userFields' => $this->editorOptions->userFields(),
             'ai' => [
                 'text' => $aiOptions->forEditor(Modality::Text),
                 'image' => $aiOptions->forEditor(Modality::Image),
@@ -337,7 +344,7 @@ final readonly class PipelineCapabilities
     }
 
     /**
-     * @param array{siteId?: int|null, triggerHandle?: string|null, aiMode?: string|null} $options
+     * @param array{siteId?: int|null, userId?: int|null, triggerHandle?: string|null, aiMode?: string|null} $options
      * @return array{run: array<string, mixed>}
      */
     #[McpTool(
@@ -375,7 +382,15 @@ final readonly class PipelineCapabilities
 
         $siteId = FieldValueCast::positiveInt($options['siteId'] ?? null);
         $trigger->setRelation('pipeline', $pipeline);
-        $run = $this->runner->dryRun($trigger, $entryId, $siteId, DryRunMode::fromInput($options));
+
+        $run = $this->runner->dryRun(
+            $trigger,
+            $entryId,
+            $siteId,
+            DryRunMode::fromInput($options),
+            TriggerSelector::dryRunPayload($options),
+        );
+
         $run->setRelation('pipeline', $pipeline);
         $run->setRelation('trigger', $trigger);
         $run->load(['steps' => static fn($query) => $query->orderBy('position')->orderBy('id')]);

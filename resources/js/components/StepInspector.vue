@@ -13,14 +13,19 @@ import {
   fieldHelpText,
   findFiltersSummary,
   findScopeSummary,
+  findUsersAdminSummary,
   hasSettingValue,
   httpAuthSummary,
   httpHeadersSummary,
   isFieldMissing,
   isFindEntriesLimitMissing,
+  isFindUsersLimitMissing,
   isLoopStep,
   mappedFieldHandles,
   stringSetting,
+  updateUserGroupsSummary,
+  updateUserNamesSummary,
+  updateUserStatusSummary,
 } from "../editor/graph";
 import { findOptionByRef } from "../editor/utils";
 import type {
@@ -33,25 +38,33 @@ import type {
   Step,
 } from "../editor/types";
 
-const props = defineProps<{
-  step: Step;
-  fields: Field[];
-  serverError: string | null;
-  handleError: string | null;
-  brokenRefs: string[];
-  loopPartnerHandle: string | null;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  sections: SectionOption[];
-  entryTypes: EntryTypeOption[];
-  authors: Option[];
-  volumes: Option[];
-  ai: AiConfigOptions;
-  aiImage: AiConfigOptions;
-}>();
+const props = withDefaults(
+  defineProps<{
+    step: Step;
+    fields: Field[];
+    serverError: string | null;
+    handleError: string | null;
+    brokenRefs: string[];
+    loopPartnerHandle: string | null;
+    canMoveUp: boolean;
+    canMoveDown: boolean;
+    sections: SectionOption[];
+    entryTypes: EntryTypeOption[];
+    authors: Option[];
+    volumes: Option[];
+    userGroups?: Option[];
+    hasUserTrigger?: boolean;
+    ai: AiConfigOptions;
+    aiImage: AiConfigOptions;
+  }>(),
+  {
+    userGroups: () => [],
+    hasUserTrigger: false,
+  },
+);
 
 const emit = defineEmits<{
-  openModal: [modal: "find" | "entry" | "agent" | "aiImage" | "http"];
+  openModal: [modal: "find" | "findUsers" | "entry" | "updateUser" | "agent" | "aiImage" | "http"];
   openEditor: [target: EditorTarget];
   setRunIf: [value: string];
   move: [direction: -1 | 1];
@@ -160,6 +173,96 @@ function setNumberSetting(key: string, raw: string): void {
       variant="primary"
       class="configure-find-entries"
       @click="emit('openModal', 'find')"
+    >
+      Configure
+    </craft-button>
+  </template>
+
+  <template v-if="step.type === 'findUsers'">
+    <dl class="entry-summary">
+      <div class="entry-summary-row" :class="{ 'is-missing': isFindUsersLimitMissing(step) }">
+        <dt>Limit</dt>
+        <dd>
+          <template v-if="stringSetting(step, 'limit') !== ''">
+            {{ stringSetting(step, "limit") }}
+          </template>
+          <span v-else class="hint">Not set</span>
+        </dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>User groups</dt>
+        <dd>
+          {{
+            findScopeSummary(userGroups, step.settings.groups, step.settings.group, "All groups")
+          }}
+        </dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>Status</dt>
+        <dd>{{ stringSetting(step, "status") || "Active" }}</dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>Admin</dt>
+        <dd>{{ findUsersAdminSummary(step) }}</dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>Filters</dt>
+        <dd>{{ findFiltersSummary(step) }}</dd>
+      </div>
+    </dl>
+    <craft-button
+      type="button"
+      variant="primary"
+      class="configure-find-users"
+      @click="emit('openModal', 'findUsers')"
+    >
+      Configure
+    </craft-button>
+  </template>
+
+  <template v-if="step.type === 'updateUser'">
+    <dl class="entry-summary">
+      <div
+        class="entry-summary-row"
+        :class="{ 'is-missing': !hasUserTrigger && !hasSettingValue(step, 'user') }"
+      >
+        <dt>User ID</dt>
+        <dd>
+          <template v-if="stringSetting(step, 'user').trim() !== ''">
+            {{ stringSetting(step, "user") }}
+          </template>
+          <span v-else class="hint">{{ hasUserTrigger ? "Triggering user" : "Not set" }}</span>
+        </dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>Names</dt>
+        <dd>{{ updateUserNamesSummary(step) }}</dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>User groups</dt>
+        <dd>{{ updateUserGroupsSummary(step, userGroups) }}</dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>Status</dt>
+        <dd>{{ updateUserStatusSummary(step) }}</dd>
+      </div>
+      <div class="entry-summary-row">
+        <dt>Fields</dt>
+        <dd>
+          <div v-if="mappedFieldHandles(step).length > 0" class="chips">
+            <craft-badge v-for="handle in mappedFieldHandles(step)" :key="handle">
+              {{ handle }}
+            </craft-badge>
+          </div>
+          <span v-else class="hint">None mapped</span>
+        </dd>
+      </div>
+    </dl>
+    <craft-button
+      type="button"
+      variant="primary"
+      class="configure-update-user"
+      @click="emit('openModal', 'updateUser')"
     >
       Configure
     </craft-button>

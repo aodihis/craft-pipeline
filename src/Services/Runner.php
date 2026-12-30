@@ -9,6 +9,7 @@ use aodihis\craftpipeline\Data\CraftLookup;
 use aodihis\craftpipeline\Data\HttpSettingsRedactor;
 use aodihis\craftpipeline\Data\RunContext;
 use aodihis\craftpipeline\Data\RunTriggerPayload;
+use aodihis\craftpipeline\Data\TargetLock;
 use aodihis\craftpipeline\Enums\DryRunMode;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Events\RunFailed;
@@ -132,6 +133,7 @@ final class Runner
             }
         } finally {
             Chain::restoreContext($previous);
+            TargetLock::releaseForRun($run);
         }
 
         return $run;

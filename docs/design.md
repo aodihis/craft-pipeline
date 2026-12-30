@@ -13,7 +13,7 @@ Laravel has its own `Pipeline` class and facade, so alias imports where both app
 
 ## Scope
 
-In v1: a flow canvas editor (one straight line of steps, with paired loop start/end blocks), six built-in triggers plus custom triggers, the steps below, a run log and loop guards.
+In v1: a flow canvas editor (one straight line of steps, with paired loop start/end blocks), eight built-in triggers plus custom triggers, the steps below, a run log and loop guards.
 
 Not in v1: branching or parallel paths, nested loops, PHP typed into the control panel, agent tools.
 
@@ -29,6 +29,8 @@ A **pipeline** has one or more triggers and an ordered list of steps. A **run** 
 | Entry saved   | `ElementSaved`                                      | sections, entry types, sites, changed fields |
 | Entry removed | `ElementDeleted`, or a save that disables the entry | sections, entry types, sites |
 | Asset saved   | `ElementSaved` for Craft assets                     | volumes                      |
+| User created  | `ElementSaved` for Craft users, first save only     | — (Craft assigns default groups after `ElementSaved`) |
+| User saved    | `ElementSaved` for Craft users                      | user groups (Craft Pro+), changed fields |
 | Schedule      | Laravel scheduler                                   | date and time, repeat interval, or cron expression |
 | Manual        | "Run now" button or Entries index bulk action       | entry (optional)             |
 
@@ -54,6 +56,8 @@ Developers register a PHP class implementing `Contracts\Trigger` (or extending `
 | Update entry | Writes mapped fields to an existing entry                         |
 | Delete entry | Soft-deletes (trashes) or permanently deletes an existing entry   |
 | Update asset | Updates an existing Craft asset's title, alt text and fields      |
+| Find users   | Queries Craft users by group, status, admin flag and allowlisted criteria, with a required limit |
+| Update user  | Updates a single Craft user's names, custom fields, groups or account status |
 | Agent        | Sends a prompt (and optional Craft asset attachments) through `laravel/ai` and returns structured output |
 | AI image     | Generates an image through `laravel/ai` and saves it as a Craft asset in a chosen volume and optional folder, with configurable filename and format |
 | Transform    | Builds a text or parsed JSON value with sandboxed Twig            |
@@ -96,7 +100,7 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 
 Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
-- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved`, `data.asset` on `assetSaved`, and `data.<key>` for custom triggers, e.g. `{{ entry_saved.data.entry.title }}`)
+- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved` and `userSaved`, `data.asset` on `assetSaved`, sanitized `data.user` on `userCreated` and `userSaved`, and `data.<key>` for custom triggers, e.g. `{{ entry_saved.data.entry.title }}`, `{{ user_saved.data.user.fullName }}`)
 - `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`; for Transform steps, directly `data`, e.g. `{{ transform.data }}` or `{{ transform.data.title }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 
@@ -113,6 +117,8 @@ The editor's Insert data list offers only outputs defined here. A step type with
 | Update entry | `entryId`, `draftId` (or `entryIds`, `draftIds`, `count`, `results` for bulk updates) |
 | Delete entry | `entryId`, `hardDelete`, `deleted` |
 | Update asset | `assetId`, `title`, `alt`, `filename`, `url` |
+| Find users   | `users`, `ids`, `count` |
+| Update user  | `userId`, `username`, `email`, `fullName`, `status`, `groups` |
 | Agent        | `text`, `json` (in JSON mode), and declared schema fields |
 | AI image     | `assetId`, `filename`, `volume`, `folder`, `url` |
 | HTTP request | `status`, `headers`, `body` |
@@ -131,7 +137,7 @@ Templates come only from the pipeline definition and are rendered once. Output f
 
 Entry events find triggers by the indexed `type`. Their filters (sections, entry types, sites) live in `settings` and are checked in PHP. A due schedule is claimed with one compare-and-swap update on `nextRunAt`, and `pipe_runs` is unique on trigger and scheduled time, so two schedulers never start the same tick. See [decision 0011](decision/0011-triggers-in-own-table.md).
 
-Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. Pipelines can be duplicated in place or moved between environments using portable JSON export/import, which maps sections, entry types, sites, volumes and authors by handle and imports new pipelines disabled.
+Pipelines live in the database, not project config, so they can be edited on production where admin changes are off. Pipelines can be duplicated in place or moved between environments using portable JSON export/import, which maps sections, entry types, sites, volumes, user groups (`userGroup`) and authors by handle and imports new pipelines disabled.
 
 Old runs are pruned after a configurable number of days.
 
@@ -145,13 +151,13 @@ Old runs are pruned after a configurable number of days.
 
 Failed runs aren't retried automatically in v1, because a retry could repeat a write or an email. Operators can trigger a manual retry from a run's detail page (either retrying all steps or resuming from the failed step), which queues a new `Run` record. See [product 0009](product/0009-manual-run-retries.md).
 
-**Dry run** executes a pipeline without entry writes, asset saves, email or HTTP requests, and shows what would have happened. Dry runs and manual runs accept an optional trigger selection, entry ID and site ID; dry runs also support skipping live AI text calls (`skipAi` / `aiMode: "skip"`) to preview rendered prompts without spending tokens.
+**Dry run** executes a pipeline without entry writes, user writes, asset saves, email or HTTP requests, and shows what would have happened. Dry runs and manual runs accept an optional trigger selection, entry ID and site ID (dry runs also accept an optional user ID for user triggers); dry runs also support skipping live AI text calls (`skipAi` / `aiMode: "skip"`) to preview rendered prompts without spending tokens.
 
 ## Control panel
 
 - Pipeline list: enabled state, last run, pause/resume, a play button to queue a live run for pipelines with a manual trigger, and a JSON import form
 - Editor: a canvas with one or more trigger nodes, then step nodes. Clicking a node opens its settings in a side drawer. The action menu offers Pause or Resume, Duplicate, Export JSON, and Dry run for saved pipelines, and Run now when the pipeline has a manual trigger. Paused pipelines show a banner with the reason and a Resume button.
-  - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected). Schedule triggers take a date and time, a repeat interval, or a cron expression.
+  - Triggers can be added and removed while at least one remains. Entry triggers filter by sections, entry types and sites (all when none are selected). User saved triggers filter by user groups (Craft Pro+) and changed fields. Schedule triggers take a date and time, a repeat interval, or a cron expression.
   - Steps are added with "+" from a searchable picker, and reordered by dragging, the drawer's move buttons, or Alt and the arrow keys.
   - The canvas fills the page and scrolls inside itself. Drag empty space to pan it, or its bottom corner to resize it.
   - A handle is letters, numbers and underscores, cannot start with a number, cannot be a reserved word (`loop`, `true`, `false`, `null`), and is unique across all triggers and steps in the pipeline. New triggers and steps are named after their type, with a number added only when that handle is taken. The backend must enforce the same rule.
@@ -173,7 +179,7 @@ When **Enable MCP and AI assistant tools** (`enableMcp`, off by default) is enab
 The plugin registers console commands via Craft 6's `HasCommands` concern for CI/CD, cron, and server operations:
 
 - `pipeline:list` (`--enabled`, `--disabled`, `--paused`, `--json`)
-- `pipeline:run {pipeline}` (`--entry=`, `--site=`, `--trigger=`, `--dry-run`, `--skip-ai`, `--json`)
+- `pipeline:run {pipeline}` (`--entry=`, `--site=`, `--user=`, `--trigger=`, `--dry-run`, `--skip-ai`, `--json`)
 - `pipeline:retry {run}` (`--from-failed`, `--json`)
 - `pipeline:prune` (`--days=`)
 - `pipeline:export {pipeline}` (`--output=`)

@@ -32,9 +32,14 @@ final class RunTriggerPayload
                 : $custom->hydratePayload($run->triggerPayload, $settings);
         }
 
-        return $trigger->type === TriggerType::AssetSaved
-            ? self::hydrateAsset($run->triggerPayload)
-            : $run->triggerPayload;
+        return match ($trigger->type) {
+            TriggerType::AssetSaved => self::hydrateAsset($run->triggerPayload),
+            TriggerType::UserCreated, TriggerType::UserSaved => UserPayload::hydrate(
+                $run->triggerPayload,
+                $trigger->type,
+            ),
+            default => $run->triggerPayload,
+        };
     }
 
     public static function shouldIgnoreAsset(Asset $asset): bool

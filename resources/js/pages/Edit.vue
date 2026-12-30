@@ -6,10 +6,12 @@ import AiImageStepModal from "../components/AiImageStepModal.vue";
 import EntryStepModal from "../components/EntryStepModal.vue";
 import FieldEditorModal from "../components/FieldEditorModal.vue";
 import FindEntriesModal from "../components/FindEntriesModal.vue";
+import FindUsersModal from "../components/FindUsersModal.vue";
 import HttpRequestModal from "../components/HttpRequestModal.vue";
 import RunPanel from "../components/RunPanel.vue";
 import StepInspector from "../components/StepInspector.vue";
 import TriggerInspector from "../components/TriggerInspector.vue";
+import UpdateUserModal from "../components/UpdateUserModal.vue";
 import { useCanvasPan } from "../composables/useCanvasPan";
 import {
   describeTrigger,
@@ -19,6 +21,7 @@ import {
   isBuiltInTrigger,
   isEntryTrigger,
   isEntryWriteStep,
+  isUserTrigger,
   outputsByType,
   stepTypes,
   triggers,
@@ -37,6 +40,7 @@ import {
   handleError as validateHandle,
   hasSettingValue,
   isFieldMissing,
+  isFindUsersLimitMissing,
   isLoopStep,
   matchingLoopPartnerIndex,
   normalizeTriggerSettings,
@@ -56,6 +60,7 @@ import type {
   CustomTriggerDefinition,
   DataGroup,
   EditorTarget,
+  EntryFieldOption,
   EntryTypeOption,
   EnvVarOption,
   Field,
@@ -88,6 +93,8 @@ const props = withDefaults(
     sites?: Option[];
     volumes?: Option[];
     authors?: Option[];
+    userGroups?: Option[];
+    userFields?: EntryFieldOption[];
     envVars?: EnvVarOption[];
     ai?: AiConfigOptions;
     aiImage?: AiConfigOptions;
@@ -111,6 +118,8 @@ const props = withDefaults(
     sites: () => [],
     volumes: () => [],
     authors: () => [],
+    userGroups: () => [],
+    userFields: () => [],
     envVars: () => [],
     ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
     aiImage: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
@@ -198,6 +207,10 @@ const hasManualTrigger = computed(() =>
   pipeline.triggers.some((trigger) => trigger.type === "manual"),
 );
 
+const hasUserTrigger = computed(() =>
+  pipeline.triggers.some((trigger) => isUserTrigger(trigger.type)),
+);
+
 const hasAgentStep = computed(() => pipeline.steps.some((step) => step.type === "agent"));
 
 const selected = ref<string | null>(null);
@@ -209,7 +222,11 @@ const page = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLElement | null>(null);
 const search = ref("");
 const searchInput = ref<HTMLInputElement[]>([]);
-const activeModal = ref<"find" | "entry" | "agent" | "aiImage" | "http" | null>(null);
+
+const activeModal = ref<
+  "find" | "findUsers" | "entry" | "updateUser" | "agent" | "aiImage" | "http" | null
+>(null);
+
 const editorField = ref<EditorTarget | null>(null);
 
 const { startPan, onCanvasClick } = useCanvasPan(
@@ -312,6 +329,14 @@ const statuses = computed(() =>
       const limit = Number(step.settings.limit);
 
       return Number.isInteger(limit) && limit > 0 ? "ok" : "setup";
+    }
+
+    if (step.type === "findUsers") {
+      return isFindUsersLimitMissing(step) ? "setup" : "ok";
+    }
+
+    if (step.type === "updateUser") {
+      return hasUserTrigger.value || hasSettingValue(step, "user") ? "ok" : "setup";
     }
 
     if (step.type === "updateEntry") {
@@ -436,6 +461,32 @@ const dataGroups = computed<DataGroup[]>(() => {
           `${trigger.handle}.data.asset.alt`,
           `${trigger.handle}.data.asset.url`,
           `${trigger.handle}.data.asset.mimeType`,
+        ],
+      };
+    }
+
+    if (isUserTrigger(trigger.type)) {
+      const userFieldHandles = props.userFields.map((field) => field.handle);
+
+      return {
+        label: `Trigger (${trigger.handle})`,
+        hint:
+          userFieldHandles.length > 0
+            ? undefined
+            : `Custom fields on the user are also available as ${trigger.handle}.data.user.<fieldHandle>.`,
+        paths: [
+          ...basePaths,
+          `${trigger.handle}.data.user.id`,
+          `${trigger.handle}.data.user.username`,
+          `${trigger.handle}.data.user.email`,
+          `${trigger.handle}.data.user.fullName`,
+          `${trigger.handle}.data.user.firstName`,
+          `${trigger.handle}.data.user.lastName`,
+          `${trigger.handle}.data.user.status`,
+          `${trigger.handle}.data.user.admin`,
+          `${trigger.handle}.data.user.groups`,
+          ...(trigger.type === "userSaved" ? [`${trigger.handle}.data.changedFields`] : []),
+          ...userFieldHandles.map((fieldHandle) => `${trigger.handle}.data.user.${fieldHandle}`),
         ],
       };
     }
@@ -1353,6 +1404,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
                     entryTypes: props.entryTypes,
                     sites: props.sites,
                     volumes: props.volumes,
+                    userGroups: props.userGroups,
                   },
                   props.customTriggers,
                 )
@@ -1503,6 +1555,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
               :entry-types="props.entryTypes"
               :sites="props.sites"
               :volumes="props.volumes"
+              :user-groups="props.userGroups"
               :custom-triggers="props.customTriggers"
               @type-change="onTriggerTypeChange"
               @remove="removeTrigger"
@@ -1521,6 +1574,8 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
               :entry-types="props.entryTypes"
               :authors="props.authors"
               :volumes="props.volumes"
+              :user-groups="props.userGroups"
+              :has-user-trigger="hasUserTrigger"
               :ai="props.ai"
               :ai-image="props.aiImage"
               @open-modal="activeModal = $event"
@@ -1545,6 +1600,29 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
       :sites="props.sites"
       :authors="props.authors"
       :data-groups="activeModal === 'find' ? dataGroups : []"
+      @close="activeModal = null"
+      @apply="applyStepModal"
+    />
+    <FindUsersModal
+      v-if="selectedStep && selectedStep.type === 'findUsers'"
+      :key="selectedStep.id"
+      :open="activeModal === 'findUsers'"
+      :settings="selectedStep.settings"
+      :user-groups="props.userGroups"
+      :user-fields="props.userFields"
+      :data-groups="activeModal === 'findUsers' ? dataGroups : []"
+      @close="activeModal = null"
+      @apply="applyStepModal"
+    />
+    <UpdateUserModal
+      v-if="selectedStep && selectedStep.type === 'updateUser'"
+      :key="selectedStep.id"
+      :open="activeModal === 'updateUser'"
+      :settings="selectedStep.settings"
+      :user-groups="props.userGroups"
+      :user-fields="props.userFields"
+      :data-groups="activeModal === 'updateUser' ? dataGroups : []"
+      :has-user-trigger="hasUserTrigger"
       @close="activeModal = null"
       @apply="applyStepModal"
     />
@@ -1759,6 +1837,11 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
 .tone-entries {
   color: var(--c-color-blue-on-quiet);
   background: var(--c-color-blue-fill-quiet);
+}
+
+.tone-users {
+  color: var(--c-color-green-on-quiet);
+  background: var(--c-color-green-fill-quiet);
 }
 
 .tone-ai {

@@ -26,6 +26,7 @@ final class RunPipelineCommand extends Command
     protected $signature = 'pipeline:run
         {pipeline : Pipeline ID or UID}
         {--entry= : Optional Craft entry ID}
+        {--user= : Optional Craft user ID for dry runs}
         {--site= : Optional Craft site ID}
         {--trigger= : Optional trigger handle}
         {--dry-run : Execute a dry run immediately instead of queueing a live run}
@@ -47,6 +48,7 @@ final class RunPipelineCommand extends Command
 
         try {
             $entryId = $this->parsePositiveOption('entry');
+            $userId = $this->parsePositiveOption('user');
             $siteId = $this->parsePositiveOption('site');
         } catch (InvalidArgumentException $exception) {
             $this->error($exception->getMessage());
@@ -54,7 +56,10 @@ final class RunPipelineCommand extends Command
             return self::FAILURE;
         }
 
-        $selector = ['triggerHandle' => $this->option('trigger')];
+        $selector = [
+            'triggerHandle' => $this->option('trigger'),
+            'userId' => $userId,
+        ];
 
         if ((bool) $this->option('dry-run')) {
             return $this->executeDryRun($runner, $pipeline, $selector, $entryId, $siteId);
@@ -94,9 +99,9 @@ final class RunPipelineCommand extends Command
             return self::FAILURE;
         }
 
-        $mode = (bool) $this->option('skip-ai') ? DryRunMode::SkipAi : DryRunMode::LiveAi;
+        $mode = (bool) $this->option('skip-ai') ? DryRunMode::SkipAi : DryRunMode::Live;
         $trigger->setRelation('pipeline', $pipeline);
-        $run = $runner->dryRun($trigger, $entryId, $siteId, $mode);
+        $run = $runner->dryRun($trigger, $entryId, $siteId, $mode, TriggerSelector::dryRunPayload($selector));
         $run->setRelation('pipeline', $pipeline);
         $run->setRelation('trigger', $trigger);
         $run->load(['steps' => static fn($query) => $query->orderBy('position')->orderBy('id')]);

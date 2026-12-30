@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Services;
 
 use aodihis\craftpipeline\Data\Chain;
+use aodihis\craftpipeline\Data\TargetLock;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
 use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Models\Trigger;
 use Illuminate\Container\Attributes\Scoped;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Enforces chain tracking, locks, debounce and schedule overlap before a run.
@@ -24,7 +23,7 @@ final class LoopGuard
         private readonly CircuitBreaker $breaker,
     ) {}
 
-    public function allow(Trigger $trigger, ?int $entryId = null): bool
+    public function allow(Trigger $trigger, ?int $entryId = null, ?string $targetKey = null): bool
     {
         $pipeline = $trigger->pipeline;
 
@@ -32,21 +31,21 @@ final class LoopGuard
             return false;
         }
 
-        if (Chain::fromContext() !== null || $this->hasActiveRun($trigger, $entryId)) {
+        if (Chain::fromContext() !== null || $this->hasActiveRun($trigger, $entryId, $targetKey)) {
             return false;
         }
 
-        if (!$this->breaker->withinCaps($pipeline)) {
+        if (!$this->breaker->withinCaps($pipeline) || !$this->claimDebounce($pipeline, $entryId, $targetKey)) {
             return false;
         }
 
-        return $this->claimDebounce($pipeline, $entryId);
+        return $entryId !== null || TargetLock::claimActive((int) $pipeline->id, $targetKey);
     }
 
-    private function hasActiveRun(Trigger $trigger, ?int $entryId): bool
+    private function hasActiveRun(Trigger $trigger, ?int $entryId, ?string $targetKey): bool
     {
         if ($trigger->type !== TriggerType::Schedule && $entryId === null) {
-            return false;
+            return TargetLock::isActive((int) $trigger->pipeline->id, $targetKey);
         }
 
         $query = $trigger
@@ -62,28 +61,15 @@ final class LoopGuard
         return $query->exists();
     }
 
-    private function claimDebounce(Pipeline $pipeline, ?int $entryId): bool
+    private function claimDebounce(Pipeline $pipeline, ?int $entryId, ?string $targetKey): bool
     {
         $seconds = Settings::current()->entryCooldownSeconds;
+        $subject = $entryId !== null ? (string) $entryId : $targetKey;
 
-        if ($entryId === null || $seconds <= 0) {
+        if ($subject === null || $seconds <= 0) {
             return true;
         }
 
-        $key = "pipe:debounce:{$pipeline->id}:{$entryId}";
-
-        if (DB::transactionLevel() === 0) {
-            return Cache::add($key, true, $seconds);
-        }
-
-        if (Cache::has($key)) {
-            return false;
-        }
-
-        DB::afterCommit(static function () use ($key, $seconds): void {
-            Cache::put($key, true, $seconds);
-        });
-
-        return true;
+        return TargetLock::claim("pipe:debounce:{$pipeline->id}:{$subject}", $seconds);
     }
 }

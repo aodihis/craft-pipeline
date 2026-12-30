@@ -48,6 +48,20 @@ final class NodeSchemas
     ];
 
     /** @var array<string, array<string, mixed>> */
+    private const array USER_SAVED_TRIGGER_SETTINGS = [
+        'groups' => [
+            'type' => 'integer[]',
+            'required' => false,
+            'description' => 'Craft user group IDs from userGroups[].id. Omit or pass [] to match all users.',
+        ],
+        'changedFields' => [
+            'type' => 'string[]',
+            'required' => false,
+            'description' => 'Optional list of Craft user attribute or custom field handles (e.g. ["fullName", "company"]). Sensitive credential and lockout attributes are stripped and ignored.',
+        ],
+    ];
+
+    /** @var array<string, array<string, mixed>> */
     private const array SCHEDULE_TRIGGER_SETTINGS = [
         'frequency' => [
             'type' => 'string',
@@ -311,6 +325,83 @@ final class NodeSchemas
             ],
             'outputs' => ['assetId', 'title', 'alt', 'filename', 'url'],
         ],
+        'findUsers' => [
+            'settings' => [
+                'limit' => [
+                    'type' => 'integer',
+                    'required' => true,
+                    'description' => 'Maximum users to return (required positive integer, 1–1000).',
+                ],
+                'groups' => [
+                    'type' => '(integer|string)[]',
+                    'required' => false,
+                    'description' => 'User group IDs or handles from userGroups to filter by.',
+                ],
+                'status' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['active', 'pending', 'suspended', 'locked', 'inactive', 'credentialed', 'any'],
+                    'description' => 'User status filter ("active", "pending", "suspended", "locked", "inactive", "credentialed", or "any").',
+                ],
+                'admin' => [
+                    'type' => 'boolean',
+                    'required' => false,
+                    'description' => 'Optional boolean to filter only admin users (true) or only non-admin users (false).',
+                ],
+                'criteria' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Map of allowlisted query keys (id, search, username, email, fullName, firstName, lastName, affiliatedSiteId, relatedTo, dateCreated, dateUpdated, lastLoginDate, orderBy, offset, or non-Matrix user custom field handles) to Twig-rendered values.',
+                ],
+                'criteriaTwig' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Twig expression or JSON template evaluating to an object of allowlisted user query criteria (overrides criteria when non-empty).',
+                ],
+            ],
+            'outputs' => ['users', 'ids', 'count'],
+        ],
+        'updateUser' => [
+            'settings' => [
+                'user' => [
+                    'type' => 'integer|string',
+                    'required' => false,
+                    'description' => 'Single target user ID or Twig template resolving to a user ID. Omit on userCreated/userSaved triggers to target the triggering user.',
+                ],
+                'fullName' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the user\'s full name.',
+                ],
+                'firstName' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the user\'s first name.',
+                ],
+                'lastName' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'description' => 'Optional Twig template for the user\'s last name.',
+                ],
+                'groups' => [
+                    'type' => '(integer|string)[]',
+                    'required' => false,
+                    'description' => 'Optional replacement list of user group IDs or handles from userGroups (Craft Pro). Pass [] to remove all groups; omit to leave groups unchanged.',
+                ],
+                'status' => [
+                    'type' => 'string',
+                    'required' => false,
+                    'enum' => ['activate', 'deactivate', 'suspend', 'unsuspend', 'unlock'],
+                    'description' => 'Optional account status action. Suspending or deactivating admin users is rejected.',
+                ],
+                'fields' => [
+                    'type' => 'object',
+                    'required' => false,
+                    'description' => 'Optional map of user custom field handle (from userFields[].handle) to Twig-rendered value. Credentials, email, username, admin and permissions cannot be updated.',
+                ],
+            ],
+            'outputs' => ['userId', 'username', 'email', 'fullName', 'status', 'groups'],
+        ],
         'agent' => [
             'settings' => [
                 'prompt' => [
@@ -499,6 +590,7 @@ final class NodeSchemas
         'entrySaved' => self::ENTRY_SAVED_TRIGGER_SETTINGS,
         'entryRemoved' => self::ENTRY_TRIGGER_SETTINGS,
         'assetSaved' => self::ASSET_TRIGGER_SETTINGS,
+        'userSaved' => self::USER_SAVED_TRIGGER_SETTINGS,
         'schedule' => self::SCHEDULE_TRIGGER_SETTINGS,
     ];
 
@@ -508,6 +600,8 @@ final class NodeSchemas
         'entrySaved' => ['entry', 'changedFields'],
         'entryRemoved' => ['entry'],
         'assetSaved' => ['asset'],
+        'userCreated' => ['user'],
+        'userSaved' => ['user', 'changedFields'],
         'schedule' => [],
         'manual' => ['entry'],
     ];
@@ -594,7 +688,7 @@ final class NodeSchemas
     public static function twigReference(): array
     {
         return [
-            'trigger' => '{{ <trigger_handle>.data.entry.title }}, {{ <trigger_handle>.type }}, {{ <trigger_handle>.time }}',
+            'trigger' => '{{ <trigger_handle>.data.entry.title }}, {{ <trigger_handle>.data.user.email }}, {{ <trigger_handle>.type }}, {{ <trigger_handle>.time }}',
             'stepOutput' => '{{ <step_handle>.data.<outputKey> }} (for transform steps, read {{ <step_handle>.data }} directly for text/arrays or {{ <step_handle>.data.<key> }} for JSON objects)',
             'loop' => '{{ loop.item }}, {{ loop.index }}, {{ loop.count }}, {{ loop.first }}, {{ loop.last }} (inside loopStart..loopEnd only)',
         ];

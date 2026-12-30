@@ -93,6 +93,8 @@ export type BuiltInTriggerType =
   | "entrySaved"
   | "entryRemoved"
   | "assetSaved"
+  | "userCreated"
+  | "userSaved"
   | "schedule"
   | "manual";
 
@@ -105,6 +107,7 @@ export interface TriggerSettings {
   entryTypes: number[];
   sites: number[];
   volumes: number[];
+  groups: number[];
   changedFields: string[];
   frequency: ScheduleFrequency;
   runAt: string;

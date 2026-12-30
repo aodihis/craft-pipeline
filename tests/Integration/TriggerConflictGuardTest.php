@@ -502,3 +502,60 @@ it('rejects Single sections on entryCreated triggers and createEntry steps', fun
 
     expect($allowed->id)->not->toBeNull();
 });
+
+it('rejects self-loops and cross-pipeline cycles between userSaved and updateUser while allowing userCreated updates', function (): void {
+    ['section' => $section, 'primary' => $primary] = conflict_section('usercycle');
+    $pipelines = app(Pipelines::class);
+
+    expect(static fn() => $pipelines->save(null, [
+        'name' => 'Self user update loop',
+        'enabled' => true,
+        'triggers' => [['type' => 'userSaved']],
+        'steps' => [
+            ['handle' => 'edit_user', 'type' => 'updateUser', 'settings' => ['fullName' => 'Loop']],
+        ],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "edit_user" can trigger this pipeline\'s "userSaved" trigger.',
+        );
+
+    $allowedCreated = $pipelines->save(null, [
+        'name' => 'Enrich newly created user',
+        'enabled' => true,
+        'triggers' => [['type' => 'userCreated']],
+        'steps' => [
+            ['handle' => 'enrich_user', 'type' => 'updateUser', 'settings' => ['fullName' => 'New Member']],
+        ],
+    ]);
+
+    expect($allowedCreated->id)->not->toBeNull();
+
+    $pipelines->save(null, [
+        'name' => 'Entry triggers user update',
+        'enabled' => true,
+        'triggers' => [
+            ['type' => 'entrySaved', 'settings' => ['sections' => [$section->id], 'entryTypes' => [$primary->id]]],
+        ],
+        'steps' => [
+            ['handle' => 'sync_user', 'type' => 'updateUser', 'settings' => ['fullName' => 'Synced']],
+        ],
+    ]);
+
+    expect(static fn() => $pipelines->save(null, [
+        'name' => 'User triggers entry publish back',
+        'enabled' => true,
+        'triggers' => [['type' => 'userSaved']],
+        'steps' => [
+            [
+                'handle' => 'sync_entry',
+                'type' => 'updateEntry',
+                'settings' => ['section' => $section->id, 'entryType' => $primary->id, 'publish' => true],
+            ],
+        ],
+    ]))
+        ->toThrow(
+            InvalidArgumentException::class,
+            'Infinite loop detected: step "sync_entry" creates a loop with pipeline "Entry triggers user update".',
+        );
+});

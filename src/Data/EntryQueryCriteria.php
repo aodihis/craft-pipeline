@@ -93,7 +93,7 @@ final class EntryQueryCriteria
     /**
      * @return array<string, mixed>
      */
-    private static function decodeTwig(string $trimmed, Twig $twig, RunContext $context): array
+    public static function decodeTwig(string $trimmed, Twig $twig, RunContext $context): array
     {
         $decoded = preg_match('/\{[{%]/', $trimmed) === 1
             ? json_decode(trim($twig->render($trimmed, $context)), associative: true)
