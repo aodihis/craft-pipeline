@@ -1,7 +1,8 @@
-import { isEntryTrigger, reservedHandles, weekdays } from "./catalog";
+import { isBuiltInTrigger, isEntryTrigger, reservedHandles, weekdays } from "./catalog";
 import { findOptionByRef } from "./utils";
 import type {
   AiConfigOptions,
+  CustomTriggerDefinition,
   EntryTypeOption,
   Field,
   Option,
@@ -13,9 +14,12 @@ import type {
 } from "./types";
 
 /**
- * Returns the default snake_case handle for a trigger type.
+ * Returns the default snake_case handle for a built-in or custom trigger type.
  */
-export function defaultTriggerHandle(type: TriggerType): string {
+export function defaultTriggerHandle(
+  type: TriggerType,
+  customTriggers: CustomTriggerDefinition[] = [],
+): string {
   switch (type) {
     case "entryCreated":
       return "entry_created";
@@ -30,6 +34,30 @@ export function defaultTriggerHandle(type: TriggerType): string {
     case "manual":
       return "manual";
   }
+
+  const custom = customTriggers.find((item) => item.type === type);
+
+  if (custom?.defaultHandle && custom.defaultHandle.trim() !== "") {
+    return custom.defaultHandle.trim();
+  }
+
+  const source = custom?.label || type;
+
+  const raw = source
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  if (raw === "") {
+    return "trigger";
+  }
+
+  if (/^\d/.test(raw)) {
+    return `trigger_${raw}`;
+  }
+
+  return reservedHandles.has(raw) ? `${raw}_trigger` : raw;
 }
 
 /**
@@ -48,6 +76,50 @@ export function uniqueNodeHandle(base: string, used: Set<string>): string {
 }
 
 /**
+ * Filters an unknown value into a numeric ID array.
+ */
+function numberArray(value: unknown): number[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is number => typeof item === "number")
+    : [];
+}
+
+/**
+ * Filters an unknown value into a string array.
+ */
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+/**
+ * Normalizes trigger settings for the given trigger type without polluting custom triggers.
+ */
+export function normalizeTriggerSettings(
+  type: TriggerType,
+  settings?: Partial<TriggerSettings>,
+): TriggerSettings {
+  if (!isBuiltInTrigger(type)) {
+    return { ...settings } as TriggerSettings;
+  }
+
+  return {
+    sections: numberArray(settings?.sections),
+    entryTypes: numberArray(settings?.entryTypes),
+    sites: numberArray(settings?.sites),
+    volumes: numberArray(settings?.volumes),
+    changedFields: stringArray(settings?.changedFields),
+    frequency: typeof settings?.frequency === "string" ? settings.frequency : "once",
+    runAt: typeof settings?.runAt === "string" ? settings.runAt : "",
+    time: typeof settings?.time === "string" ? settings.time : "09:00",
+    dayOfWeek: typeof settings?.dayOfWeek === "number" ? settings.dayOfWeek : 1,
+    dayOfMonth: typeof settings?.dayOfMonth === "number" ? settings.dayOfMonth : 1,
+    cron: typeof settings?.cron === "string" ? settings.cron : "",
+  };
+}
+
+/**
  * Creates a trigger with a unique ID, handle and default settings.
  */
 export function createTrigger(
@@ -55,25 +127,14 @@ export function createTrigger(
   savedId: number | null = null,
   settings?: Partial<TriggerSettings>,
   handle?: string,
+  customTriggers: CustomTriggerDefinition[] = [],
 ): Trigger {
   return {
     id: crypto.randomUUID(),
     savedId,
-    handle: handle && handle.trim() !== "" ? handle : defaultTriggerHandle(type),
+    handle: handle && handle.trim() !== "" ? handle : defaultTriggerHandle(type, customTriggers),
     type,
-    settings: {
-      sections: [...(settings?.sections ?? [])],
-      entryTypes: [...(settings?.entryTypes ?? [])],
-      sites: [...(settings?.sites ?? [])],
-      volumes: [...(settings?.volumes ?? [])],
-      changedFields: [...(settings?.changedFields ?? [])],
-      frequency: settings?.frequency ?? "once",
-      runAt: settings?.runAt ?? "",
-      time: settings?.time ?? "09:00",
-      dayOfWeek: settings?.dayOfWeek ?? 1,
-      dayOfMonth: settings?.dayOfMonth ?? 1,
-      cron: settings?.cron ?? "",
-    },
+    settings: normalizeTriggerSettings(type, settings),
   };
 }
 
@@ -150,6 +211,7 @@ export function triggerSummary(
     sites: Option[];
     volumes: Option[];
   },
+  customTriggers: CustomTriggerDefinition[] = [],
 ): string {
   if (trigger.type === "manual") {
     return "Run now";
@@ -175,31 +237,71 @@ export function triggerSummary(
     return parts.join(" · ");
   }
 
-  const { frequency, runAt, time, dayOfWeek, dayOfMonth, cron } = trigger.settings;
+  if (trigger.type === "schedule") {
+    const { frequency, runAt, time, dayOfWeek, dayOfMonth, cron } = trigger.settings;
 
-  if (frequency === "once") {
-    return runAt.trim() !== "" ? runAt.replace("T", " ") : "Pick date and time";
+    if (frequency === "once") {
+      return runAt.trim() !== "" ? runAt.replace("T", " ") : "Pick date and time";
+    }
+
+    if (frequency === "hourly") {
+      return "Every hour";
+    }
+
+    if (frequency === "daily") {
+      return time.trim() !== "" ? `Daily at ${time}` : "Pick a time";
+    }
+
+    if (frequency === "weekly") {
+      return time.trim() !== "" ? `Weekly on ${weekdays[dayOfWeek]} at ${time}` : "Pick a time";
+    }
+
+    if (frequency === "monthly") {
+      return isValidDayOfMonth(dayOfMonth) && time.trim() !== ""
+        ? `Monthly on day ${dayOfMonth} at ${time}`
+        : "Pick day and time";
+    }
+
+    return cron.trim() !== "" ? cron.trim() : "Enter cron expression";
   }
 
-  if (frequency === "hourly") {
-    return "Every hour";
+  const custom = customTriggers.find((item) => item.type === trigger.type);
+
+  if (custom) {
+    const values: string[] = [];
+
+    for (const field of custom.fields ?? []) {
+      const raw = trigger.settings[field.key];
+
+      if (field.type === "checkbox") {
+        if (raw === true) {
+          values.push(field.label);
+        }
+      } else if (field.options && typeof raw === "string" && raw.trim() !== "") {
+        const match = field.options.find((option) => option.value === raw);
+
+        values.push(match?.label ?? raw);
+      } else if (typeof raw === "string" && raw.trim() !== "") {
+        values.push(raw.trim());
+      } else if (typeof raw === "number") {
+        values.push(String(raw));
+      }
+    }
+
+    if (values.length > 0) {
+      return values.slice(0, 2).join(" · ");
+    }
+
+    if (custom.about && custom.about.trim() !== "") {
+      return custom.about.trim();
+    }
+
+    return (custom.fields ?? []).some((field) => isFieldMissing(trigger, field))
+      ? "Needs setup"
+      : "Ready";
   }
 
-  if (frequency === "daily") {
-    return time.trim() !== "" ? `Daily at ${time}` : "Pick a time";
-  }
-
-  if (frequency === "weekly") {
-    return time.trim() !== "" ? `Weekly on ${weekdays[dayOfWeek]} at ${time}` : "Pick a time";
-  }
-
-  if (frequency === "monthly") {
-    return isValidDayOfMonth(dayOfMonth) && time.trim() !== ""
-      ? `Monthly on day ${dayOfMonth} at ${time}`
-      : "Pick day and time";
-  }
-
-  return cron.trim() !== "" ? cron.trim() : "Enter cron expression";
+  return "Custom trigger";
 }
 
 /**
@@ -208,12 +310,13 @@ export function triggerSummary(
 export function triggerStatus(
   trigger: Trigger,
   handleCounts: Map<string, number>,
+  customTriggers: CustomTriggerDefinition[] = [],
 ): "ok" | "setup" | "error" {
   if (handleError(trigger, handleCounts)) {
     return "error";
   }
 
-  if (trigger.type === "assetSaved") {
+  if (trigger.type === "manual" || trigger.type === "assetSaved") {
     return "ok";
   }
 
@@ -221,36 +324,46 @@ export function triggerStatus(
     return trigger.settings.sections.length > 0 ? "ok" : "setup";
   }
 
-  if (trigger.type !== "schedule") {
+  if (trigger.type === "schedule") {
+    const { frequency, runAt, time, dayOfMonth, cron } = trigger.settings;
+
+    if (frequency === "once") {
+      return runAt.trim() !== "" ? "ok" : "setup";
+    }
+
+    if (frequency === "hourly") {
+      return "ok";
+    }
+
+    if (frequency === "monthly") {
+      return isValidDayOfMonth(dayOfMonth) && time.trim() !== "" ? "ok" : "setup";
+    }
+
+    if (frequency === "cron") {
+      return cron.trim() !== "" ? "ok" : "setup";
+    }
+
+    return time.trim() !== "" ? "ok" : "setup";
+  }
+
+  const custom = customTriggers.find((item) => item.type === trigger.type);
+
+  if (!custom?.fields || custom.fields.length === 0) {
     return "ok";
   }
 
-  const { frequency, runAt, time, dayOfMonth, cron } = trigger.settings;
-
-  if (frequency === "once") {
-    return runAt.trim() !== "" ? "ok" : "setup";
-  }
-
-  if (frequency === "hourly") {
-    return "ok";
-  }
-
-  if (frequency === "monthly") {
-    return isValidDayOfMonth(dayOfMonth) && time.trim() !== "" ? "ok" : "setup";
-  }
-
-  if (frequency === "cron") {
-    return cron.trim() !== "" ? "ok" : "setup";
-  }
-
-  return time.trim() !== "" ? "ok" : "setup";
+  return custom.fields.some((field) => isFieldMissing(trigger, field)) ? "setup" : "ok";
 }
 
 /**
  * Returns the status text of a trigger node.
  */
-export function triggerStatusLabel(trigger: Trigger, handleCounts: Map<string, number>): string {
-  const status = triggerStatus(trigger, handleCounts);
+export function triggerStatusLabel(
+  trigger: Trigger,
+  handleCounts: Map<string, number>,
+  customTriggers: CustomTriggerDefinition[] = [],
+): string {
+  const status = triggerStatus(trigger, handleCounts, customTriggers);
 
   if (status === "error") {
     return "Invalid handle";
@@ -262,7 +375,10 @@ export function triggerStatusLabel(trigger: Trigger, handleCounts: Map<string, n
 /**
  * Serializes a trigger's settings to only the fields relevant to its type.
  */
-export function serializeTriggerSettings(trigger: Trigger): Record<string, unknown> {
+export function serializeTriggerSettings(
+  trigger: Trigger,
+  customTriggers: CustomTriggerDefinition[] = [],
+): Record<string, unknown> {
   if (isEntryTrigger(trigger.type)) {
     const payload: Record<string, unknown> = {
       sections: [...trigger.settings.sections],
@@ -294,7 +410,27 @@ export function serializeTriggerSettings(trigger: Trigger): Record<string, unkno
     };
   }
 
-  return {};
+  if (trigger.type === "manual") {
+    return {};
+  }
+
+  const custom = customTriggers.find((item) => item.type === trigger.type);
+  const declaredKeys = new Set((custom?.fields ?? []).map((field) => field.key));
+  const payload: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(trigger.settings)) {
+    if (declaredKeys.size > 0 && !declaredKeys.has(key)) {
+      continue;
+    }
+
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+
+    payload[key] = value;
+  }
+
+  return payload;
 }
 
 /**
@@ -578,10 +714,10 @@ export function brokenRefs(
 }
 
 /**
- * Returns whether a step setting has a non-empty value.
+ * Returns whether a node setting has a non-empty value.
  */
-export function hasSettingValue(step: Step, key: string): boolean {
-  const value = step.settings[key];
+export function hasSettingValue(node: { settings: Record<string, unknown> }, key: string): boolean {
+  const value = node.settings[key];
 
   if (typeof value === "string") {
     return value.trim() !== "";
@@ -591,10 +727,10 @@ export function hasSettingValue(step: Step, key: string): boolean {
 }
 
 /**
- * Reads a step setting as a string for a text input.
+ * Reads a node setting as a string for a text input.
  */
-export function stringSetting(step: Step, key: string): string {
-  const value = step.settings[key];
+export function stringSetting(node: { settings: Record<string, unknown> }, key: string): string {
+  const value = node.settings[key];
 
   if (typeof value === "string") {
     return value;
@@ -625,24 +761,27 @@ export function fieldHelpText(field: Field): string | undefined {
 }
 
 /**
- * Returns whether a required step field is missing or invalid.
+ * Returns whether a required node field is missing or invalid.
  */
-export function isFieldMissing(step: Step, field: Field): boolean {
+export function isFieldMissing(
+  node: { type: string; settings: Record<string, unknown> },
+  field: Field,
+): boolean {
   if (field.type === "checkbox") {
     return false;
   }
 
   if (
-    step.type === "loopStart" &&
+    node.type === "loopStart" &&
     field.key === "maxIterations" &&
-    hasSettingValue(step, field.key)
+    hasSettingValue(node, field.key)
   ) {
-    const raw = String(step.settings.maxIterations).trim();
+    const raw = String(node.settings.maxIterations).trim();
 
     return !/^\d+$/.test(raw) || Number(raw) <= 0;
   }
 
-  return !field.optional && !hasSettingValue(step, field.key);
+  return !field.optional && !hasSettingValue(node, field.key);
 }
 
 /**

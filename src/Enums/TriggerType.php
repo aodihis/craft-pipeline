@@ -13,6 +13,11 @@ enum TriggerType: string
     case Schedule = 'schedule';
     case Manual = 'manual';
 
+    public static function resolve(self|string $type): ?self
+    {
+        return $type instanceof self ? $type : self::tryFrom($type);
+    }
+
     public function defaultHandle(): string
     {
         return match ($this) {

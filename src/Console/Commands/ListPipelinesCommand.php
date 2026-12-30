@@ -58,7 +58,7 @@ final class ListPipelinesCommand extends Command
             $pipeline->id,
             $pipeline->name,
             self::statusLabel($pipeline),
-            $pipeline->triggers->map(static fn(Trigger $trigger): string => $trigger->type->value)->implode(', '),
+            $pipeline->triggers->map(static fn(Trigger $trigger): string => $trigger->typeValue())->implode(', '),
             count($pipeline->steps),
             $pipeline->latestRun?->status->value ?? '-',
         ])->all();

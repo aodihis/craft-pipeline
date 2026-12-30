@@ -6,6 +6,7 @@ namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
+use aodihis\craftpipeline\Services\Triggers;
 use CraftCms\Cms\View\TemplateMode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,10 @@ use function CraftCms\Cms\template;
  */
 final class RunStatusController
 {
+    public function __construct(
+        private readonly Triggers $triggers,
+    ) {}
+
     public function __invoke(Request $request, Runs $runs, RunRetrier $retrier, int $id): Response
     {
         $scope = RunController::viewerScope();
@@ -46,7 +51,7 @@ final class RunStatusController
 
         $html = template(
             'pipeline/runs/_detail',
-            RunController::detailData($run, $retrier),
+            RunController::detailData($run, $retrier, $this->triggers),
             templateMode: TemplateMode::Cp,
         );
 

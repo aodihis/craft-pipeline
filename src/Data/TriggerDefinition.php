@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Data;
 
 use aodihis\craftpipeline\Enums\TriggerType;
+use Closure;
 use InvalidArgumentException;
 
 /**
@@ -16,27 +17,38 @@ final readonly class TriggerDefinition extends NodeDefinition
     public function __construct(
         public ?int $id,
         string $handle,
-        public TriggerType $triggerType,
+        public TriggerType|string $triggerType,
         array $settings = [],
     ) {
-        parent::__construct($handle, $triggerType->value, $settings);
+        parent::__construct(
+            $handle,
+            $triggerType instanceof TriggerType ? $triggerType->value : $triggerType,
+            $settings,
+        );
     }
 
     /**
-     * @param array{id?: int|null, handle?: string|null, type: string, settings?: array<string, mixed>|null} $trigger
+     * @param array{id?: int|null, handle?: string|null, type: TriggerType|string, settings?: array<string, mixed>|null} $trigger
      * @param list<string> $seen
+     * @param list<string>|null $allowedTypes
+     * @param (Closure(TriggerType|string): string)|null $defaultHandle
      */
-    public static function fromArray(array $trigger, array &$seen): self
-    {
-        $type = TriggerType::tryFrom($trigger['type']) ?? throw new InvalidArgumentException(
-            "Unknown trigger type: {$trigger['type']}.",
-        );
-
+    public static function fromArray(
+        array $trigger,
+        array &$seen,
+        ?array $allowedTypes = null,
+        ?Closure $defaultHandle = null,
+    ): self {
+        $type = self::resolveType($trigger['type'], $allowedTypes);
         $rawHandle = $trigger['handle'] ?? null;
 
-        $handle = is_string($rawHandle) && $rawHandle !== ''
-            ? $rawHandle
-            : self::uniqueHandle($type->defaultHandle(), $seen);
+        $baseHandle = match (true) {
+            $type instanceof TriggerType => $type->defaultHandle(),
+            $defaultHandle !== null => $defaultHandle($type),
+            default => self::handleFor($type),
+        };
+
+        $handle = is_string($rawHandle) && $rawHandle !== '' ? $rawHandle : self::uniqueHandle($baseHandle, $seen);
 
         self::validateHandle($handle, 'trigger');
 
@@ -54,7 +66,7 @@ final readonly class TriggerDefinition extends NodeDefinition
         );
     }
 
-    /** @return array{id: int|null, handle: string, type: TriggerType, settings: array<string, mixed>} */
+    /** @return array{id: int|null, handle: string, type: TriggerType|string, settings: array<string, mixed>} */
     public function toArray(): array
     {
         return [
@@ -63,5 +75,25 @@ final readonly class TriggerDefinition extends NodeDefinition
             'type' => $this->triggerType,
             'settings' => $this->settings,
         ];
+    }
+
+    /** @param list<string>|null $allowedTypes */
+    private static function resolveType(TriggerType|string $rawType, ?array $allowedTypes): TriggerType|string
+    {
+        if ($rawType instanceof TriggerType) {
+            return $rawType;
+        }
+
+        $builtIn = TriggerType::tryFrom($rawType);
+
+        if ($builtIn !== null) {
+            return $builtIn;
+        }
+
+        if ($allowedTypes !== null && in_array($rawType, $allowedTypes, strict: true)) {
+            return $rawType;
+        }
+
+        throw new InvalidArgumentException("Unknown trigger type: {$rawType}.");
     }
 }

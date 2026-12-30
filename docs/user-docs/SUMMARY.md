@@ -36,5 +36,6 @@
 
 ## Developers
 
+- [Custom Triggers](developers/custom-triggers.md)
 - [Custom Steps](developers/custom-steps.md)
 - [CLI Commands](developers/cli-commands.md)

@@ -35,7 +35,7 @@ final class McpSerializer
                 ->map(static fn(Trigger $trigger): array => [
                     'id' => $trigger->id,
                     'handle' => $trigger->handle,
-                    'type' => $trigger->type->value,
+                    'type' => $trigger->typeValue(),
                 ])
                 ->values()
                 ->all(),
@@ -67,7 +67,7 @@ final class McpSerializer
                 ->map(static fn(Trigger $trigger): array => [
                     'id' => $trigger->id,
                     'handle' => $trigger->handle,
-                    'type' => $trigger->type->value,
+                    'type' => $trigger->typeValue(),
                     'settings' => (object) ($trigger->settings ?? []),
                     'nextRunAt' => $trigger->nextRunAt?->toIso8601String(),
                 ])
@@ -90,7 +90,7 @@ final class McpSerializer
             'pipelineName' => $run->pipeline?->name,
             'triggerId' => $run->triggerId,
             'triggerHandle' => $run->trigger?->handle,
-            'triggerType' => $run->trigger?->type->value,
+            'triggerType' => $run->trigger?->typeValue(),
             'entryId' => $run->entryId,
             'status' => $run->status->value,
             'dryRun' => $run->dryRun,

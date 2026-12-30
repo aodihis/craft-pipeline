@@ -33,7 +33,7 @@ final readonly class EntryTriggerScope
     ) {}
 
     /**
-     * @param list<array{id?: int|null, type: TriggerType, settings: array<string, mixed>}> $triggers
+     * @param list<array{id?: int|null, type: TriggerType|string, settings: array<string, mixed>}> $triggers
      * @return list<self>
      */
     public static function fromArray(array $triggers): array
@@ -86,9 +86,9 @@ final readonly class EntryTriggerScope
     }
 
     /** @param array<string, mixed> $settings */
-    private static function make(int $index, TriggerType $type, array $settings): ?self
+    private static function make(int $index, TriggerType|string $type, array $settings): ?self
     {
-        if (!in_array($type, self::ENTRY_TRIGGERS, strict: true)) {
+        if (!$type instanceof TriggerType || !in_array($type, self::ENTRY_TRIGGERS, strict: true)) {
             return null;
         }
 

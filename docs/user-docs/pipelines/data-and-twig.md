@@ -8,7 +8,7 @@ Every node (trigger or step) has a unique handle across the pipeline, with node 
 
 | Variable | Description | Example |
 | :------- | :---------- | :------ |
-| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers) | `{{ entry_saved.data.entry.title }}`, `{{ entry_saved.type }}` |
+| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved`, `data.asset` on `assetSaved`, and `data.<key>` for custom triggers) | `{{ entry_saved.data.entry.title }}`, `{{ form_submitted.data.email }}`, `{{ entry_saved.type }}` |
 | `<step_handle>` | Earlier step metadata (`type`) and output payload (`data.<key>`, or directly `data` for `Transform` steps) | `{{ ai_text.data.text }}`, `{{ http_request.data.body.id }}`, `{{ transform.data }}` |
 | `loop` | Available inside a `Loop start` / `Loop end` block only: `item`, `index`, `count`, `first`, `last` | `{{ loop.item.title }}`, `{{ loop.index }}` |
 

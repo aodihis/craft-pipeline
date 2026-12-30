@@ -4,13 +4,14 @@
 - A **pipeline** has one or more triggers and an ordered list of steps. A **run** is one execution. A **run step** records one step. See [../design.md](../design.md).
 - Layout:
   - `src/Models/` Eloquent models (`Pipeline`, `Trigger`, `Run`, `RunStep`, relations and casts only) and `Settings` (`PluginSettings`).
-  - `src/Services/` business logic: `Pipelines` (find and save), `PipelinePortability` (duplicate and JSON export/import), `AlertNotifier` (failure/auto-pause alert emails), `Runs` (filter and load runs), `RunRetrier` (queue retries), `RunResumer` (seed resumed runs), `Runner` (execute), `LoopRunner` (loop blocks), `Steps` (registry), `Twig` (sandboxed rendering), `EntryWriter`, `AssetWriter`, `EditorOptions`, `FieldSchema`, `FieldNormalizer`, `TriggerDispatcher`, `TriggerConflictGuard`, `EntryTriggerFilter`, `Scheduler`, `LoopGuard`, `CircuitBreaker`.
+  - `src/Services/` business logic: `Pipelines` (find and save), `PipelinePortability` (duplicate and JSON export/import), `AlertNotifier` (failure/auto-pause alert emails), `Runs` (filter and load runs), `RunRetrier` (queue retries), `RunResumer` (seed resumed runs), `Runner` (execute), `LoopRunner` (loop blocks), `Triggers` (trigger registry), `Steps` (step registry), `Twig` (sandboxed rendering), `EntryWriter`, `AssetWriter`, `EditorOptions`, `FieldSchema`, `FieldNormalizer`, `TriggerDispatcher`, `TriggerConflictGuard`, `EntryTriggerFilter`, `Scheduler`, `LoopGuard`, `CircuitBreaker`.
+  - `src/Triggers/` base class `CustomTrigger` for developer-registered custom triggers.
   - `src/Steps/` built-in steps extending `BaseStep` (which implements `Contracts\Step` and provides `beforeRun`/`afterRun` hooks) plus `CustomStep`.
   - `src/Events/` Craft 6 events (`StepExecuting`, `StepExecuted`, `RunFailed`, `PipelinePaused`).
   - `src/Listeners/` Craft event listeners that forward to services or gate MCP capabilities.
   - `src/Mcp/` Craft MCP and AI assistant capability classes (`PipelineCapabilities`, `PipelineOperationCapabilities`, `RunCapabilities`, `McpSerializer`, `NodeSchemas`).
   - `src/Console/Commands/` Artisan CLI commands (`pipeline:list`, `pipeline:run`, `pipeline:retry`, `pipeline:prune`, `pipeline:export`, `pipeline:import`).
-  - `src/Contracts/` interfaces. `Step` is the extension point.
+  - `src/Contracts/` interfaces. `Trigger` and `Step` are the extension points.
   - `src/Enums/`, `src/Data/`, `src/Exceptions/`, `src/Jobs/`, `src/Database/Table.php`.
   - `src/Http/Controllers/` single-action controllers that call a service and return a `CpScreenResponse`, Inertia, redirect, or JSON response.
   - `database/migrations/Install.php` creates the tables.
@@ -20,6 +21,7 @@
   - `tools/` copied lint rules. Don't edit.
   - `docs/` documentation.
 - Flow: controller or trigger, then a service, then models. Models never call services. Services don't know about HTTP.
+- A new trigger is a class implementing `Contracts\Trigger` (or extending `Triggers\CustomTrigger` to declare editor fields, validation, outputs, hydration and dry-run sample data), registered with `Triggers::register()` and fired via `TriggerDispatcher::fire()`.
 - A new step is a class implementing `Contracts\Step` (or extending `Steps\CustomStep` to declare editor fields and outputs), registered with `Steps::register()`. Don't edit `Runner` to add one.
 - See [decision 0009](../decision/0009-follow-craft-6-domain-layout.md).
 - Simple control panel tables and settings screens use Craft 6's `CpScreenResponse::ui()` and `CraftCms\Cms\Ui` nodes. Server-rendered pages with custom filters or detail views use `CpScreenResponse::contentTemplate()` with Blade templates in `resources/views/`. Rich interactive control panel screens live in Vue and Inertia. No Twig for the control panel. See [decision 0013](../decision/0013-blade-templates-for-server-rendered-cp-pages.md).

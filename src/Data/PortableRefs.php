@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace aodihis\craftpipeline\Data;
 
+use aodihis\craftpipeline\Enums\TriggerType;
 use Closure;
 
 /**
@@ -31,8 +32,12 @@ final class PortableRefs
      * @param array<string, mixed> $settings
      * @return array<string, mixed>
      */
-    public static function exportTrigger(array $settings): array
+    public static function exportTrigger(string $type, array $settings): array
     {
+        if (TriggerType::tryFrom($type) === null) {
+            return $settings;
+        }
+
         return self::mapKeys($settings, self::TRIGGER_RULES, CraftRefResolver::toHandle(...));
     }
 
@@ -40,8 +45,12 @@ final class PortableRefs
      * @param array<string, mixed> $settings
      * @return array<string, mixed>
      */
-    public static function importTrigger(array $settings): array
+    public static function importTrigger(string $type, array $settings): array
     {
+        if (TriggerType::tryFrom($type) === null) {
+            return $settings;
+        }
+
         return self::mapKeys($settings, self::TRIGGER_RULES, CraftRefResolver::toId(...));
     }
 

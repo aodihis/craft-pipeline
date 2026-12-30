@@ -13,7 +13,7 @@ Laravel has its own `Pipeline` class and facade, so alias imports where both app
 
 ## Scope
 
-In v1: a flow canvas editor (one straight line of steps, with paired loop start/end blocks), five triggers, the steps below, a run log and loop guards.
+In v1: a flow canvas editor (one straight line of steps, with paired loop start/end blocks), six built-in triggers plus custom triggers, the steps below, a run log and loop guards.
 
 Not in v1: branching or parallel paths, nested loops, PHP typed into the control panel, agent tools.
 
@@ -37,6 +37,10 @@ The schedule needs the Laravel scheduler's cron entry on the server.
 "Created" should check the element's `firstSave` flag. `isNew` may be false when the control panel publishes a new entry from its draft, so cover this with a test.
 
 Which saves are ignored is defined in [loop-safety.md](loop-safety.md).
+
+### Custom triggers
+
+Developers register a PHP class implementing `Contracts\Trigger` (or extending `Triggers\CustomTrigger`) with `Triggers::register()` from a plugin, module, or service provider's `boot()` method. A trigger declares its type, label, and `matches(array $settings, array $payload): bool` filter. Extending `CustomTrigger` also adds optional editor metadata (`about()`, `icon()`, `defaultHandle()`, plain config `fields()`, and `outputs()`), save-time `validateSettings()`, worker-time `hydratePayload()`, and dry-run `samplePayload()`. Developers fire registered triggers with `TriggerDispatcher::fire($type, $payload, entryId: ..., siteId: ...)`, which runs `matches()` and queues matching pipelines through `LoopGuard`, chain tracking, and `afterCommit()`.
 
 ## Steps
 
@@ -92,7 +96,7 @@ Before and after each step executes, `Runner` dispatches Laravel/Craft 6 events 
 
 Every node (trigger or step) has a unique handle across the pipeline (`loop`, `true`, `false`, and `null` are reserved). Settings are Twig strings rendered against:
 
-- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, plus `data.changedFields` on `entrySaved`, e.g. `{{ entry_saved.data.entry.title }}`)
+- `<trigger_handle>`: metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved`, `data.asset` on `assetSaved`, and `data.<key>` for custom triggers, e.g. `{{ entry_saved.data.entry.title }}`)
 - `<step_handle>`: metadata (`type`) and payload (`data.<key>`, for example `{{ summary.data.text }}`; for Transform steps, directly `data`, e.g. `{{ transform.data }}` or `{{ transform.data.title }}`)
 - `loop`: inside a loop only (`item`, `index`, `count`, `first`, `last`)
 

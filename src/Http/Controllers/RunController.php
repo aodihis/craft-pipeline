@@ -10,6 +10,7 @@ use aodihis\craftpipeline\Models\Run;
 use aodihis\craftpipeline\Plugin;
 use aodihis\craftpipeline\Services\RunRetrier;
 use aodihis\craftpipeline\Services\Runs;
+use aodihis\craftpipeline\Services\Triggers;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Url;
 use CraftCms\Cms\View\TemplateMode;
@@ -22,6 +23,10 @@ use function CraftCms\Cms\template;
  */
 final class RunController
 {
+    public function __construct(
+        private readonly Triggers $triggers,
+    ) {}
+
     public function __invoke(Runs $runs, RunRetrier $retrier, int $id): CpScreenResponse
     {
         $run = $runs->find($id);
@@ -32,7 +37,7 @@ final class RunController
 
         $detailHtml = template(
             'pipeline/runs/_detail',
-            self::detailData($run, $retrier),
+            self::detailData($run, $retrier, $this->triggers),
             templateMode: TemplateMode::Cp,
         );
 
@@ -51,15 +56,17 @@ final class RunController
     }
 
     /** @return array<string, mixed> */
-    public static function detailData(Run $run, RunRetrier $retrier): array
+    public static function detailData(Run $run, RunRetrier $retrier, ?Triggers $triggers = null): array
     {
         $canManage = self::viewerScope() === 'manage';
         $retryDisabledReason = $canManage ? $retrier->retryBlockedReason($run) : null;
         $canRetry = $canManage && $retryDisabledReason === null;
         $canRetryFromFailed = $canRetry && $retrier->canRetryFromFailed($run);
+        $registry = $triggers ?? app(Triggers::class);
 
         return [
             'run' => $run,
+            'triggerLabel' => $run->trigger !== null ? $registry->label($run->trigger->type) : null,
             'canManage' => $canManage,
             'canRetry' => $canRetry,
             'canRetryFromFailed' => $canRetryFromFailed,

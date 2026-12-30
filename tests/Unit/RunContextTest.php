@@ -72,3 +72,26 @@ it('preserves stopped flag, token count, and loopResult in withEntry()', functio
         ->and($cloned->loopResult)
         ->toBe(['iterations' => 3, 'skipped' => 1]);
 });
+
+it('supports custom string trigger types in triggerType(), triggerHandle() and templateVariables()', function (): void {
+    $at = new DateTimeImmutable('2026-12-30T10:00:00+00:00');
+    $context = new RunContext('orderCompleted', triggeredAt: $at);
+    $context->triggerData = ['orderId' => 42, 'total' => 99];
+
+    expect($context->triggerType())
+        ->toBe('orderCompleted')
+        ->and($context->triggerHandle())
+        ->toBe('order_completed')
+        ->and($context->templateVariables())
+        ->toBe([
+            'order_completed' => [
+                'type' => 'orderCompleted',
+                'time' => $at,
+                'data' => [
+                    'entry' => null,
+                    'orderId' => 42,
+                    'total' => 99,
+                ],
+            ],
+        ]);
+});

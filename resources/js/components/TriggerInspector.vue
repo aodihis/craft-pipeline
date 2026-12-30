@@ -1,19 +1,39 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { isEntryTrigger, scheduleFrequencies, triggers, weekdays } from "../editor/catalog";
-import { isValidDayOfMonth, selectedOptions, triggerEntryTypes } from "../editor/graph";
-import type { EntryTypeOption, Option, SectionOption, Trigger } from "../editor/types";
+import {
+  isFieldMissing,
+  isValidDayOfMonth,
+  selectedOptions,
+  stringSetting,
+  triggerEntryTypes,
+} from "../editor/graph";
+import type {
+  CustomTriggerDefinition,
+  EntryTypeOption,
+  Field,
+  Option,
+  SectionOption,
+  Trigger,
+  TriggerDefinition,
+} from "../editor/types";
 
-const props = defineProps<{
-  trigger: Trigger;
-  canRemove: boolean;
-  serverError: string | null;
-  handleError: string | null;
-  sections: SectionOption[];
-  entryTypes: EntryTypeOption[];
-  sites: Option[];
-  volumes: Option[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    trigger: Trigger;
+    canRemove: boolean;
+    serverError: string | null;
+    handleError: string | null;
+    sections: SectionOption[];
+    entryTypes: EntryTypeOption[];
+    sites: Option[];
+    volumes: Option[];
+    customTriggers?: CustomTriggerDefinition[];
+  }>(),
+  {
+    customTriggers: () => [],
+  },
+);
 
 const emit = defineEmits<{
   typeChange: [trigger: Trigger];
@@ -117,6 +137,51 @@ function clearDraftFilter(event: Event): void {
   (event.target as HTMLInputElement).checked = true;
 }
 
+const triggerOptions = computed<TriggerDefinition[]>(() => {
+  const options: TriggerDefinition[] = [
+    ...triggers,
+    ...props.customTriggers.map((custom) => ({
+      value: custom.type,
+      label: custom.label,
+      icon: custom.icon || "bolt",
+      about: custom.about,
+    })),
+  ];
+
+  if (!options.some((option) => option.value === props.trigger.type)) {
+    options.push({
+      value: props.trigger.type,
+      label: props.trigger.type,
+      icon: "bolt",
+    });
+  }
+
+  return options;
+});
+
+const activeCustomTrigger = computed<CustomTriggerDefinition | undefined>(() =>
+  props.customTriggers.find((custom) => custom.type === props.trigger.type),
+);
+
+const customFields = computed<Field[]>(() => activeCustomTrigger.value?.fields ?? []);
+
+/**
+ * Updates a numeric custom trigger field setting, storing a number when valid.
+ */
+function setNumberSetting(key: string, raw: string): void {
+  const trimmed = raw.trim();
+
+  if (trimmed === "") {
+    delete props.trigger.settings[key];
+
+    return;
+  }
+
+  const parsed = Number(trimmed);
+
+  props.trigger.settings[key] = Number.isFinite(parsed) ? parsed : raw;
+}
+
 /**
  * Commits the filter dialog selection to the trigger and prunes invalid entry types.
  */
@@ -152,7 +217,7 @@ function applyFilterModal(): void {
       class="native"
       @change="emit('typeChange', trigger)"
     >
-      <option v-for="option in triggers" :key="option.value" :value="option.value">
+      <option v-for="option in triggerOptions" :key="option.value" :value="option.value">
         {{ option.label }}
       </option>
     </select>
@@ -335,7 +400,74 @@ function applyFilterModal(): void {
       />
     </craft-field>
   </template>
-  <p v-else class="hint">Runs when started manually from the control panel.</p>
+  <p v-else-if="trigger.type === 'manual'" class="hint">
+    Runs when started manually from the control panel.
+  </p>
+  <template v-else>
+    <p v-if="!activeCustomTrigger" class="hint">
+      This trigger type ({{ trigger.type }}) is not currently registered. Saved settings are
+      preserved.
+    </p>
+    <p v-else-if="customFields.length === 0" class="hint">
+      {{ activeCustomTrigger.about || "No additional settings for this trigger." }}
+    </p>
+    <template v-else>
+      <div
+        v-for="field in customFields"
+        :key="field.key"
+        class="setting"
+        :class="{ 'is-missing': isFieldMissing(trigger, field) }"
+      >
+        <craft-field
+          :label="field.label"
+          :required="!field.optional && field.type !== 'checkbox'"
+          :help-text="field.help || undefined"
+        >
+          <craft-switch
+            v-if="field.type === 'checkbox'"
+            slot="input"
+            :checked="trigger.settings[field.key] === true"
+            @change="trigger.settings[field.key] = ($event.target as HTMLInputElement).checked"
+          />
+          <select
+            v-else-if="field.options || field.type === 'select'"
+            slot="input"
+            class="native"
+            :value="stringSetting(trigger, field.key)"
+            @change="trigger.settings[field.key] = ($event.target as HTMLSelectElement).value"
+          >
+            <option v-if="!(field.options ?? []).some((option) => option.value === '')" value="">
+              —
+            </option>
+            <option v-for="option in field.options ?? []" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+          <input
+            v-else-if="field.type === 'number'"
+            slot="input"
+            type="number"
+            class="native-input"
+            :value="stringSetting(trigger, field.key)"
+            @input="setNumberSetting(field.key, ($event.target as HTMLInputElement).value)"
+          />
+          <craft-textarea
+            v-else-if="field.type === 'textarea'"
+            slot="input"
+            :rows="3"
+            :value.prop="stringSetting(trigger, field.key)"
+            @input="trigger.settings[field.key] = ($event.target as HTMLTextAreaElement).value"
+          />
+          <craft-input
+            v-else
+            slot="input"
+            :value.prop="stringSetting(trigger, field.key)"
+            @input="trigger.settings[field.key] = ($event.target as HTMLInputElement).value"
+          />
+        </craft-field>
+      </div>
+    </template>
+  </template>
   <craft-field label="Handle" help-text="Steps read this trigger's data by its handle.">
     <craft-input slot="input" v-model="trigger.handle" />
   </craft-field>
@@ -458,6 +590,16 @@ function applyFilterModal(): void {
   border-radius: 6px;
 }
 
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.setting.is-missing craft-input,
+.setting.is-missing craft-textarea,
+.setting.is-missing .native,
+.setting.is-missing .native-input,
 .native-input.is-missing,
 craft-input.is-missing {
   border-radius: var(--c-radius-md);

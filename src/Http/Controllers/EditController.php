@@ -9,6 +9,7 @@ use aodihis\craftpipeline\Services\AiOptions;
 use aodihis\craftpipeline\Services\EditorOptions;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Steps;
+use aodihis\craftpipeline\Services\Triggers;
 use CraftCms\Cms\Ai\Enums\Modality;
 use CraftCms\Cms\Support\Url;
 use Inertia\Inertia;
@@ -24,6 +25,7 @@ final class EditController
         private readonly EditorOptions $options,
         private readonly AiOptions $aiOptions,
         private readonly Steps $steps,
+        private readonly Triggers $triggers,
     ) {}
 
     public function __invoke(?int $id = null): Response
@@ -60,7 +62,7 @@ final class EditController
                         ->map(static fn(Trigger $trigger): array => [
                             'id' => $trigger->id,
                             'handle' => $trigger->handle,
-                            'type' => $trigger->type->value,
+                            'type' => $trigger->typeValue(),
                             'settings' => $trigger->settings ?? [],
                         ])
                         ->values()
@@ -76,6 +78,7 @@ final class EditController
             'ai' => $this->aiOptions->forEditor(),
             'aiImage' => $this->aiOptions->forEditor(Modality::Image),
             'customSteps' => $this->steps->customDefinitions(),
+            'customTriggers' => $this->triggers->customDefinitions(),
         ]);
     }
 }

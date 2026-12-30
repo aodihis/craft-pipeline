@@ -25,7 +25,7 @@ final class RunContext
     private ?int $stepTokens = null;
 
     /** @var array<string, mixed> */
-    private array $overrides = [];
+    public array $overrides = [];
 
     /** @var array{item: mixed, index: int, count: int, first: bool, last: bool}|null */
     public ?array $loop = null;
@@ -41,16 +41,27 @@ final class RunContext
     private ?string $triggerHandle = null;
 
     public function __construct(
-        public readonly TriggerType $trigger,
+        public readonly TriggerType|string $trigger,
         public readonly ?int $entryId = null,
         public readonly ?Entry $entry = null,
         public readonly ?DateTimeInterface $triggeredAt = null,
         public readonly bool $dryRun = false,
     ) {}
 
+    public function triggerType(): string
+    {
+        return $this->trigger instanceof TriggerType ? $this->trigger->value : $this->trigger;
+    }
+
     public function triggerHandle(): string
     {
-        return $this->triggerHandle ?? $this->trigger->defaultHandle();
+        if ($this->triggerHandle !== null) {
+            return $this->triggerHandle;
+        }
+
+        return $this->trigger instanceof TriggerType
+            ? $this->trigger->defaultHandle()
+            : NodeDefinition::handleFor($this->trigger);
     }
 
     public function withTriggerHandle(string $handle): self
@@ -95,15 +106,6 @@ final class RunContext
         return $clone;
     }
 
-    /** @param array<string, mixed> $variables */
-    public function withVariables(array $variables): self
-    {
-        $clone = clone $this;
-        $clone->overrides = [...$this->overrides, ...$variables];
-
-        return $clone;
-    }
-
     public function stop(bool $stopped = true): void
     {
         $this->stopped = $stopped;
@@ -132,7 +134,7 @@ final class RunContext
     {
         $variables = [
             $this->triggerHandle() => [
-                'type' => $this->trigger->value,
+                'type' => $this->triggerType(),
                 'time' => $this->triggeredAt,
                 'data' => [
                     'entry' => $this->entry,

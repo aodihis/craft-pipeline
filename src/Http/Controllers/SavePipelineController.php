@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace aodihis\craftpipeline\Http\Controllers;
 
 use aodihis\craftpipeline\Data\NodeDefinition;
-use aodihis\craftpipeline\Data\PipelineDefinition;
-use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Exceptions\PipelineConflict;
 use aodihis\craftpipeline\Services\Pipelines;
 use aodihis\craftpipeline\Services\Steps;
+use aodihis\craftpipeline\Services\Triggers;
 use Closure;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +24,7 @@ final class SavePipelineController
 {
     public function __construct(
         private readonly Steps $steps,
+        private readonly Triggers $triggers,
     ) {}
 
     public function __invoke(Request $request, Pipelines $pipelines, ?int $id = null): RedirectResponse
@@ -54,7 +54,7 @@ final class SavePipelineController
                 'distinct',
                 $notReserved,
             ],
-            'triggers.*.type' => ['required', 'string', Rule::enum(TriggerType::class)],
+            'triggers.*.type' => ['required', 'string', Rule::in($this->triggers->types())],
             'triggers.*.settings' => ['nullable', 'array'],
             'steps' => ['present', 'array'],
             'steps.*.handle' => [
@@ -70,7 +70,7 @@ final class SavePipelineController
         ]);
 
         try {
-            $saved = $pipelines->save($pipeline, PipelineDefinition::fromArray($validated));
+            $saved = $pipelines->save($pipeline, $validated);
         } catch (PipelineConflict $exception) {
             throw ValidationException::withMessages([$exception->key => [$exception->getMessage()]]);
         } catch (InvalidArgumentException $exception) {

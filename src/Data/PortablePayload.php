@@ -27,14 +27,18 @@ final readonly class PortablePayload
     /**
      * @param array<string, mixed> $payload
      * @param list<string> $validStepTypes
+     * @param list<string> $validTriggerTypes
      */
-    public static function fromArray(array $payload, array $validStepTypes): self
+    public static function fromArray(array $payload, array $validStepTypes, array $validTriggerTypes): self
     {
         $pipeline = self::extractPipeline($payload);
 
         return new self(
             name: $pipeline['name'],
-            triggers: array_map(self::parseTrigger(...), $pipeline['triggers']),
+            triggers: array_map(static fn(mixed $trigger): array => self::parseTrigger(
+                $trigger,
+                $validTriggerTypes,
+            ), $pipeline['triggers']),
             steps: array_map(static fn(mixed $step): array => self::parseStep(
                 $step,
                 $validStepTypes,
@@ -68,15 +72,19 @@ final readonly class PortablePayload
         return ['name' => $name, 'triggers' => $triggers, 'steps' => $steps];
     }
 
-    /** @return array{handle: string|null, type: string, settings: array<string, mixed>} */
-    private static function parseTrigger(mixed $trigger): array
+    /**
+     * @param list<string> $validTriggerTypes
+     * @return array{handle: string|null, type: string, settings: array<string, mixed>}
+     */
+    private static function parseTrigger(mixed $trigger, array $validTriggerTypes): array
     {
         $row = self::requireArray($trigger, 'Each imported trigger must have a type.');
+        $type = self::requireValidType($row, $validTriggerTypes, 'trigger', 'Each imported trigger must have a type.');
 
         return [
             'handle' => is_string($row['handle'] ?? null) ? $row['handle'] : null,
-            'type' => self::requireString($row, 'type', 'Each imported trigger must have a type.'),
-            'settings' => PortableRefs::importTrigger(self::settingsArray($row)),
+            'type' => $type,
+            'settings' => PortableRefs::importTrigger($type, self::settingsArray($row)),
         ];
     }
 
@@ -88,17 +96,34 @@ final readonly class PortablePayload
     {
         $row = self::requireArray($step, 'Each imported step must have a handle and type.');
         $handle = self::requireString($row, 'handle', 'Each imported step must have a handle and type.');
-        $type = self::requireString($row, 'type', 'Each imported step must have a handle and type.');
 
-        if (!in_array($type, $validStepTypes, strict: true)) {
-            throw new InvalidArgumentException("Unknown step type: {$type}.");
-        }
+        $type = self::requireValidType(
+            $row,
+            $validStepTypes,
+            'step',
+            'Each imported step must have a handle and type.',
+        );
 
         return [
             'handle' => $handle,
             'type' => $type,
             'settings' => PortableRefs::importStep($type, self::settingsArray($row)),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<string> $validTypes
+     */
+    private static function requireValidType(array $row, array $validTypes, string $kind, string $missing): string
+    {
+        $type = self::requireString($row, 'type', $missing);
+
+        if (!in_array($type, $validTypes, strict: true)) {
+            throw new InvalidArgumentException("Unknown {$kind} type: {$type}.");
+        }
+
+        return $type;
     }
 
     /** @return array<string, mixed> */
