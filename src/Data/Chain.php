@@ -61,9 +61,9 @@ final readonly class Chain
     public function withPipeline(int $pipelineId): self
     {
         return $this->hasVisited($pipelineId) ? $this : new self(id: $this->id, depth: $this->depth, visited: [
-                ...$this->visited,
-                $pipelineId,
-            ]);
+            ...$this->visited,
+            $pipelineId,
+        ]);
     }
 
     public function hasVisited(int $pipelineId): bool

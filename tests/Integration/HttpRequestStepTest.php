@@ -268,16 +268,22 @@ it('supports env-backed bearer, apiKey and basic auth plus env URLs without leak
         expect($run->status)->toBe(RunStatus::Succeeded);
 
         Http::assertSent(
-            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/bearer'
-            && $request->hasHeader('Authorization', 'Bearer key-123'),
+            static fn(HttpClientRequest $request): bool => (
+                $request->url() === 'https://api.example.com/bearer'
+                && $request->hasHeader('Authorization', 'Bearer key-123')
+            ),
         );
         Http::assertSent(
-            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/key'
-            && $request->hasHeader('X-Custom-Key', 'key-123'),
+            static fn(HttpClientRequest $request): bool => (
+                $request->url() === 'https://api.example.com/key'
+                && $request->hasHeader('X-Custom-Key', 'key-123')
+            ),
         );
         Http::assertSent(
-            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/basic'
-            && $request->hasHeader('Authorization', 'Basic ' . base64_encode('ada:secret-pass')),
+            static fn(HttpClientRequest $request): bool => (
+                $request->url() === 'https://api.example.com/basic'
+                && $request->hasHeader('Authorization', 'Basic ' . base64_encode('ada:secret-pass'))
+            ),
         );
 
         $dryRun = app(Runner::class)->dryRun($trigger);
@@ -404,9 +410,11 @@ it('supports GET and PATCH methods with associative header maps', function (): v
         ]);
 
     Http::assertSent(
-        static fn(HttpClientRequest $request): bool => $request->method() === 'GET'
-        && $request->url() === 'https://api.example.com/status'
-        && $request->hasHeader('X-Source', 'pipeline'),
+        static fn(HttpClientRequest $request): bool => (
+            $request->method() === 'GET'
+            && $request->url() === 'https://api.example.com/status'
+            && $request->hasHeader('X-Source', 'pipeline')
+        ),
     );
     Http::assertSent(
         static fn(HttpClientRequest $request): bool => (
@@ -663,9 +671,11 @@ it('follows opt-in redirects with SSRF validation, strips cross-origin auth head
             ->toBe(['done' => true]);
 
         Http::assertSent(
-            static fn(HttpClientRequest $request): bool => $request->url() === 'https://api.example.com/same-origin'
-            && $request->method() === 'GET'
-            && $request->hasHeader('Authorization', 'Bearer top-secret-token'),
+            static fn(HttpClientRequest $request): bool => (
+                $request->url() === 'https://api.example.com/same-origin'
+                && $request->method() === 'GET'
+                && $request->hasHeader('Authorization', 'Bearer top-secret-token')
+            ),
         );
         Http::assertSent(
             static fn(HttpClientRequest $request): bool => (
