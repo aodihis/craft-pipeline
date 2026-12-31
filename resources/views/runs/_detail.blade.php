@@ -139,6 +139,7 @@
                             'succeeded' => 'success',
                             'failed' => 'danger',
                             'running' => 'warning',
+                            'waiting' => 'sky',
                             default => 'gray',
                         };
                     @endphp

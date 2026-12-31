@@ -8,8 +8,8 @@ Every node (trigger or step) has a unique handle across the pipeline, with node 
 
 | Variable | Description | Example |
 | :------- | :---------- | :------ |
-| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved` and `userSaved`, `data.asset` on `assetSaved`, sanitized `data.user` on `userCreated` and `userSaved`, and `data.<key>` for custom triggers) | `{{ entry_saved.data.entry.title }}`, `{{ user_saved.data.user.fullName }}`, `{{ form_submitted.data.email }}`, `{{ entry_saved.type }}` |
-| `<step_handle>` | Earlier step metadata (`type`) and output payload (`data.<key>`, or directly `data` for `Transform` steps) | `{{ ai_text.data.text }}`, `{{ http_request.data.body.id }}`, `{{ transform.data }}` |
+| `<trigger_handle>` | Firing trigger metadata (`type`, `time`) and payload (`data.entry` for entry/manual triggers, `data.changedFields` on `entrySaved` and `userSaved`, `data.asset` on `assetSaved`, sanitized `data.user` on `userCreated` and `userSaved`, and `data.<key>` for `Run pipeline` inputs on manual triggers and custom triggers) | `{{ entry_saved.data.entry.title }}`, `{{ user_saved.data.user.fullName }}`, `{{ manual.data.reason }}`, `{{ entry_saved.type }}` |
+| `<step_handle>` | Earlier step metadata (`type`) and output payload (`data.<key>`, or directly `data` for `Transform` steps) | `{{ ai_text.data.text }}`, `{{ run_pipeline.data.runId }}`, `{{ delay.data.resumeAt }}`, `{{ clear_cache.data.targets }}`, `{{ transform.data }}` |
 | `loop` | Available inside a `Loop start` / `Loop end` block only: `item`, `index`, `count`, `first`, `last` | `{{ loop.item.title }}`, `{{ loop.index }}` |
 
 ## Using Insert Data

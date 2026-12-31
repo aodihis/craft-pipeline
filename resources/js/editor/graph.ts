@@ -1,4 +1,5 @@
 import {
+  cacheTargets,
   isBuiltInTrigger,
   isEntryTrigger,
   isUserTrigger,
@@ -12,12 +13,15 @@ import type {
   EntryTypeOption,
   Field,
   Option,
+  PipelineOption,
   SectionOption,
   Step,
   Trigger,
   TriggerSettings,
   TriggerType,
 } from "./types";
+
+const allowedCacheTargetSet = new Set<string>(cacheTargets.map((target) => target.value));
 
 /**
  * Returns the default snake_case handle for a built-in or custom trigger type.
@@ -502,6 +506,8 @@ export function findInvalidLoopIndices(steps: Step[]): Set<number> {
       } else {
         openStart = null;
       }
+    } else if (type === "delay" && openStart !== null) {
+      invalid.add(index);
     }
   }
 
@@ -555,6 +561,8 @@ export function hasValidLoops(steps: Step[]): boolean {
       }
 
       inLoop = false;
+    } else if (step.type === "delay" && inLoop) {
+      return false;
     }
   }
 
@@ -1133,4 +1141,165 @@ export function aiImageFilenameSummary(step: Step): string {
   const format = stringSetting(step, "filenameFormat").trim().toLowerCase();
 
   return format !== "" && format !== "auto" ? `${name}.${format}` : `${name} (auto)`;
+}
+
+/**
+ * Parses a positive base-10 integer string, returning null when blank or invalid.
+ */
+export function parsePositiveInt(value: string): number | null {
+  const trimmed = value.trim();
+
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+
+  const parsed = Number(trimmed);
+
+  return parsed > 0 ? parsed : null;
+}
+
+/**
+ * Returns whether a value is a string containing Twig syntax.
+ */
+export function isTwigValue(value: unknown): boolean {
+  return typeof value === "string" && (value.includes("{{") || value.includes("{%"));
+}
+
+/**
+ * Returns the allowlisted Craft cache targets currently selected on a Clear cache step.
+ */
+export function selectedCacheTargets(step: Step): string[] {
+  const raw = step.settings.targets;
+  let items: unknown[] = [];
+
+  if (Array.isArray(raw)) {
+    items = raw;
+  } else if (typeof raw === "string") {
+    items = raw.split(",");
+  }
+
+  const selected: string[] = [];
+
+  for (const item of items) {
+    if (typeof item !== "string") {
+      continue;
+    }
+
+    const trimmed = item.trim();
+
+    if (allowedCacheTargetSet.has(trimmed) && !selected.includes(trimmed)) {
+      selected.push(trimmed);
+    }
+  }
+
+  return selected;
+}
+
+/**
+ * Returns the custom cache tags string for a Clear cache step.
+ */
+export function cacheTagsText(step: Step): string {
+  const raw = step.settings.tags;
+
+  if (typeof raw === "string") {
+    return raw;
+  }
+
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is string => typeof item === "string").join(", ");
+  }
+
+  return "";
+}
+
+/**
+ * Returns whether a Clear cache step has neither a valid target nor a custom tag.
+ */
+export function isClearCacheMissing(step: Step): boolean {
+  return selectedCacheTargets(step).length === 0 && cacheTagsText(step).trim() === "";
+}
+
+/**
+ * Finds a pipeline option by numeric ID or UID string.
+ */
+export function findPipelineByRef(
+  pipelines: PipelineOption[],
+  value: unknown,
+): PipelineOption | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  const numeric = typeof value === "number" ? value : Number(value);
+
+  if (Number.isInteger(numeric) && numeric > 0) {
+    return pipelines.find((pipeline) => pipeline.id === numeric) ?? null;
+  }
+
+  return typeof value === "string"
+    ? (pipelines.find((pipeline) => pipeline.uid === value.trim()) ?? null)
+    : null;
+}
+
+/**
+ * Returns whether a Run pipeline step targets the current pipeline by ID or UID.
+ */
+export function isSelfPipelineRef(
+  step: Step,
+  currentPipelineId: number | null,
+  pipelines: PipelineOption[],
+): boolean {
+  if (step.type !== "runPipeline" || currentPipelineId === null) {
+    return false;
+  }
+
+  const raw = step.settings.pipeline;
+
+  if (raw === null || raw === undefined || raw === "" || isTwigValue(raw)) {
+    return false;
+  }
+
+  const numeric = typeof raw === "number" ? raw : Number(raw);
+
+  if (Number.isInteger(numeric) && numeric === currentPipelineId) {
+    return true;
+  }
+
+  return findPipelineByRef(pipelines, raw)?.id === currentPipelineId;
+}
+
+/**
+ * Formats a Run pipeline step's optional input setting as editable text.
+ */
+export function runPipelineInputText(step: Step): string {
+  const raw = step.settings.input;
+
+  if (typeof raw === "string") {
+    return raw;
+  }
+
+  if (raw && typeof raw === "object") {
+    return JSON.stringify(raw, null, 2);
+  }
+
+  return "";
+}
+
+/**
+ * Returns whether a Delay step is missing a valid duration or timestamp.
+ */
+export function isDelayMissing(step: Step): boolean {
+  if (hasSettingValue(step, "until")) {
+    return false;
+  }
+
+  if (!hasSettingValue(step, "amount")) {
+    return true;
+  }
+
+  if (isTwigValue(step.settings.amount)) {
+    return false;
+  }
+
+  return parsePositiveInt(String(step.settings.amount)) === null;
 }

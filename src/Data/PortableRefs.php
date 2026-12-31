@@ -14,8 +14,6 @@ final class PortableRefs
 {
     private const array ENTRY_STEPS = ['findEntries', 'createEntry', 'updateEntry'];
 
-    private const array USER_STEPS = ['findUsers', 'updateUser'];
-
     private const array TRIGGER_RULES = [
         'sections' => ['list', 'section'],
         'entryTypes' => ['list', 'entryType'],
@@ -31,9 +29,11 @@ final class PortableRefs
         'entryType' => ['single', 'entryType'],
     ];
 
-    private const array USER_RULES = [
-        'groups' => ['list', 'userGroup'],
-        'group' => ['single', 'userGroup'],
+    private const array SIMPLE_STEP_RULES = [
+        'aiImage' => ['volume' => ['single', 'volume']],
+        'runPipeline' => ['pipeline' => ['single', 'pipeline']],
+        'findUsers' => ['groups' => ['list', 'userGroup'], 'group' => ['single', 'userGroup']],
+        'updateUser' => ['groups' => ['list', 'userGroup'], 'group' => ['single', 'userGroup']],
     ];
 
     /**
@@ -42,11 +42,11 @@ final class PortableRefs
      */
     public static function exportTrigger(string $type, array $settings): array
     {
-        if (TriggerType::tryFrom($type) === null) {
-            return $settings;
-        }
-
-        return self::mapKeys($settings, self::TRIGGER_RULES, CraftRefResolver::toHandle(...));
+        return (
+            TriggerType::tryFrom($type) === null
+                ? $settings
+                : self::mapKeys($settings, self::TRIGGER_RULES, CraftRefResolver::toHandle(...))
+        );
     }
 
     /**
@@ -55,11 +55,11 @@ final class PortableRefs
      */
     public static function importTrigger(string $type, array $settings): array
     {
-        if (TriggerType::tryFrom($type) === null) {
-            return $settings;
-        }
-
-        return self::mapKeys($settings, self::TRIGGER_RULES, CraftRefResolver::toId(...));
+        return (
+            TriggerType::tryFrom($type) === null
+                ? $settings
+                : self::mapKeys($settings, self::TRIGGER_RULES, CraftRefResolver::toId(...))
+        );
     }
 
     /**
@@ -70,12 +70,8 @@ final class PortableRefs
     {
         $clean = HttpSettingsRedactor::forStep($type, $settings);
 
-        if ($type === 'aiImage') {
-            return self::mapKeys($clean, ['volume' => ['single', 'volume']], CraftRefResolver::toHandle(...));
-        }
-
-        if (in_array($type, self::USER_STEPS, strict: true)) {
-            return self::mapKeys($clean, self::USER_RULES, CraftRefResolver::toHandle(...));
+        if (array_key_exists($type, self::SIMPLE_STEP_RULES)) {
+            return self::mapKeys($clean, self::SIMPLE_STEP_RULES[$type], CraftRefResolver::toHandle(...));
         }
 
         if (!in_array($type, self::ENTRY_STEPS, strict: true)) {
@@ -94,15 +90,8 @@ final class PortableRefs
      */
     public static function importStep(string $type, array $settings): array
     {
-        if ($type === 'aiImage') {
-            return self::mapKeys($settings, ['volume' => ['single', 'volume']], static fn(
-                string $kind,
-                mixed $value,
-            ): string => CraftRefResolver::toVolumeHandle($value));
-        }
-
-        if (in_array($type, self::USER_STEPS, strict: true)) {
-            return self::mapKeys($settings, self::USER_RULES, CraftRefResolver::toId(...));
+        if (array_key_exists($type, self::SIMPLE_STEP_RULES)) {
+            return self::mapKeys($settings, self::SIMPLE_STEP_RULES[$type], self::importConverter($type));
         }
 
         if (!in_array($type, self::ENTRY_STEPS, strict: true)) {
@@ -113,6 +102,16 @@ final class PortableRefs
         $withSite = self::renameRef($mapped, 'site', 'siteId', 'site', CraftRefResolver::toId(...));
 
         return self::renameRef($withSite, 'author', 'authorId', 'user', CraftRefResolver::toId(...));
+    }
+
+    /** @return Closure(string, mixed): mixed */
+    private static function importConverter(string $type): Closure
+    {
+        return match ($type) {
+            'aiImage' => static fn(string $kind, mixed $value): string => CraftRefResolver::toVolumeHandle($value),
+            'runPipeline' => static fn(string $kind, mixed $value): int|string => PipelineRef::toIdOrTwig($value),
+            default => CraftRefResolver::toId(...),
+        };
     }
 
     /**

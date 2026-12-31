@@ -76,6 +76,7 @@ final class EditController
             'authors' => $this->options->authors(),
             'userGroups' => $this->options->userGroups(),
             'userFields' => $this->options->userFields(),
+            'pipelines' => $this->options->pipelines(),
             'envVars' => $this->options->envVars(),
             'ai' => $this->aiOptions->forEditor(),
             'aiImage' => $this->aiOptions->forEditor(Modality::Image),

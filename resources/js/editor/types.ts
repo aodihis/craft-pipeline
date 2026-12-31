@@ -4,6 +4,24 @@ export interface Option {
   handle: string;
 }
 
+export interface PipelineOption {
+  id: number;
+  uid: string;
+  name: string;
+  enabled: boolean;
+  manualTriggers: string[];
+}
+
+export type CacheTarget =
+  | "template"
+  | "graphql"
+  | "elements"
+  | "transformIndexes"
+  | "compiledTemplates"
+  | "compiledViews";
+
+export type DelayUnit = "seconds" | "minutes" | "hours" | "days";
+
 export interface SectionOption extends Option {
   type?: "single" | "channel" | "structure";
   entryTypeIds?: number[];

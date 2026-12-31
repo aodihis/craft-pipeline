@@ -71,6 +71,19 @@ it('preserves stopped flag, token count, and loopResult in withEntry()', functio
         ->toBe(42)
         ->and($cloned->loopResult)
         ->toBe(['iterations' => 3, 'skipped' => 1]);
+
+    $suspended = new RunContext(TriggerType::Manual);
+    $suspended->suspend(120);
+    $clonedSuspended = $suspended->withEntry($entry);
+
+    expect($suspended->isSuspended())
+        ->toBeTrue()
+        ->and($suspended->suspendedSeconds())
+        ->toBe(120)
+        ->and($clonedSuspended->isSuspended())
+        ->toBeTrue()
+        ->and($clonedSuspended->suspendedSeconds())
+        ->toBe(120);
 });
 
 it('supports custom string trigger types in triggerType(), triggerHandle() and templateVariables()', function (): void {

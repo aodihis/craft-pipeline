@@ -29,6 +29,7 @@ import {
 import {
   agentSchemaKeys,
   brokenRefs,
+  cacheTagsText,
   canDropAt,
   canMoveStep,
   computeLoopSlotInside,
@@ -39,11 +40,16 @@ import {
   findInvalidLoopIndices,
   handleError as validateHandle,
   hasSettingValue,
+  isClearCacheMissing,
+  isDelayMissing,
   isFieldMissing,
   isFindUsersLimitMissing,
   isLoopStep,
+  isSelfPipelineRef,
   matchingLoopPartnerIndex,
   normalizeTriggerSettings,
+  parsePositiveInt,
+  runPipelineInputText,
   schemaPropertyPaths,
   serializeTriggerSettings,
   stringSetting,
@@ -65,6 +71,7 @@ import type {
   EnvVarOption,
   Field,
   Option,
+  PipelineOption,
   SavedPipeline,
   SectionOption,
   Step,
@@ -95,6 +102,7 @@ const props = withDefaults(
     authors?: Option[];
     userGroups?: Option[];
     userFields?: EntryFieldOption[];
+    pipelines?: PipelineOption[];
     envVars?: EnvVarOption[];
     ai?: AiConfigOptions;
     aiImage?: AiConfigOptions;
@@ -120,6 +128,7 @@ const props = withDefaults(
     authors: () => [],
     userGroups: () => [],
     userFields: () => [],
+    pipelines: () => [],
     envVars: () => [],
     ai: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
     aiImage: () => ({ defaultProvider: null, defaultModel: null, providers: [] }),
@@ -306,9 +315,22 @@ const statuses = computed(() =>
     if (
       handleError(step) ||
       invalidLoopIndices.value.has(index) ||
+      isSelfPipelineRef(step, props.id, props.pipelines) ||
       stepBrokenRefs(step, index).length > 0
     ) {
       return "error";
+    }
+
+    if (step.type === "clearCache") {
+      return isClearCacheMissing(step) ? "setup" : "ok";
+    }
+
+    if (step.type === "runPipeline") {
+      return hasSettingValue(step, "pipeline") ? "ok" : "setup";
+    }
+
+    if (step.type === "delay") {
+      return isDelayMissing(step) ? "setup" : "ok";
     }
 
     if (step.type === "loopStart") {
@@ -430,6 +452,20 @@ const selectedTriggerHandleError = computed(() =>
 
 const selectedHandleError = computed(() =>
   selectedStep.value ? handleError(selectedStep.value) : null,
+);
+
+const selectedLoopError = computed(() =>
+  selectedIndex.value >= 0 &&
+  selectedStep.value?.type === "delay" &&
+  invalidLoopIndices.value.has(selectedIndex.value)
+    ? "Delay steps are not supported inside loops."
+    : null,
+);
+
+const selectedSelfPipelineError = computed(() =>
+  selectedStep.value && isSelfPipelineRef(selectedStep.value, props.id, props.pipelines)
+    ? "A pipeline cannot run itself."
+    : null,
 );
 
 const selectedBroken = computed(() =>
@@ -576,7 +612,7 @@ const matches = computed(() => {
       return false;
     }
 
-    if (insideLoop && step.type === "loopStart") {
+    if (insideLoop && (step.type === "loopStart" || step.type === "delay")) {
       return false;
     }
 
@@ -763,11 +799,21 @@ function statusLabel(index: number): string {
   const status = statuses.value[index];
 
   if (status === "error") {
-    if (handleError(pipeline.steps[index])) {
+    const step = pipeline.steps[index];
+
+    if (handleError(step)) {
       return "Invalid handle";
     }
 
-    return invalidLoopIndices.value.has(index) ? "Unpaired loop" : "Broken reference";
+    if (isSelfPipelineRef(step, props.id, props.pipelines)) {
+      return "Self-call not allowed";
+    }
+
+    if (invalidLoopIndices.value.has(index)) {
+      return step.type === "delay" ? "Delay not allowed in loop" : "Unpaired loop";
+    }
+
+    return "Broken reference";
   }
 
   return status === "ok" ? "Ready" : "Needs setup";
@@ -1087,6 +1133,21 @@ function applyStepModal(settings: Record<string, unknown>): void {
 }
 
 /**
+ * Reads the initial text value shown when opening the field editor modal for a step setting.
+ */
+function editorFieldValue(step: Step, key: string): string {
+  if (step.type === "clearCache" && key === "tags") {
+    return cacheTagsText(step);
+  }
+
+  if (step.type === "runPipeline" && key === "input") {
+    return runPipelineInputText(step);
+  }
+
+  return stringSetting(step, key);
+}
+
+/**
  * Saves the field editor modal's updated value back to the selected step.
  */
 function applyFieldEditor(value: string): void {
@@ -1094,10 +1155,21 @@ function applyFieldEditor(value: string): void {
     return;
   }
 
-  if (editorField.value.key === "runIf") {
+  const key = editorField.value.key;
+
+  if (key === "runIf") {
     setRunIf(value);
+  } else if (
+    (selectedStep.value.type === "clearCache" ||
+      selectedStep.value.type === "runPipeline" ||
+      selectedStep.value.type === "delay") &&
+    value.trim() === ""
+  ) {
+    delete selectedStep.value.settings[key];
+  } else if (selectedStep.value.type === "delay" && key === "amount") {
+    selectedStep.value.settings.amount = parsePositiveInt(value) ?? value;
   } else {
-    selectedStep.value.settings[editorField.value.key] = value;
+    selectedStep.value.settings[key] = value;
   }
 
   editorField.value = null;
@@ -1566,15 +1638,20 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
               :fields="fieldsFor(selectedStep)"
               :server-error="selectedStepServerError"
               :handle-error="selectedHandleError"
+              :loop-error="selectedLoopError"
+              :self-pipeline-error="selectedSelfPipelineError"
               :broken-refs="selectedBroken"
               :loop-partner-handle="selectedLoopPartnerHandle"
               :can-move-up="canMoveStep(pipeline.steps, selectedIndex, -1)"
               :can-move-down="canMoveStep(pipeline.steps, selectedIndex, 1)"
               :sections="props.sections"
               :entry-types="props.entryTypes"
+              :sites="props.sites"
               :authors="props.authors"
               :volumes="props.volumes"
               :user-groups="props.userGroups"
+              :pipelines="props.pipelines"
+              :current-pipeline-id="props.id"
               :has-user-trigger="hasUserTrigger"
               :ai="props.ai"
               :ai-image="props.aiImage"
@@ -1676,7 +1753,7 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
     />
     <FieldEditorModal
       :target="editorField"
-      :value="selectedStep && editorField ? stringSetting(selectedStep, editorField.key) : ''"
+      :value="selectedStep && editorField ? editorFieldValue(selectedStep, editorField.key) : ''"
       :data-groups="dataGroups"
       :has-earlier-step-outputs="hasEarlierStepOutputs"
       @close="editorField = null"
@@ -1852,6 +1929,11 @@ async function togglePause(action: "pause" | "resume"): Promise<void> {
 .tone-connect {
   color: var(--c-color-cyan-on-quiet);
   background: var(--c-color-cyan-fill-quiet);
+}
+
+.tone-system {
+  color: var(--c-color-orange-on-quiet, var(--c-text-quiet));
+  background: var(--c-color-orange-fill-quiet, var(--c-surface-quiet));
 }
 
 .text {

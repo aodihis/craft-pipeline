@@ -49,6 +49,16 @@ Both are admin only by default, and plugin settings (`pipeline/settings`) are ad
 - **Privilege-escalation and admin-lockout guardrails (`updateUser`):** `UserUpdateSpec` blocks updates to credentials, identity, privileges and login/lockout attributes (`email`, `username`, `password`, `newPassword`, `currentPassword`, `remember_token`, `admin`, `permissions`, `unverifiedEmail`, `lastLoginAttemptIp`, `invalidLoginCount`, `lastInvalidLoginDate`, `invalidLoginWindowStart`, `lockoutDate`, `passwordResetRequired`, `lastPasswordChangeDate`, `lastLoginDate`, `verificationCode`, `verificationCodeIssuedDate`) in both top-level settings and `fields`, and refuses to `suspend` or `deactivate` admin users on both live runs and dry runs.
 - **Allowlisted user queries (`findUsers`):** `UserQueryCriteria` allows only standard user filter keys and non-Matrix custom user fields, rejecting arbitrary query methods (such as `can` or `where`) and Matrix fields.
 
+## Cache clearing
+
+- **Curated safe allowlist (`CacheTargets`):** `clearCache` allows only six Craft 6 targets (`template`, `graphql`, `elements`, `transformIndexes`, `compiledTemplates`, `compiledViews`). It explicitly excludes `data` (`Cache::clear()`), because clearing Laravel/Craft's general data cache would wipe `TargetLock` active and debounce cache keys (`pipe:active:*`, `pipe:debounce:*`) and bypass loop-safety guards.
+- **Custom tag caps:** Optional Twig-rendered cache `tags` are trimmed, deduplicated, and capped at `50` tags (`CacheTargets::MAX_TAGS`) and `255` characters per tag (`CacheTargets::MAX_TAG_LENGTH`). At least one allowlisted target or valid tag is required.
+
+## Sub-pipelines (`runPipeline`)
+
+- **Target validation (`RunPipelineSpec`):** `runPipeline` resolves the target by numeric ID or UID and requires the target pipeline to exist, be enabled, not paused, and have a matching `manual` trigger (either the explicitly specified `triggerHandle` or the target's first `manual` trigger).
+- **Cycle and depth caps:** Direct self-calls (`A → A`), multi-hop `runPipeline` cycles, and hybrid entry/user-write + `runPipeline` cycles are rejected on save by `TriggerConflictGuard`. At runtime (including for dynamic Twig pipeline references), `LoopGuard::allowSubPipeline()` enforces `Chain::$visited` (no revisiting a pipeline already in the chain), `Chain::MAX_DEPTH` (`5`, hard cap `255`), and `CircuitBreaker::withinCaps()`.
+
 ## Secrets and logs
 
 - Provider keys stay in the site's `laravel/ai` config. The plugin doesn't store them.

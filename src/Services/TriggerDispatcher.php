@@ -18,6 +18,7 @@ use CraftCms\Cms\Asset\Elements\Asset;
 use CraftCms\Cms\Entry\Elements\Entry;
 use CraftCms\Cms\User\Elements\User;
 use Illuminate\Container\Attributes\Scoped;
+use RuntimeException;
 
 /**
  * Matches element events to triggers, checks loop guards and queues runs.
@@ -62,13 +63,12 @@ final class TriggerDispatcher
             return;
         }
 
-        foreach ($this->pipelines->enabledFor(TriggerType::AssetSaved) as $trigger) {
-            if (!RunTriggerPayload::matchesAssetVolume($trigger, $asset)) {
-                continue;
-            }
-
-            $this->dispatch($trigger, siteId: $asset->siteId, triggerData: ['assetId' => $asset->id]);
-        }
+        $this->pipelines
+            ->enabledFor(TriggerType::AssetSaved)
+            ->filter(static fn(Trigger $trigger): bool => RunTriggerPayload::matchesAssetVolume($trigger, $asset))
+            ->each(fn(Trigger $trigger) => $this->dispatch($trigger, siteId: $asset->siteId, triggerData: [
+                'assetId' => $asset->id,
+            ]));
     }
 
     public function forUserSaved(User $user): void
@@ -117,24 +117,69 @@ final class TriggerDispatcher
             return null;
         }
 
-        $pipeline = $trigger->pipeline;
-        $parent = Chain::fromContext();
+        $chain = Chain::fromContext()?->next() ?? Chain::start();
 
-        $chain = $parent !== null ? $parent->next() : Chain::start();
+        return $this->queueRun(
+            $trigger,
+            $chain,
+            [
+                'entryId' => $entryId,
+                'siteId' => $siteId,
+                'scheduledFor' => $scheduledFor,
+            ],
+            $triggerData,
+        );
+    }
 
-        $run = $pipeline
+    /** @param array<string, mixed> $triggerData */
+    public function dispatchSubPipeline(
+        Trigger $trigger,
+        Chain $chain,
+        ?int $entryId = null,
+        ?int $siteId = null,
+        array $triggerData = [],
+    ): Run {
+        $blocked = $this->guard->allowSubPipeline($trigger->pipeline, $chain);
+
+        if ($blocked !== null) {
+            throw new RuntimeException($blocked);
+        }
+
+        return $this->queueRun(
+            $trigger,
+            $chain,
+            [
+                'entryId' => $entryId,
+                'siteId' => $siteId,
+                'scheduledFor' => null,
+            ],
+            $triggerData,
+        );
+    }
+
+    /**
+     * @param array{entryId: ?int, siteId: ?int, scheduledFor: ?CarbonInterface} $meta
+     * @param array<string, mixed> $triggerData
+     */
+    private function queueRun(Trigger $trigger, Chain $chain, array $meta, array $triggerData): Run
+    {
+        $run = $trigger
+            ->pipeline
             ->runs()
             ->create([
                 'triggerId' => $trigger->id,
-                'scheduledFor' => $scheduledFor,
+                'scheduledFor' => $meta['scheduledFor'],
                 'status' => RunStatus::Queued,
-                'entryId' => $entryId,
-                'siteId' => $siteId,
+                'entryId' => $meta['entryId'],
+                'siteId' => $meta['siteId'],
                 'chainId' => $chain->id,
                 'depth' => $chain->depth,
             ]);
 
-        $job = new RunPipeline($trigger->id, $entryId, $run->id, null, $siteId)->withTriggerData($triggerData);
+        $job = new RunPipeline($trigger->id, $meta['entryId'], $run->id, null, $meta['siteId'])
+            ->withTriggerData($triggerData)
+            ->withPipelineChain($chain);
+
         dispatch($job)->afterCommit();
 
         return $run;

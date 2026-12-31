@@ -360,3 +360,55 @@ it('exports and imports user group references for userSaved triggers and findUse
     expect(static fn() => $portability->fromJson($badJson))
         ->toThrow(InvalidArgumentException::class, 'Unknown userGroup reference');
 });
+
+it('exports and imports runPipeline references by UID with name fallback and Twig passthrough', function (): void {
+    $pipelines = app(Pipelines::class);
+    $portability = app(PipelinePortability::class);
+
+    $target = $pipelines->save(null, [
+        'name' => 'Portable Target Pipeline',
+        'enabled' => true,
+        'triggers' => [['handle' => 'manual', 'type' => 'manual', 'settings' => []]],
+        'steps' => [],
+    ]);
+
+    $caller = $pipelines->save(null, [
+        'name' => 'Portable Caller Pipeline',
+        'enabled' => false,
+        'triggers' => [['handle' => 'manual', 'type' => 'manual', 'settings' => []]],
+        'steps' => [
+            ['handle' => 'call_static', 'type' => 'runPipeline', 'settings' => ['pipeline' => $target->id]],
+            [
+                'handle' => 'call_dynamic',
+                'type' => 'runPipeline',
+                'settings' => ['pipeline' => '{{ manual.data.uid }}'],
+            ],
+        ],
+    ]);
+
+    $exported = $portability->export($caller);
+
+    expect($exported['pipeline']['steps'][0]['settings']['pipeline'])
+        ->toBe($target->uid)
+        ->and($exported['pipeline']['steps'][1]['settings']['pipeline'])
+        ->toBe('{{ manual.data.uid }}');
+
+    $imported = $portability->fromJson(json_encode($exported, flags: JSON_THROW_ON_ERROR));
+
+    expect($imported->steps[0]['settings']['pipeline'])
+        ->toBe($target->id)
+        ->and($imported->steps[1]['settings']['pipeline'])
+        ->toBe('{{ manual.data.uid }}');
+
+    $byNamePayload = $exported;
+    $byNamePayload['pipeline']['steps'][0]['settings']['pipeline'] = 'Portable Target Pipeline';
+    $importedByName = $portability->fromJson(json_encode($byNamePayload, flags: JSON_THROW_ON_ERROR));
+
+    expect($importedByName->steps[0]['settings']['pipeline'])->toBe($target->id);
+
+    $missingPayload = $exported;
+    $missingPayload['pipeline']['steps'][0]['settings']['pipeline'] = 'no-such-pipeline-uid';
+
+    expect(static fn() => $portability->fromJson(json_encode($missingPayload, flags: JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'Unknown pipeline reference');
+});

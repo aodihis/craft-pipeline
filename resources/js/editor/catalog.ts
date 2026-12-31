@@ -1,5 +1,7 @@
 import type {
+  CacheTarget,
   CustomTriggerDefinition,
+  DelayUnit,
   Field,
   FieldKind,
   ScheduleFrequency,
@@ -39,6 +41,22 @@ export const weekdays = [
   "Saturday",
 ];
 
+export const cacheTargets: { value: CacheTarget; label: string }[] = [
+  { value: "template", label: "Template caches" },
+  { value: "graphql", label: "GraphQL caches" },
+  { value: "elements", label: "Element caches" },
+  { value: "transformIndexes", label: "Asset transform indexes" },
+  { value: "compiledTemplates", label: "Compiled templates" },
+  { value: "compiledViews", label: "Compiled views" },
+];
+
+export const delayUnits: { value: DelayUnit; label: string }[] = [
+  { value: "seconds", label: "Seconds" },
+  { value: "minutes", label: "Minutes" },
+  { value: "hours", label: "Hours" },
+  { value: "days", label: "Days" },
+];
+
 export const stepTypes: StepType[] = [
   {
     type: "continueIf",
@@ -60,6 +78,20 @@ export const stepTypes: StepType[] = [
     icon: "repeat",
     group: "Logic",
     about: "End of loop",
+  },
+  {
+    type: "delay",
+    label: "Delay",
+    icon: "clock",
+    group: "Logic",
+    about: "Pause for a duration or until a time",
+  },
+  {
+    type: "runPipeline",
+    label: "Run pipeline",
+    icon: "play",
+    group: "Logic",
+    about: "Queue another pipeline asynchronously",
   },
   {
     type: "transform",
@@ -145,14 +177,24 @@ export const stepTypes: StepType[] = [
     group: "Connect",
     about: "Email someone",
   },
+  {
+    type: "clearCache",
+    label: "Clear cache",
+    icon: "arrows-rotate",
+    group: "System",
+    about: "Invalidate Craft caches and tags",
+  },
 ];
 
-export const groups = ["Logic", "Entries", "Users", "AI", "Connect"];
+export const groups = ["Logic", "Entries", "Users", "AI", "Connect", "System"];
 
 export const outputsByType: Record<string, string[]> = {
   continueIf: ["passed"],
   loopStart: ["items", "count"],
   loopEnd: ["iterations", "skipped"],
+  delay: ["seconds", "resumeAt", "delayed", "resumedAt", "note"],
+  runPipeline: ["pipelineId", "pipelineName", "triggerHandle", "runId", "status", "dispatched"],
+  clearCache: ["targets", "tags", "cleared"],
   findEntries: ["entries", "ids", "count"],
   createEntry: ["entryId", "draftId"],
   updateEntry: ["entryId", "draftId"],
@@ -190,6 +232,9 @@ export const fieldsByType: Record<string, Field[]> = {
     },
   ],
   loopEnd: [],
+  delay: [],
+  runPipeline: [],
+  clearCache: [],
   transform: [
     {
       key: "value",

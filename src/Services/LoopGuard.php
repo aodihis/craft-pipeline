@@ -9,7 +9,6 @@ use aodihis\craftpipeline\Data\TargetLock;
 use aodihis\craftpipeline\Enums\RunStatus;
 use aodihis\craftpipeline\Enums\TriggerType;
 use aodihis\craftpipeline\Models\Pipeline;
-use aodihis\craftpipeline\Models\Settings;
 use aodihis\craftpipeline\Models\Trigger;
 use Illuminate\Container\Attributes\Scoped;
 
@@ -35,11 +34,31 @@ final class LoopGuard
             return false;
         }
 
-        if (!$this->breaker->withinCaps($pipeline) || !$this->claimDebounce($pipeline, $entryId, $targetKey)) {
+        if (
+            !$this->breaker->withinCaps($pipeline)
+            || !TargetLock::claimDebounce((int) $pipeline->id, $entryId, $targetKey)
+        ) {
             return false;
         }
 
         return $entryId !== null || TargetLock::claimActive((int) $pipeline->id, $targetKey);
+    }
+
+    public function allowSubPipeline(Pipeline $target, Chain $chain): ?string
+    {
+        $reason = $chain->blockReason($target);
+
+        if ($reason !== null) {
+            return $reason;
+        }
+
+        if ($this->breaker->withinCaps($target)) {
+            return null;
+        }
+
+        $target->refresh();
+
+        return $target->pausedReason ?? "Target pipeline \"{$target->name}\" reached its run or token cap.";
     }
 
     private function hasActiveRun(Trigger $trigger, ?int $entryId, ?string $targetKey): bool
@@ -59,17 +78,5 @@ final class LoopGuard
         }
 
         return $query->exists();
-    }
-
-    private function claimDebounce(Pipeline $pipeline, ?int $entryId, ?string $targetKey): bool
-    {
-        $seconds = Settings::current()->entryCooldownSeconds;
-        $subject = $entryId !== null ? (string) $entryId : $targetKey;
-
-        if ($subject === null || $seconds <= 0) {
-            return true;
-        }
-
-        return TargetLock::claim("pipe:debounce:{$pipeline->id}:{$subject}", $seconds);
     }
 }

@@ -83,7 +83,7 @@ Updates one entry or a list of entries (for example, the result of a **Find entr
 | `count` | Number of entries updated |
 | `results` | Per-entry result payloads |
 
-> **Loop safety:** Saving a pipeline rejects publishing `Create entry` or `Update entry` steps whose section, entry type, and site form a cycle with an entry trigger. See [Loop Safety](../safety/loop-safety.md#save-time-conflict-guard).
+> **Loop safety:** Saving a pipeline rejects publishing `Create entry` or `Update entry` steps whose section, entry type, and site form a cycle with an entry trigger. See [Loop Safety](../safety/loop-safety.md#3-save-time-conflict-guard).
 
 ---
 

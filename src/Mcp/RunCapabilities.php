@@ -35,8 +35,8 @@ final readonly class RunCapabilities
             ],
             'status' => [
                 'type' => 'string',
-                'enum' => ['queued', 'running', 'succeeded', 'failed'],
-                'description' => 'Filter by run status: queued, running, succeeded, or failed.',
+                'enum' => ['queued', 'running', 'waiting', 'succeeded', 'failed'],
+                'description' => 'Filter by run status: queued, running, waiting, succeeded, or failed.',
             ],
             'from' => [
                 'type' => 'string',

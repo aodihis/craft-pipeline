@@ -27,7 +27,7 @@ final class AlertNotifier
     {
         $updated = Run::query()
             ->where('id', $runId)
-            ->whereIn('status', [RunStatus::Queued->value, RunStatus::Running->value])
+            ->whereIn('status', [RunStatus::Queued->value, RunStatus::Running->value, RunStatus::Waiting->value])
             ->update([
                 'status' => RunStatus::Failed->value,
                 'error' => $error,

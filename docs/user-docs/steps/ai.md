@@ -26,7 +26,7 @@ Sends a Twig-rendered prompt (and optional system instructions) to a configured 
 | **JSON mode** | `text`, `json` (decoded JSON structure) |
 | **Structured schema** | `text`, plus each declared schema field (validated before returning) |
 
-> **Security:** AI output is treated strictly as data and is never re-rendered as Twig. When writing AI output to entries, keep **Publish** turned off (drafts by default) unless the pipeline input comes exclusively from trusted users. See [Security](../safety/security.md#agent-output).
+> **Security:** AI output is treated strictly as data and is never re-rendered as Twig. When writing AI output to entries, keep **Publish** turned off (drafts by default) unless the pipeline input comes exclusively from trusted users. See [Security](../safety/security.md#ai-output--prompt-injection).
 
 ---
 

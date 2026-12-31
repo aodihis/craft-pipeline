@@ -47,7 +47,7 @@ final class LoopRunner
 
             $executeStep($definition);
 
-            if ($context->isStopped()) {
+            if ($context->isStopped() || $context->isSuspended()) {
                 break;
             }
 
